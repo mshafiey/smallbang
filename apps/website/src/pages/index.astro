@@ -1,10 +1,12 @@
 ---
+import Analytics from "../components/Analytics.astro";
 const base = import.meta.env.BASE_URL;
 ---
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <Analytics />
     <title>smallBANG — Make music by writing text</title>
     <meta name="description" content=".track is a tiny text language for making music. smallBANG is the pure-TypeScript engine that renders it — in the browser, on a server, or inside your own app." />
     <style>
@@ -51,7 +53,9 @@ const base = import.meta.env.BASE_URL;
   <body>
     <main class="hero">
       <div class="logo-wrap">
-        <img class="logo" src={`${base}smallbang-logo.png`} alt="smallBANG" />
+        <a href={base} title="smallBANG home">
+          <img class="logo" src={`${base}smallbang-logo.png`} alt="smallBANG" />
+        </a>
       </div>
 
       <h1>Make music by writing text.</h1>

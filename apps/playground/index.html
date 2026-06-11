@@ -5,12 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>smallBANG — .track playground</title>
     <link rel="stylesheet" href="/src/styles.css" />
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-8G631JLR5M"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-8G631JLR5M');
+    </script>
   </head>
   <body>
     <main>
       <header id="brand">
-        <img class="brand-logo" src="/smallbang-logo.png"
-             alt="smallBANG — let's create a Big Bang together" />
+        <a href="../" title="smallBANG home">
+          <img class="brand-logo" src="/smallbang-logo.png"
+               alt="smallBANG — let's create a Big Bang together" />
+        </a>
         <span class="brand-sub">the <code>.track</code> playground</span>
       </header>
       <div id="controls">
