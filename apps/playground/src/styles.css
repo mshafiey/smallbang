@@ -11,6 +11,8 @@ button { background: #585b70; color: #fff; border: 0; padding: 8px 14px; border-
 button:hover { background: #6c7086; }
 #play { background: var(--brand-orange); color: var(--brand-ink); font-weight: 700; }
 #play:hover { background: #ff9248; }
+#examples { background: #585b70; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font: inherit; }
+#examples:hover { background: #6c7086; }
 #step { margin-left: auto; opacity: 0.8; }
 #editor { border: 1px solid #45475a; border-radius: 6px; overflow: hidden; }
 #error { color: #f38ba8; min-height: 1.4em; margin-top: 8px; white-space: pre-wrap; }

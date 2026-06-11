@@ -6,7 +6,7 @@ import type { Resolver } from "smallbang";
 // text/html response is treated as "not found" rather than a module's text.
 export const fetchModule: Resolver = async (name) => {
   try {
-    const res = await fetch(`/tracks/${encodeURIComponent(name)}.track`);
+    const res = await fetch(`${import.meta.env.BASE_URL}tracks/${encodeURIComponent(name)}.track`);
     if (!res.ok) return null;
     if ((res.headers.get("content-type") || "").includes("text/html")) return null;
     return await res.text();

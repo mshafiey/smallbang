@@ -10,9 +10,23 @@ import {
   createFile, renameFile, deleteFile, setActive, setContent,
 } from "./workspace";
 
+// Bundled showcase tracks from the engine package, inlined at build time as raw text.
+const exampleModules = import.meta.glob(
+  "../../../packages/smallbang/examples/*.track",
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
+// Map "human name" -> source, derived from the filename (e.g. "solar-drift" -> "Solar Drift").
+const examples: Array<{ key: string; name: string; source: string }> = Object.entries(exampleModules)
+  .map(([path, source]) => {
+    const key = path.split("/").pop()!.replace(/\.track$/, "");
+    const name = key.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    return { key, name, source };
+  })
+  .sort((a, b) => a.name.localeCompare(b.name));
+
 let engine: WorkletEngine;
 try {
-  engine = await WorkletEngine.create();
+  engine = await WorkletEngine.create(`${import.meta.env.BASE_URL}track-synth.js`);
 } catch (err) {
   document.getElementById("error")!.textContent =
     "Audio engine failed to load — this browser may not support AudioWorklet.";
@@ -183,6 +197,26 @@ document.getElementById("stop")!.addEventListener("click", () => {
   clearPlayhead();
 });
 masterInput.addEventListener("input", () => engine.setMaster(Number(masterInput.value)));
+
+// Examples selector: open the chosen showcase track as a fresh workspace tab.
+const examplesEl = document.getElementById("examples") as HTMLSelectElement;
+for (const ex of examples) {
+  const opt = document.createElement("option");
+  opt.value = ex.key;
+  opt.textContent = ex.name;
+  examplesEl.appendChild(opt);
+}
+examplesEl.addEventListener("change", () => {
+  const ex = examples.find((e) => e.key === examplesEl.value);
+  examplesEl.value = ""; // reset so the same example can be reopened
+  if (!ex) return; // placeholder selected
+  ws = setContent(ws, ws.active, editor.state.doc.toString()); // flush current edits
+  ws = createFile(ws, ex.key); // unique tab named after the example, becomes active
+  ws = setContent(ws, ws.active, ex.source);
+  saveWorkspace(ws);
+  openInEditor(ws.files[ws.active]); // triggers update listener -> reparse
+  renderTabs();
+});
 
 const exportBtn = document.getElementById("export") as HTMLButtonElement;
 exportBtn.addEventListener("click", async () => {
