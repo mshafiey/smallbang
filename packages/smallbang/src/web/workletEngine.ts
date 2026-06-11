@@ -18,9 +18,9 @@ export class WorkletEngine implements AudioEngine {
     };
   }
 
-  static async create(): Promise<WorkletEngine> {
+  static async create(workletUrl = "/track-synth.js"): Promise<WorkletEngine> {
     const ctx = new AudioContext();
-    await ctx.audioWorklet.addModule("/track-synth.js");
+    await ctx.audioWorklet.addModule(workletUrl);
     const node = new AudioWorkletNode(ctx, "track-synth", { outputChannelCount: [2] });
     node.connect(ctx.destination);
     return new WorkletEngine(ctx, node);
