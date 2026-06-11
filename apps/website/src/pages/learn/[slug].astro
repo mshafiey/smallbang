@@ -1,0 +1,23 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+
+// Glob every learn markdown file (the source of truth stays in docs/learn).
+export function getStaticPaths() {
+  const mods = import.meta.glob("../../../../../docs/learn/*.md", { eager: true });
+  return Object.entries(mods)
+    .map(([path, mod]) => {
+      const file = path.split("/").pop().replace(/\.md$/, "");
+      return { file, mod };
+    })
+    // README is rendered by /learn/ (the index), not as a lesson slug.
+    .filter(({ file }) => file.toLowerCase() !== "readme")
+    .map(({ file, mod }) => ({ params: { slug: file }, props: { mod } }));
+}
+
+const { mod } = Astro.props;
+const Content = mod.Content;
+const title = (mod.frontmatter && mod.frontmatter.title) || "Learn";
+---
+<DocsLayout title={`${title} — smallBANG`} active="learn">
+  <Content />
+</DocsLayout>

@@ -1,0 +1,109 @@
+---
+const base = import.meta.env.BASE_URL;
+const { title, description, active } = Astro.props;
+const nav = [
+  { href: base, label: "Home", key: "home" },
+  { href: `${base}tutorial/`, label: "Tutorial", key: "tutorial" },
+  { href: `${base}reference/`, label: "Reference", key: "reference" },
+  { href: `${base}learn/`, label: "Learn", key: "learn" },
+];
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    <style>
+      :root { --orange: #fc7f2d; --ink: #0b0a0a; --code-bg: #0e0d0d; --code-fg: #d4d0cb; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+             color: var(--ink); background: #fff; line-height: 1.65; }
+
+      /* ---- header / nav ---- */
+      .site-header {
+        position: sticky; top: 0; z-index: 10;
+        display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+        padding: 14px 24px; background: rgba(255,255,255,.92);
+        backdrop-filter: blur(6px); border-bottom: 1px solid #eee;
+      }
+      .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+      .brand img { height: 26px; width: auto; display: block; }
+      .nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+      .nav a { text-decoration: none; color: #555; font-weight: 600; font-size: 14px;
+               padding: 6px 12px; border-radius: 7px; transition: color .15s, background .15s; }
+      .nav a:hover { color: var(--ink); background: #f4f4f4; }
+      .nav a.on { color: var(--orange); }
+
+      /* ---- article / long-form typography ---- */
+      .doc { max-width: 72ch; margin: 0 auto; padding: 40px 24px 80px; }
+      .doc h1 { font-size: clamp(28px, 4.5vw, 40px); letter-spacing: -0.5px; margin: 0 0 .5em; }
+      .doc h2 { font-size: clamp(21px, 3vw, 27px); letter-spacing: -0.3px;
+                margin: 2em 0 .6em; padding-top: .3em; border-top: 1px solid #eee; }
+      .doc h3 { font-size: 18px; margin: 1.7em 0 .5em; }
+      .doc h4 { font-size: 15px; margin: 1.4em 0 .4em; text-transform: uppercase;
+                letter-spacing: .04em; color: #666; }
+      .doc p, .doc li { font-size: 16px; }
+      .doc a { color: var(--orange); text-decoration: none; }
+      .doc a:hover { text-decoration: underline; }
+      .doc strong { color: var(--ink); }
+
+      /* inline code */
+      .doc :not(pre) > code {
+        background: #f3f1ef; color: #b4541d; font-weight: 600;
+        font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .88em;
+        padding: .12em .4em; border-radius: 5px;
+      }
+      /* code blocks — match the landing page's dark example panel */
+      .doc pre {
+        background: var(--code-bg); color: var(--code-fg); border-radius: 12px;
+        padding: 18px 22px; overflow-x: auto; line-height: 1.6; font-size: 13.5px;
+        font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+      }
+      .doc pre code { background: none; color: inherit; padding: 0; font-weight: 400; font-size: inherit; }
+
+      /* blockquotes */
+      .doc blockquote {
+        margin: 1.4em 0; padding: 2px 18px; border-left: 4px solid var(--orange);
+        background: #fff7f1; border-radius: 0 8px 8px 0; color: #444;
+      }
+
+      /* tables */
+      .doc table { border-collapse: collapse; width: 100%; margin: 1.4em 0; font-size: 14.5px; }
+      .doc th, .doc td { border: 1px solid #e6e6e6; padding: 8px 12px; text-align: left; vertical-align: top; }
+      .doc thead th { background: #faf8f6; }
+      .doc tbody tr:nth-child(even) { background: #fcfbfa; }
+
+      .doc hr { border: none; border-top: 1px solid #eee; margin: 2.4em 0; }
+      .doc img { max-width: 100%; height: auto; }
+      .doc ul, .doc ol { padding-left: 1.4em; }
+      .doc li { margin: .3em 0; }
+
+      /* ---- footer ---- */
+      .site-footer { border-top: 1px solid #eee; padding: 28px 24px; text-align: center;
+                     color: #999; font-size: 13px; }
+      .site-footer a { color: #999; text-decoration: none; }
+      .site-footer a:hover { color: var(--orange); }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href={base}>
+        <img src={`${base}smallbang-logo.png`} alt="smallBANG" />
+      </a>
+      <nav class="nav">
+        {nav.map((n) => (
+          <a href={n.href} class={active === n.key ? "on" : undefined}>{n.label}</a>
+        ))}
+      </nav>
+    </header>
+
+    <main class="doc">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <a href="https://github.com/fastprompt/smallbang">smallBANG on GitHub</a> · MIT-licensed
+    </footer>
+  </body>
+</html>
