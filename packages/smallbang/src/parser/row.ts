@@ -1,0 +1,193 @@
+import type { Step, Track, TrackKind } from "../ir/types";
+import type { ParseError } from "./errors";
+import { type Scale, DEFAULT_SCALE } from "../engine/notes";
+import { parseRowToken, isGridString, isNoteToken, expandGrid } from "./steps";
+import { bjorklund, rotateRight } from "./euclid";
+
+export interface RowResult {
+  track?: Track;
+  error?: ParseError;
+}
+
+const HIT = 0.8;
+const TRANSFORM_KEYWORDS = new Set(["rev", "fast", "slow", "arp"]);
+
+// Split a row's token stream on whitespace while keeping `<...>` and `[...]` groups intact
+// (they contain spaces/pipes). Returns null on unbalanced brackets.
+export function splitRowTokens(rest: string): string[] | null {
+  const tokens: string[] = [];
+  let cur = "";
+  let depth = 0;
+  const flush = (): void => {
+    if (cur.length > 0) tokens.push(cur);
+    cur = "";
+  };
+  for (const ch of rest) {
+    if (ch === "<" || ch === "[") {
+      depth++;
+      cur += ch;
+    } else if (ch === ">" || ch === "]") {
+      depth--;
+      if (depth < 0) return null; // closing with no matching open
+      cur += ch;
+    } else if (/\s/.test(ch) && depth === 0) {
+      flush();
+    } else {
+      cur += ch;
+    }
+  }
+  if (depth !== 0) return null; // unclosed group
+  flush();
+  return tokens;
+}
+
+// Apply the row-level transforms (rev / fast / slow). `arp` is handled by the caller (it sets a
+// track flag, not the step list). Returns the transformed steps or an error message.
+function applyTransforms(
+  steps: Step[],
+  tail: string[],
+): { steps: Step[]; arp?: "up" | "down" } | { error: string } {
+  let out = steps;
+  let arp: "up" | "down" | undefined;
+  for (let i = 0; i < tail.length; i++) {
+    const word = tail[i];
+    if (word === "rev") {
+      out = [...out].reverse();
+    } else if (word === "fast" || word === "slow") {
+      const arg = tail[i + 1];
+      const n = arg !== undefined && /^\d+$/.test(arg) ? parseInt(arg, 10) : NaN;
+      if (Number.isNaN(n) || n < 2) {
+        return { error: `${word} needs a whole number >= 2, got "${arg ?? ""}"` };
+      }
+      i++; // consume the number
+      if (word === "fast") {
+        const L = out.length;
+        out = Array.from({ length: L }, (_, idx) => ({ ...out[(idx * n) % L] }));
+      } else {
+        const L = out.length;
+        const stretched: Step[] = Array.from({ length: L * n }, () => ({ type: "hold" as const }));
+        for (let j = 0; j < L; j++) stretched[j * n] = { ...out[j] };
+        out = stretched;
+      }
+    } else if (word === "arp") {
+      const arg = tail[i + 1];
+      if (arg !== "up" && arg !== "down") {
+        return { error: `arp needs "up" or "down", got "${arg ?? ""}"` };
+      }
+      arp = arg;
+      i++; // consume direction
+    } else {
+      return { error: `Unknown token "${word}"` };
+    }
+  }
+  return { steps: out, arp };
+}
+
+// Build a Euclidean spread pattern: K hits over `steps` slots (velocity 0.8), optional rotate R.
+// `consumed` is how many of `args` the generator ate (so the caller can slice the transform tail).
+function buildSpread(args: string[], steps: number): { steps: Step[]; consumed: number } | { error: string } {
+  const kArg = args[0];
+  const k = kArg !== undefined && /^\d+$/.test(kArg) ? parseInt(kArg, 10) : NaN;
+  if (Number.isNaN(k) || k < 1 || k > steps) {
+    return { error: `spread count must be 1-${steps}, got "${kArg ?? ""}"` };
+  }
+  let rotate = 0;
+  let consumed = 1;
+  if (args[1] === "rotate") {
+    const rArg = args[2];
+    const r = rArg !== undefined && /^-?\d+$/.test(rArg) ? parseInt(rArg, 10) : NaN;
+    if (Number.isNaN(r)) {
+      return { error: `rotate needs a whole number, got "${rArg ?? ""}"` };
+    }
+    rotate = r;
+    consumed = 3;
+  }
+  let pattern = bjorklund(k, steps);
+  if (rotate !== 0) pattern = rotateRight(pattern, rotate);
+  const out: Step[] = pattern.map((hit): Step => (hit ? { type: "hit", velocity: HIT } : { type: "rest" }));
+  return { steps: out, consumed };
+}
+
+export function parseRow(
+  name: string,
+  rest: string,
+  steps: number,
+  line: number,
+  scale: Scale = DEFAULT_SCALE,
+): RowResult {
+  const tokens = splitRowTokens(rest.trim());
+  if (tokens === null) {
+    return { error: { line, message: `Unbalanced brackets in row "${name}"` } };
+  }
+  const fail = (message: string): RowResult => ({ error: { line, message } });
+
+  // Grid-string single-token fast path (unchanged behaviour for old syntax).
+  if (tokens.length === 1 && isGridString(tokens[0]) && !isNoteToken(tokens[0])) {
+    const parsed = expandGrid(tokens[0]);
+    return finalize(name, parsed, undefined, steps, line);
+  }
+
+  // Find where the pattern ends and the transform-tail begins: the first top-level transform
+  // keyword. `spread` is a whole-pattern generator and must be the first pattern token.
+  let tail: string[];
+  let parsed: Step[];
+
+  if (tokens[0] === "spread") {
+    const sp = buildSpread(tokens.slice(1), steps);
+    if ("error" in sp) return fail(sp.error);
+    parsed = sp.steps;
+    tail = tokens.slice(1 + sp.consumed);
+    // Any pattern tokens before a transform keyword in the tail is illegal here — handled by
+    // applyTransforms returning an Unknown token error for stray atoms.
+  } else {
+    // Reject `spread` appearing after other pattern tokens.
+    if (tokens.includes("spread")) {
+      return fail(`spread must be the only pattern in row "${name}"`);
+    }
+    const splitAt = tokens.findIndex((t) => TRANSFORM_KEYWORDS.has(t));
+    const patternTokens = splitAt === -1 ? tokens : tokens.slice(0, splitAt);
+    tail = splitAt === -1 ? [] : tokens.slice(splitAt);
+
+    parsed = [];
+    for (const tok of patternTokens) {
+      const r = parseRowToken(tok, scale);
+      if (r === null) {
+        return fail(`Unknown token "${tok}" in row "${name}"`);
+      }
+      if ("error" in r) {
+        return fail(r.error);
+      }
+      parsed.push(...r.steps);
+    }
+  }
+
+  const t = applyTransforms(parsed, tail);
+  if ("error" in t) return fail(t.error);
+
+  return finalize(name, t.steps, t.arp, steps, line);
+}
+
+function finalize(
+  name: string,
+  parsed: Step[],
+  arp: "up" | "down" | undefined,
+  steps: number,
+  line: number,
+): RowResult {
+  if (parsed.length === 0 || parsed.length % steps !== 0) {
+    return {
+      error: { line, message: `Row "${name}" has ${parsed.length} steps; length must be a multiple of ${steps}` },
+    };
+  }
+  const kind: TrackKind = parsed.some((s) => isPitched(s)) ? "pitched" : "drum";
+  const track: Track = { name, kind, steps: parsed };
+  if (arp) track.arp = arp;
+  return { track };
+}
+
+// A step (or any element it could resolve to) carries pitch.
+function isPitched(s: Step): boolean {
+  if (s.type === "note") return true;
+  if (s.type === "cycle" || s.type === "choice") return s.options.some(isPitched);
+  return false;
+}

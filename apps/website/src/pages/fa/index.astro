@@ -1,0 +1,89 @@
+---
+const base = import.meta.env.BASE_URL;
+---
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>smallBANG — موسیقی بساز با نوشتن متن</title>
+    <meta name="description" content=".track یک زبان متنی کوچک برای ساخت موسیقی است. smallBANG موتور TypeScript‌ای است که آن را به صدا تبدیل می‌کند — در مرورگر، روی سرور، یا داخل اپلیکیشن خودت." />
+    <style>
+      :root { --orange: #fc7f2d; --ink: #0b0a0a; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Tahoma, sans-serif;
+             color: var(--ink); background: #fff; }
+
+      .hero { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+              justify-content: center; text-align: center; padding: 40px 24px; gap: 22px; }
+
+      .logo-wrap { background: #fff; border-radius: 16px; padding: 12px 20px;
+                   box-shadow: 0 2px 16px rgba(0,0,0,.07); }
+      .logo { width: min(360px, 72vw); height: auto; display: block; }
+
+      h1 { font-size: clamp(24px, 5vw, 38px); margin: 0; letter-spacing: 0; }
+
+      .subtitle { font-size: clamp(15px, 2.2vw, 18px); max-width: 560px; line-height: 1.8;
+                  margin: 0; color: #444; }
+      code { color: var(--orange); font-weight: 700; font-family: ui-monospace, monospace;
+             direction: ltr; display: inline-block; }
+
+      .example {
+        background: #0e0d0d; color: #d4d0cb; border-radius: 12px; padding: 20px 24px;
+        font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 13px;
+        line-height: 1.7; text-align: left; direction: ltr; max-width: 460px; width: 100%;
+        overflow-x: auto;
+      }
+      .c  { color: #5c5650; }
+      .kw { color: var(--orange); }
+
+      .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+      .btn { display: inline-block; padding: 11px 26px; border-radius: 8px; font-size: 15px;
+             font-weight: 600; text-decoration: none; transition: opacity .15s; }
+      .btn:hover { opacity: .82; }
+      .btn-primary { background: var(--orange); color: #fff; }
+      .btn-ghost   { border: 2px solid #ccc; color: var(--ink); }
+
+      .lang { font-size: 13px; color: #aaa; }
+      .lang a { text-decoration: none; margin: 0 5px; color: #aaa; }
+      .lang a:hover { color: var(--orange); }
+      .lang .on { color: var(--ink); font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main class="hero">
+      <div class="logo-wrap">
+        <img class="logo" src={`${base}smallbang-logo.png`} alt="smallBANG" />
+      </div>
+
+      <h1>موسیقی بساز با نوشتن متن.</h1>
+
+      <p class="subtitle">
+        <code>.track</code> یک زبان کوچک و خوانا برای ساخت آهنگ است —
+        و <strong>smallBANG</strong> موتوری است که آن را به صدا تبدیل می‌کند،
+        در مرورگر، روی سرور، یا داخل اپلیکیشن خودت.
+      </p>
+
+      <pre class="example"><span class="c"># یک گروو در چهار خط</span>
+<span class="kw">bpm</span> 128  <span class="kw">steps</span> 16
+<span class="kw">use kit</span> 808
+kick  x...x...x...x...
+hat   ..x...x...x...x.
+clap  ....x.......x...
+<span class="kw">inst</span> bass = saw <span class="kw">cutoff</span> 600 <span class="kw">octave</span> -1
+bass  A1 . A1 A1 . A1 . G1 . A1 . . . . .</pre>
+
+      <div class="actions">
+        <a href="https://github.com/fastprompt/sound-engine" class="btn btn-primary">کد منبع</a>
+        <a href="https://github.com/fastprompt/sound-engine/blob/main/docs/language-reference.md"
+           class="btn btn-ghost">مرجع زبان</a>
+        <a href="https://github.com/fastprompt/sound-engine/blob/main/docs/language-tutorial.md"
+           class="btn btn-ghost">آموزش</a>
+      </div>
+
+      <p class="lang">
+        <a href={`${base}`}>English</a> ·
+        <span class="on">فارسی</span>
+      </p>
+    </main>
+  </body>
+</html>

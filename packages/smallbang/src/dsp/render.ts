@@ -1,0 +1,149 @@
+import type { SongIR, InstrumentSpec } from "../ir/types";
+import { buildTimeline } from "../engine/timeline";
+import { stepDuration, swingDelay } from "../engine/timing";
+import { midiToFreq } from "../engine/notes";
+import { resolveInstrument } from "../sounds/defaults";
+import { encodeWav } from "../engine/wav";
+import { generateDrums } from "./drumSamples";
+import { makeNoiseBuffer } from "./noise";
+import { DelayLine } from "./delay";
+import { makeVoice } from "./voices";
+import { Reverb } from "./reverb";
+import { applyMaster } from "./limiter";
+import { Compressor } from "./compressor";
+import { DuckFollower, offlineDuckGain } from "./duck";
+
+export interface RenderOptions {
+  sampleRate?: number;                     // default 44100
+  tailSeconds?: number;                    // default 1.5
+  samples?: Record<string, Float32Array>;  // consumer-supplied samples (override built-ins)
+}
+
+const DEFAULT_SR = 44100;
+const DEFAULT_TAIL = 1.5;
+
+// Built-in drums are deterministic constants; generate once per sample rate and reuse
+// (read-only) so repeated renders — e.g. a server rendering many songs — don't re-synthesize.
+const drumCache = new Map<number, Record<string, Float32Array>>();
+function builtinDrums(sampleRate: number): Record<string, Float32Array> {
+  let d = drumCache.get(sampleRate);
+  if (!d) {
+    d = generateDrums(sampleRate);
+    drumCache.set(sampleRate, d);
+  }
+  return d;
+}
+
+// Render one pass of the arrangement to a stereo [L, R] pair (no looping).
+export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Float32Array, Float32Array] {
+  const sampleRate = opts.sampleRate ?? DEFAULT_SR;
+  const tailSeconds = opts.tailSeconds ?? DEFAULT_TAIL;
+
+  const frames = buildTimeline(ir);
+  const stepDur = stepDuration(ir.bpm, ir.steps, ir.beats);
+  const lengthSec = frames.length * stepDur + tailSeconds;
+  const totalSamples = Math.max(1, Math.ceil(lengthSec * sampleRate));
+
+  const masterL = new Float32Array(totalSamples);
+  const masterR = new Float32Array(totalSamples);
+  const delaySend = new Float32Array(totalSamples);
+  const reverbSend = new Float32Array(totalSamples);
+
+  // Mix buses from ir.fx (omitted keys keep today's defaults). delay.sync (steps) wins over time.
+  const fx = ir.fx;
+  const reverb = new Reverb(sampleRate, fx?.reverb ?? {});
+
+  // Sample lookup: consumer samples first, then the built-in 808 drums.
+  const drums = builtinDrums(sampleRate);
+  const getSample = (name: string): Float32Array | undefined => opts.samples?.[name] ?? drums[name];
+  const noise = makeNoiseBuffer(sampleRate, 1);
+  const CHUNK = 128;
+
+  // The absolute start sample of a trigger (includes swing + roll/arp sub-step offset). Shared by
+  // the duck pre-pass (kick onsets) and the main render so both land on identical samples.
+  const startOf = (i: number, trig: { sub?: { i: number; n: number }; timeOffset?: number }): number => {
+    const when = i * stepDur + swingDelay(i % ir.steps, stepDur, ir.swing);
+    let startSample = Math.round(when * sampleRate);
+    // Humanize lay-back: push the onset later by the seeded timeOffset (≥ 0). Absent ⇒ no shift.
+    startSample += Math.round((trig.timeOffset ?? 0) * sampleRate);
+    const subOffset = trig.sub ? Math.round((trig.sub.i / trig.sub.n) * stepDur * sampleRate) : 0;
+    return startSample + subOffset;
+  };
+
+  // Sidechain duck pre-pass: register every onset of a row NAMED "kick" (any kind), then build the
+  // shared g(t) envelope. Only needed when some instrument has duck > 0; otherwise stay on the
+  // plain (no-callback) voice path so existing renders are byte-identical.
+  const anyDuck = Object.values(ir.instruments).some((s) => (s.duck ?? 0) > 0);
+  let duckEnv: Float32Array | null = null;
+  if (anyDuck) {
+    const follower = new DuckFollower(sampleRate);
+    for (let i = 0; i < frames.length; i++) {
+      for (const trig of frames[i].triggers) {
+        if (trig.name === "kick") follower.addOnset(startOf(i, trig));
+      }
+    }
+    duckEnv = follower.precompute(totalSamples);
+  }
+
+  const specCache = new Map<string, InstrumentSpec>();
+  for (let i = 0; i < frames.length; i++) {
+    for (const trig of frames[i].triggers) {
+      const key = `${trig.kind}:${trig.name}`;
+      let spec = specCache.get(key);
+      if (!spec) {
+        spec = resolveInstrument(trig.name, trig.kind, ir.instruments);
+        specCache.set(key, spec);
+      }
+      const step = trig.step;
+      const velocity = step.type === "note" || step.type === "hit" ? step.velocity : 1;
+      // Per-note pitch jitter (humanize): scale the playback frequency. Absent ⇒ ×1.
+      const freqScale = trig.freqScale ?? 1;
+      const freqs = step.type === "note" ? step.pitches.map((p) => midiToFreq(p) * freqScale) : [undefined];
+      const gateSeconds = trig.gateSteps * stepDur;
+      const glideFromFreq = trig.glideFrom != null ? midiToFreq(trig.glideFrom) : undefined;
+      // Per-voice duck gain closure (only when this voice ducks and a kick env exists).
+      const duckGain = duckEnv ? offlineDuckGain(duckEnv, spec.duck ?? 0) : undefined;
+      for (const freq of freqs) {
+        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, duckGain, cutoffScale: trig.cutoffScale });
+        if (!voice) continue;
+        let off = startOf(i, trig);
+        while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
+      }
+    }
+  }
+
+  // Delay bus (mono → both channels): tempo-synced when fx.delay.sync is set, else time seconds.
+  const delayTime = fx?.delay?.sync != null
+    ? Math.max(1, fx.delay.sync) * stepDur
+    : (fx?.delay?.time ?? 0.3);
+  const delayOut = new Float32Array(totalSamples);
+  new DelayLine(sampleRate, {
+    time: delayTime,
+    feedback: fx?.delay?.feedback ?? 0.3,
+    wet: fx?.delay?.wet ?? 0.5,
+  }).processBlock(delaySend, delayOut, 0, totalSamples);
+
+  // Reverb bus (stereo) sums into the mix.
+  reverb.processBlock(reverbSend, masterL, masterR, 0, totalSamples);
+
+  // Sum delay into the mix, then master compress (before the soft-limit). compress 0 = bypass,
+  // leaving the path byte-identical to the pre-Phase-6 render.
+  for (let i = 0; i < totalSamples; i++) {
+    masterL[i] += delayOut[i];
+    masterR[i] += delayOut[i];
+  }
+  const comp = new Compressor(sampleRate, fx?.master?.compress ?? 0);
+  comp.processBlock(masterL, masterR, 0, totalSamples);
+
+  for (let i = 0; i < totalSamples; i++) {
+    masterL[i] = applyMaster(masterL[i], ir.master);
+    masterR[i] = applyMaster(masterR[i], ir.master);
+  }
+  return [masterL, masterR];
+}
+
+// Render one pass to 16-bit stereo WAV bytes.
+export function renderSongToWav(ir: SongIR, opts: RenderOptions = {}): Uint8Array {
+  const [L, R] = renderSongToSamples(ir, opts);
+  return new Uint8Array(encodeWav([L, R], opts.sampleRate ?? DEFAULT_SR));
+}

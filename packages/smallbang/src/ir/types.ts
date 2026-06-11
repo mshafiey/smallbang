@@ -1,0 +1,119 @@
+export type Step =
+  | { type: "rest" }
+  | { type: "hold" }
+  | { type: "hit"; velocity: number; roll?: number; prob?: number }
+  | { type: "note"; pitches: number[]; velocity: number; roll?: number; prob?: number }
+  | { type: "cycle"; options: Step[] }
+  | { type: "choice"; options: Step[] };
+
+export type TrackKind = "drum" | "pitched";
+
+export type VoiceType = "kick" | "hat" | "clap" | "synth" | "sample";
+
+export type Wave = "sine" | "square" | "sawtooth" | "triangle";
+
+export interface InstrumentSpec {
+  voice: VoiceType;
+  sample?: string; // sample name (for voice "sample")
+  wave?: Wave;
+  cutoff?: number;
+  resonance?: number; // low-pass filter Q
+  attack?: number;
+  decay?: number;
+  sustain?: number;
+  release?: number;
+  octaveShift?: number;
+  delaySend?: number;
+  reverbSend?: number;
+  pan?: number;        // -1 (full left) to +1 (full right), default 0 (center)
+  glide?: number;      // portamento time in seconds (≥ 0, default 0); clamp at use
+  vibrato?: number;    // pitch-LFO depth, 0-1 (default 0): sine 5.5 Hz, ±40·v cents, 0.3 s fade-in
+  // --- Phase 5 synth-oriented params (DSP clamps; defaults applied in dsp/) ---
+  unison?: number;     // stacked detuned oscillator copies, voices 1-7 (default 1)
+  detune?: number;     // unison spread width in cents (default 12 when unison > 1)
+  sub?: number;        // sub-oscillator level (sine one octave below), 0-1 (default 0)
+  fm?: number;         // 2-op FM amount, 0-1 (default 0); index = fm × 4
+  hp?: number;         // main filter becomes high-pass at this cutoff (Hz)
+  bp?: number;         // main filter becomes band-pass at this cutoff (Hz)
+  hpf?: number;        // extra series high-pass to thin out (Hz, default 0 = off)
+  wobble?: number;     // filter-cutoff LFO rate (Hz, default 0 = off)
+  drive?: number;      // tanh saturation amount, 0-1 (default 0)
+  crush?: number;      // bit-crush depth in bits 1-16 (default 0 = off)
+  chorus?: number;     // per-voice chorus amount, 0-1 (default 0)
+  // --- Phase 5 sample-oriented params ---
+  reverse?: number;    // play sample backwards, 0|1 (sample voice)
+  start?: number;      // start offset fraction, 0-1 (sample voice)
+  speed?: number;      // playback rate (repitches), rate > 0 (sample voice, default 1)
+  // --- Phase 6 mix ---
+  duck?: number;       // sidechain duck amount, 0-1 (default 0): how much this voice ducks when
+                       // the `kick` row fires (DSP applies the follower; clamp at use)
+}
+
+// Mix-bus FX config (top-level, position-independent like headers; last-wins per bus key).
+// Omitted keys keep the DSP defaults. `delay.sync` (steps ≥ 1) wins over `delay.time` in the DSP.
+export interface FxConfig {
+  delay?: { time?: number; sync?: number; feedback?: number; wet?: number };
+  reverb?: { room?: number; damp?: number; wet?: number };
+  master?: { compress?: number };
+}
+
+export interface Track {
+  name: string;
+  kind: TrackKind;
+  steps: Step[];
+  arp?: "up" | "down";
+}
+
+export interface Section {
+  name: string;
+  repeat: number;
+  tracks: Track[];
+  fade?: "in" | "out"; // section-level velocity fade across the whole instance (per-trigger ramp)
+}
+
+export interface SongIR {
+  bpm: number;
+  beats: number;
+  steps: number;
+  swing: number;
+  master: number;
+  seed?: number;
+  humanize?: number;
+  sections: Section[];
+  arrange: string[];
+  instruments: Record<string, InstrumentSpec>;
+  scale?: { root: string; flavour: string; baseOctave: number };
+  fx?: FxConfig; // merged mix-bus config from `fx` lines; undefined when none present
+}
+
+export interface Trigger {
+  name: string;    // track name — used for instrument resolution + caching
+  kind: TrackKind; // drum | pitched
+  step: Step;      // always a "hit" or "note" (rests/holds are omitted)
+  // Gate length in steps: 1 + the count of consecutive `hold` steps following this trigger in its
+  // row (multi-bar indexed, bounded by the section instance end). Drives the gate-driven ADSR;
+  // ignored by one-shot drum/sample voices. Every emitted trigger carries one.
+  gateSteps: number;
+  // Glide source (portamento): for note triggers only, the first pitch (MIDI) of the most recent
+  // earlier note trigger on the same row within the same section instance. Absent = no slide.
+  glideFrom?: number;
+  // Sub-step expansion (roll/arp): this trigger is sub-hit `i` of `n` within its step.
+  // Offset within the step is the fraction i/n of one step duration. Absent = on the beat.
+  sub?: { i: number; n: number };
+  // --- Naturalness (humanize > 0). All absent / neutral when humanize is 0. ---
+  // Lay-back timing: push this trigger LATER by this many seconds (≥ 0, never negative).
+  // Sub-hits of one event share the parent's draw. Render adds round(timeOffset·sr) to the onset.
+  timeOffset?: number;
+  // Per-note pitch jitter (NOTE triggers only): multiply the playback frequency by this factor
+  // (2^(cents/1200), cents = ±3·h). Sub-hits share the parent's draw.
+  freqScale?: number;
+  // Per-note brightness jitter (NOTE triggers only): multiply the MAIN filter cutoff by this
+  // factor (1 ± 6%·h). Sub-hits share the parent's draw.
+  cutoffScale?: number;
+}
+
+export interface Frame {
+  section: string;     // section name this global step belongs to (for the UI indicator)
+  pos: number;         // position within the section instance (0-based)
+  triggers: Trigger[]; // what to fire on this step
+}

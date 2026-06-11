@@ -1,0 +1,3 @@
+inst lead = preset brightlead cutoff 2600 resonance 9
+inst bass = preset reese
+inst pad  = preset softpad delay 0.35

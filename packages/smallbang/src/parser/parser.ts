@@ -1,0 +1,235 @@
+import type { SongIR, Section, InstrumentSpec, FxConfig } from "../ir/types";
+import { DEFAULTS } from "../ir/defaults";
+import { parseRow } from "./row";
+import { parseInstrument } from "./instrument";
+import { KITS, PRESETS } from "../sounds/presets";
+import type { ParseError, ParseResult } from "./errors";
+import { type Scale, DEFAULT_SCALE, SCALE_FLAVOURS, makeScale } from "../engine/notes";
+
+export type { ParseError, ParseResult } from "./errors";
+
+// Canonical header vocabulary — the regex is built from it, so the exported list and the
+// parser's actual behavior cannot drift apart (the catalog derives from this).
+export const HEADER_KEYWORDS = ["bpm", "beats", "steps", "swing", "master", "seed", "humanize"] as const;
+const HEADER_RE = new RegExp(`^(${HEADER_KEYWORDS.join("|")})\\s+(\\S+)\\s*$`);
+// Section header: name, optional xN repeat, optional `fade in|out` (which must follow the repeat).
+const SECTION_RE = /^\[(\w+)(?:\s+x(\d+))?(?:\s+fade\s+(in|out))?\]\s*$/;
+const ARRANGE_RE = /^arrange\s+(.+)$/;
+const ROW_RE = /^(\w+)\s+(.+)$/;
+const SCALE_LINE_RE = /^scale\b/;
+const SCALE_RE = /^scale\s+(\S+)\s+(\w+)(?:\s+(-?\d+))?\s*$/;
+const ROOT_RE = /^[A-Ga-g](#|b)?$/;
+
+function isComment(line: string): boolean {
+  return line.trim().startsWith("#");
+}
+
+// fx buses and the numeric keys each accepts. The parser derives its validation from this table,
+// so the IR shape (FxConfig) and the accepted grammar cannot drift.
+const FX_BUSES: Record<string, readonly string[]> = {
+  delay: ["time", "sync", "feedback", "wet"],
+  reverb: ["room", "damp", "wet"],
+  master: ["compress"],
+};
+
+export function parseTrack(text: string): ParseResult {
+  const lines = text.split(/\r?\n/);
+  const errors: ParseError[] = [];
+
+  // Pass 1: header values (apply globally regardless of position).
+  const header = { ...DEFAULTS } as {
+    bpm: number; beats: number; steps: number; swing: number; master: number; seed: number; humanize: number;
+  };
+  lines.forEach((raw, i) => {
+    if (isComment(raw) || raw.trim() === "") return;
+    const m = HEADER_RE.exec(raw.trim());
+    if (!m) return;
+    const value = Number(m[2]);
+    if (Number.isNaN(value)) {
+      errors.push({ line: i + 1, message: `"${m[1]}" needs a number, got "${m[2]}"` });
+      return;
+    }
+    (header as Record<string, number>)[m[1]] = value;
+  });
+
+  // Scale resolution (last-wins, validated here so errors are collected before the early return).
+  let scale: Scale = DEFAULT_SCALE;
+  let scaleDesc: { root: string; flavour: string; baseOctave: number } | undefined;
+  lines.forEach((raw, i) => {
+    const trimmed = raw.trim();
+    if (!SCALE_LINE_RE.test(trimmed)) return;
+    const m = SCALE_RE.exec(trimmed);
+    if (!m) {
+      errors.push({ line: i + 1, message: `malformed scale line: "${trimmed}"` });
+      return;
+    }
+    const root = m[1], flavour = m[2], baseOctave = m[3] ? parseInt(m[3], 10) : 3;
+    if (!ROOT_RE.test(root)) {
+      errors.push({ line: i + 1, message: `scale root must be a note letter, got "${root}"` });
+      return;
+    }
+    if (!SCALE_FLAVOURS[flavour]) {
+      errors.push({ line: i + 1, message: `unknown scale flavour "${flavour}"` });
+      return;
+    }
+    scale = makeScale(root, flavour, baseOctave);
+    scaleDesc = { root, flavour, baseOctave };
+  });
+
+  // fx pass: top-level mix-bus config, position-independent like headers. Lines deep-merge over
+  // earlier ones per bus, last-wins per KEY (e.g. `fx delay time 0.5` then `fx delay wet 0.2`
+  // keeps both; `fx delay time 0.5` then `fx delay time 0.7` → 0.7). Result attached as ir.fx,
+  // left undefined when no fx lines appear.
+  let fx: FxConfig | undefined;
+  lines.forEach((raw, i) => {
+    const trimmed = raw.trim();
+    if (isComment(raw) || trimmed === "") return;
+    if (!/^fx\b/.test(trimmed)) return;
+    const tokens = trimmed.split(/\s+/).slice(1); // drop the leading `fx`
+    const bus = tokens[0];
+    if (!bus) {
+      errors.push({ line: i + 1, message: `fx line needs a bus (delay, reverb, or master)` });
+      return;
+    }
+    const keys = FX_BUSES[bus];
+    if (!keys) {
+      errors.push({ line: i + 1, message: `unknown fx bus "${bus}" (expected delay, reverb, or master)` });
+      return;
+    }
+    const pairs = tokens.slice(1);
+    if (pairs.length % 2 !== 0) {
+      errors.push({ line: i + 1, message: `fx ${bus} has a key with no value` });
+      return;
+    }
+    const merged: Record<string, number> = { ...(fx?.[bus as keyof FxConfig] as Record<string, number> | undefined) };
+    let ok = true;
+    for (let k = 0; k < pairs.length; k += 2) {
+      const key = pairs[k];
+      if (!keys.includes(key)) {
+        errors.push({ line: i + 1, message: `unknown key "${key}" for fx ${bus} (expected ${keys.join(", ")})` });
+        ok = false;
+        break;
+      }
+      const value = Number(pairs[k + 1]);
+      if (Number.isNaN(value)) {
+        errors.push({ line: i + 1, message: `fx ${bus} ${key} needs a number, got "${pairs[k + 1]}"` });
+        ok = false;
+        break;
+      }
+      merged[key] = value;
+    }
+    if (!ok) return;
+    fx = { ...fx, [bus]: merged };
+  });
+
+  // Pass 2: all sections + arrange.
+  const sections: Section[] = [];
+  const explicitInstruments: Record<string, InstrumentSpec> = {};
+  const kitInstruments: Record<string, InstrumentSpec> = {};
+  const imports: { name: string; line: number }[] = [];
+  let current: Section | null = null;
+  let arrange: string[] = [];
+  let arrangeLine = 0;
+
+  const startSection = (name: string, repeat: number, line: number, fade?: "in" | "out"): void => {
+    if (sections.some((s) => s.name === name)) {
+      errors.push({ line, message: `Duplicate section name "${name}"` });
+    }
+    current = { name, repeat, tracks: [], ...(fade ? { fade } : {}) };
+    sections.push(current);
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const line = i + 1;
+    const trimmed = raw.trim();
+    if (trimmed === "" || isComment(raw)) continue;
+    if (HEADER_RE.test(trimmed)) continue;
+    if (SCALE_LINE_RE.test(trimmed)) continue;
+    if (/^fx\b/.test(trimmed)) continue; // handled in the fx pass above
+
+    if (/^inst\b/.test(trimmed)) {
+      const r = parseInstrument(trimmed, line);
+      if (r.error) {
+        errors.push(r.error);
+      } else if (r.name && r.spec) {
+        if (explicitInstruments[r.name]) {
+          errors.push({ line, message: `Duplicate instrument "${r.name}"` });
+        } else {
+          explicitInstruments[r.name] = r.spec;
+        }
+      }
+      continue;
+    }
+
+    if (/^use\b/.test(trimmed)) {
+      const imp = /^use\s+"([^"]+)"\s*$/.exec(trimmed);
+      if (imp) {
+        imports.push({ name: imp[1], line });
+        continue;
+      }
+      const km = /^use\s+kit\s+(\w+)\s*$/.exec(trimmed);
+      if (!km) {
+        errors.push({ line, message: `Expected: use kit <name> or use "<module>"` });
+      } else {
+        const kit = KITS[km[1].toLowerCase()];
+        if (!kit) {
+          errors.push({ line, message: `Unknown kit "${km[1]}"` });
+        } else {
+          for (const [track, presetName] of Object.entries(kit)) {
+            kitInstruments[track] = { ...PRESETS[presetName] };
+          }
+        }
+      }
+      continue;
+    }
+
+    const sec = SECTION_RE.exec(trimmed);
+    if (sec) {
+      startSection(sec[1], sec[2] ? Number(sec[2]) : 1, line, sec[3] as "in" | "out" | undefined);
+      continue;
+    }
+    // A line that opens like a section header but didn't match → a specific, friendly error rather
+    // than the generic "Could not understand" fall-through (e.g. `[a fade sideways]`).
+    if (trimmed.startsWith("[")) {
+      errors.push({ line, message: `malformed section header: "${trimmed}" (expected [name xN fade in|out])` });
+      continue;
+    }
+
+    const arr = ARRANGE_RE.exec(trimmed);
+    if (arr) {
+      arrange = arr[1].trim().split(/\s+/).filter((n) => n.length > 0);
+      arrangeLine = line;
+      continue;
+    }
+
+    const row = ROW_RE.exec(trimmed);
+    if (row) {
+      if (!current) startSection("main", 1, line);
+      const r = parseRow(row[1], row[2], header.steps, line, scale);
+      if (r.error) errors.push(r.error);
+      else if (r.track) current!.tracks.push(r.track);
+      continue;
+    }
+
+    errors.push({ line, message: `Could not understand: "${trimmed}"` });
+  }
+
+  if (errors.length > 0) return { ir: null, errors, imports, arrangeLine };
+
+  const ir: SongIR = {
+    bpm: header.bpm,
+    beats: header.beats,
+    steps: header.steps,
+    swing: header.swing,
+    master: header.master,
+    seed: header.seed,
+    humanize: header.humanize,
+    sections,
+    arrange,
+    instruments: { ...kitInstruments, ...explicitInstruments },
+    scale: scaleDesc,
+    fx,
+  };
+  return { ir, errors: [], imports, arrangeLine };
+}

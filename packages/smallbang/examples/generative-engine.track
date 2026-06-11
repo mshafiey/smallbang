@@ -1,0 +1,66 @@
+# ──────────────────────────────────────────────────────────────────────
+# Generative Engine  ·  A minor  ·  124 BPM
+# A Phase 3 showcase where every generator is audible:
+#   spread (Euclidean kick + hat groove), *N rolls (snare build),
+#   <cycle> (bassline evolving per bar), [choice] (melody variation),
+#   arp up (chord stabs), ? maybe (ghost hat layer), all pinned by seed.
+# ──────────────────────────────────────────────────────────────────────
+bpm      124
+steps    16
+beats    4
+swing    0.08
+master   0.9
+scale    A minor
+seed     7
+humanize 0.18
+
+use kit 808
+
+# ── Instruments ────────────────────────────────────────────────────────
+inst bass = preset reese      cutoff 540  reverb 0.06 pan -0.08
+inst lead = preset pluck      cutoff 3100 reverb 0.22 delay 0.28 pan 0.22
+inst stab = preset stab       cutoff 2200 reverb 0.18 pan -0.18
+inst pad  = preset softpad    cutoff 1100 reverb 0.4
+inst ghst = sample 808hat     pan 0.3
+
+# ── Intro: just the Euclidean engine waking up (2 bars) ────────────────
+[intro x2]
+kick spread 4
+hat  spread 11
+ghst x? . x? . x? . x? . x? . x? . x? . x? .
+
+# ── Groove: cycle bass + choice lead ride the spread drums (4 bars) ────
+[groove x4]
+kick  spread 5
+hat   spread 11
+clap  ....X.......X...
+# bass walks a new degree each bar, wrapping every 4 bars
+bass  <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . .
+# lead picks a seeded variation on each event
+lead  [1|5|8] . . . [3|5|8] . . . [1|5|8] . . . [8|5|3] . . .
+ghst  x? . x?75 . x? . x?75 . x? . x?75 . x? . x?75 .
+
+# ── Build: snare rolls climb, hats double-time (2 bars) ────────────────
+[build x2]
+kick  spread 4
+hat   x . o . x . o . x . o . x . o . fast 2
+snare . . . . x . . . . . . . x*2 x*4 x*3 .
+bass  <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . .
+
+# ── Drop: full energy — arped chord stabs over the engine (4 bars) ─────
+[drop x4]
+kick  spread 5
+hat   spread 11
+clap  ....X.......X...
+bass  <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . .
+stab  1+3+5 . . . . . . . 4+6+8 . . . . . . . arp up
+lead  [1|5|8] . [3|5|8] . [1|5|8] . [8|5|3] . [1|5|8] . [3|5|8] . [5|8|1] . [8|5|3] .
+ghst  x? . x?75 . x? . x?75 . x? . x?75 . x? . x?75 .
+
+# ── Outro: strip back to the pad and a slow cycle (2 bars) ─────────────
+[outro x2]
+kick  spread 4
+pad   1+3+5 . . . . . . . . . . . . . . . arp down
+bass  <1 5 6 4> . . . . . . . . . . . . . . .
+
+arrange intro groove build drop outro

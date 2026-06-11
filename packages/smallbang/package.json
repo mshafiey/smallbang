@@ -1,0 +1,21 @@
+{
+  "name": "smallbang",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./web": "./src/web.ts",
+    "./worklet": "./src/worklet/synthProcessor.ts"
+  },
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "test": "vitest run",
+    "build": "npm run build:lib",
+    "build:lib": "vite build --config vite.lib.config.ts"
+  }
+}

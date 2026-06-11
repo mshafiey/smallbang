@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>smallBANG — .track playground</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header id="brand">
+        <img class="brand-logo" src="/smallbang-logo.png"
+             alt="smallBANG — let's create a Big Bang together" />
+        <span class="brand-sub">the <code>.track</code> playground</span>
+      </header>
+      <div id="controls">
+        <button id="play">▶ Play</button>
+        <button id="stop">■ Stop</button>
+        <button id="export">⤓ Export WAV</button>
+        <label>Master <input id="master" type="range" min="0" max="1" step="0.01" value="0.9" /></label>
+        <span id="step">step: –</span>
+      </div>
+      <div id="tabs"></div>
+      <div id="editor"></div>
+      <div id="error"></div>
+      <div id="notice"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

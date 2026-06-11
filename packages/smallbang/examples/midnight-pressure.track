@@ -1,0 +1,112 @@
+# ════════════════════════════════════════════════════════════════════
+#  Midnight Pressure — the v1-complete flagship
+#
+#  Deep-house / melodic-techno, A minor, 123 BPM. This is the piece that
+#  shows the whole language at once. The Phase-6 mix is the headline:
+#
+#    · fx delay sync 3   — a dotted-ish, tempo-locked echo on the lead
+#    · fx reverb room 0.9 wet 0.45 — one big shared hall everything sits in
+#    · fx master compress 0.4      — glue across the whole mix
+#    · duck 0.6–0.8 on pad + chords — the classic sidechain PUMP against
+#      a four-on-the-floor kick (named `kick`, the duck source)
+#    · [intro x2 fade in] / [outro x2 fade out] — swell up, drift away
+#
+#  Earlier phases are all here too: a spread hat, a <cycle> bass with
+#  glide, a supersaw hook, an epiano counter-melody, arped chords, and a
+#  rolling snare build.
+# ════════════════════════════════════════════════════════════════════
+
+bpm      123
+beats    4
+steps    16
+swing    0.08
+master   0.62
+seed     11
+humanize 0.28
+
+scale A minor
+
+# ── Mix buses (position-independent; tune the shared echo + room + glue) ──
+fx delay  sync 3 feedback 0.42 wet 0.34
+fx reverb room 0.9 damp 0.25 wet 0.45
+fx master compress 0.4
+
+# ── Sounds ──────────────────────────────────────────────────────────
+# Real 808 drums.
+inst kick  = sample 808kick
+inst clap  = sample 808clap
+inst hat   = sample 808hat
+inst snare = sample 808snare
+# Deep sub bass, octave down, gliding through a <cycle> line.
+inst bass  = preset sub glide 0.05 cutoff 240 pan -0.04
+# Supersaw hook — wide, a touch of room, echoing on the synced delay.
+inst lead  = preset supersaw unison 7 detune 20 cutoff 2400 delay 0.4 reverb 0.3 pan 0.12
+# FM electric piano counter-melody.
+inst keys  = preset epiano reverb 0.32 delay 0.2 pan -0.12
+# Wide chorused choir pad — DUCKS hard with the kick (the breathing pad).
+inst pad   = preset choir duck 0.8 reverb 0.45
+# Stab chords — also duck, a little less, for the pumping mid groove.
+inst chord = preset stab cutoff 2100 release 0.18 duck 0.6 reverb 0.3 delay 0.18 pan 0.08
+
+# ════════════════════════════════════════════════════════════════════
+#  INTRO — pad + epiano alone, swelling in from silence.
+# ════════════════════════════════════════════════════════════════════
+[intro x2 fade in]
+pad   1+3+5 _ _ _ _ _ _ _ 4+6+8 _ _ _ _ _ _ _
+keys  8 . . 7 . . 5 . . 7 . . 8 . . .
+
+# ════════════════════════════════════════════════════════════════════
+#  BUILD — kick lands, hats spread in, a snare rolls harder toward the drop.
+# ════════════════════════════════════════════════════════════════════
+[build x2]
+kick  x...x...x...x...
+hat   spread 11
+snare . . . . x . . . . . . . x*2 x*3 x*4 .
+bass  <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . .
+pad   1+3+5 _ _ _ _ _ _ _ 6+8+3 _ _ _ _ _ _ _
+
+# ════════════════════════════════════════════════════════════════════
+#  DROP — the full machine. Four-on-the-floor kick, off-beat hats, the
+#  pad and chords PUMP against the kick, supersaw hook sings over the
+#  synced echo. The bass walks the <cycle> with glide.
+# ════════════════════════════════════════════════════════════════════
+[drop x4]
+kick  x...x...x...x...
+hat   o.x.o.X.o.x.o.X.
+clap  ....X.......X...
+bass  <1 5 6 4> _ _ _ <1 5 6 4> _ _ _ <1 5 6 4> _ _ _ <1 5 6 4> _ _ _
+chord 1+3+5 . . . 4+6+8 . . . 5+7+2 . . . 1+3+5 . . . arp up
+lead  8 . 8 . 7 . 5 . 6 _ _ _ 5 . 3 . 1 . . . 5 . . . 6 . 8 . 5 . 3 .
+pad   1+3+5 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+# ════════════════════════════════════════════════════════════════════
+#  BREAKDOWN — drums drop away. Epiano + ducking choir carry it, the sub
+#  glides underneath. The pad still breathes (the kick keeps the pulse).
+# ════════════════════════════════════════════════════════════════════
+[break x2]
+kick  x...x...x...x...
+keys  8 _ _ 7 5 _ _ 3 5 . 6 . 8 _ _ _
+bass  1 _ _ _ 4 _ _ _ 5 _ _ _ 1 _ _ _
+pad   1+3+5 _ _ _ _ _ _ _ 4+6+8 _ _ _ _ _ _ _
+
+# ════════════════════════════════════════════════════════════════════
+#  DROP2 — back to the full machine, the hook answers an octave of motion.
+# ════════════════════════════════════════════════════════════════════
+[drop2 x4]
+kick  x...x...x...x...
+hat   o.x.o.X.o.x.o.X.
+clap  ....X.......X...
+bass  <1 5 6 4> _ _ _ <1 5 6 4> _ _ _ <1 5 6 4> _ _ _ <1 5 6 4> _ _ _
+chord 1+3+5 . . . 5+7+2 . . . 6+8+3 . . . 4+6+8 . . . arp up
+lead  1 . 1 . 5 . 8 . 6 _ _ _ 5 . 3 . 8 . 7 . 5 . 3 . 5 _ _ _ _ _ _ _
+pad   1+3+5 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+# ════════════════════════════════════════════════════════════════════
+#  OUTRO — the kick keeps four-on-the-floor while the pad fades to nothing.
+# ════════════════════════════════════════════════════════════════════
+[outro x2 fade out]
+kick  x...x...x...x...
+pad   1+3+5 _ _ _ _ _ _ _ 4+6+8 _ _ _ _ _ _ _
+keys  8 . . 7 . . 5 . . 3 . . 1 . . .
+
+arrange intro build drop break drop2 outro

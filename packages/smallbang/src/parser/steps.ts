@@ -1,0 +1,194 @@
+import type { Step } from "../ir/types";
+import { type Scale, DEFAULT_SCALE, noteToMidi, degreeToMidi } from "../engine/notes";
+
+const NOTE_RE = /^[A-Ga-g](#|b)?(-?\d)$/;
+const DEGREE_RE = /^\d+$/;
+const GHOST = 0.5, HIT = 0.8, ACCENT = 1.0;
+
+export function isNoteToken(token: string): boolean {
+  return NOTE_RE.test(token);
+}
+
+// Result of parsing a token that may legally fail with a friendly message. `null` means "not
+// this kind of token" (caller may try another parse); `{ error }` means "this *was* this kind
+// of token but it is malformed" — a hard parse error with a one-line message.
+export type StepParse =
+  | { steps: Step[] }
+  | { error: string }
+  | null;
+
+// Resolve one atom (a note token or a scale degree) to a MIDI number, or null if it is neither.
+function atomToMidi(atom: string, scale: Scale): number | null {
+  if (NOTE_RE.test(atom)) return noteToMidi(atom);
+  if (DEGREE_RE.test(atom)) {
+    const d = parseInt(atom, 10);
+    if (d >= 1) return degreeToMidi(d, scale);
+  }
+  return null;
+}
+
+// Parse a single atom with no suffixes/counts: ./_/o/x/X or a note/degree/chord. Returns null
+// for anything else (including count tokens and suffixed tokens).
+export function parseStepToken(token: string, scale: Scale = DEFAULT_SCALE): Step | null {
+  if (token === ".") return { type: "rest" };
+  if (token === "_") return { type: "hold" };
+  if (token === "o") return { type: "hit", velocity: GHOST };
+  if (token === "x") return { type: "hit", velocity: HIT };
+  if (token === "X") return { type: "hit", velocity: ACCENT };
+  // note / degree / chord (parts joined by "+")
+  const parts = token.split("+");
+  const pitches: number[] = [];
+  for (const part of parts) {
+    const midi = atomToMidi(part, scale);
+    if (midi === null) return null;
+    pitches.push(midi);
+  }
+  return { type: "note", pitches, velocity: HIT };
+}
+
+const COUNT_RE = /^(\d+)([._oxX])$/;
+// An atom optionally followed by suffixes: base, then *N (roll), then ?P (prob).
+const SUFFIXED_RE = /^(.*?)((?:\*\d+)?(?:\?\d*)?)$/;
+const ROLL_RE = /\*(\d+)/;
+const PROB_RE = /\?(\d*)/;
+
+// Apply roll/prob suffixes to a base step. `raw` is the full token (for error messages).
+// Returns the step with suffixes attached, or an error string.
+function applySuffixes(base: Step, suffix: string, raw: string): { steps: Step[] } | { error: string } {
+  if (suffix === "") return { steps: [base] };
+  // Suffixes only valid on hit/note.
+  if (base.type !== "hit" && base.type !== "note") {
+    return { error: `suffixes are not allowed on "${raw}"` };
+  }
+  const step: Step = { ...base };
+
+  const rollM = ROLL_RE.exec(suffix);
+  if (rollM) {
+    const n = parseInt(rollM[1], 10);
+    if (n < 2 || n > 9) {
+      return { error: `roll count must be 2-9, got "${rollM[1]}" in "${raw}"` };
+    }
+    step.roll = n;
+  }
+
+  const probM = PROB_RE.exec(suffix);
+  if (probM) {
+    if (probM[1] === "") {
+      step.prob = 0.5;
+    } else {
+      const p = parseInt(probM[1], 10);
+      if (p < 1 || p > 99) {
+        return { error: `probability must be 1-99, got "${probM[1]}" in "${raw}"` };
+      }
+      step.prob = p / 100;
+    }
+  }
+
+  return { steps: [step] };
+}
+
+// Parse a single atom that may carry roll/prob suffixes (e.g. `x*3`, `C4?75`, `1+3+5*2?50`).
+// Returns null if the token is not an atom (so the caller can try counts/groups); returns an
+// error for an atom-shaped token whose suffix is malformed.
+export function parseAtomToken(token: string, scale: Scale = DEFAULT_SCALE): StepParse {
+  // Fast path: a plain atom with no suffix characters.
+  if (!token.includes("*") && !token.includes("?")) {
+    const step = parseStepToken(token, scale);
+    return step ? { steps: [step] } : null;
+  }
+  const m = SUFFIXED_RE.exec(token);
+  if (!m) return null;
+  const baseTok = m[1], suffix = m[2];
+  if (suffix === "") return null; // no recognised suffix; not an atom-with-suffix
+  const base = parseStepToken(baseTok, scale);
+  if (!base) {
+    // Base isn't a valid atom; the token might be e.g. a count token `4x*2` handled elsewhere.
+    return null;
+  }
+  return applySuffixes(base, suffix, token);
+}
+
+// Full token parse used by the row parser: counts, roll/prob suffixes, and `<>`/`[]` groups.
+// Returns { steps } on success, { error } for a malformed but recognised token, null if the
+// token is not understood at all (so the caller can treat it as a transform keyword/unknown).
+export function parseRowToken(token: string, scale: Scale = DEFAULT_SCALE): StepParse {
+  // Groups first (their delimiters never overlap with atoms/counts).
+  if (token[0] === "<" || token[0] === "[") {
+    return parseGroupToken(token, scale);
+  }
+  const m = COUNT_RE.exec(token);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    if (n < 1) return null;
+    const base = parseStepToken(m[2], scale);
+    if (!base) return null;
+    return { steps: Array.from({ length: n }, () => ({ ...base })) };
+  }
+  // A count token carrying a suffix (e.g. "4x*2") is an error — counts can't be suffixed.
+  const cm = /^\d+[._oxX]((?:\*\d+)?(?:\?\d*)?)$/.exec(token);
+  if (cm && cm[1] !== "") {
+    return { error: `count tokens cannot take suffixes: "${token}"` };
+  }
+  return parseAtomToken(token, scale);
+}
+
+export function isGridString(token: string): boolean {
+  return /^[oxX._]+$/.test(token);
+}
+
+export function expandGrid(token: string): Step[] {
+  return [...token].map((ch): Step => {
+    if (ch === "o") return { type: "hit", velocity: GHOST };
+    if (ch === "x") return { type: "hit", velocity: HIT };
+    if (ch === "X") return { type: "hit", velocity: ACCENT };
+    if (ch === "_") return { type: "hold" };
+    return { type: "rest" };
+  });
+}
+
+// Parse a group token: `<a b c>` (cycle, space-separated) or `[a|b|c]` (choice, pipe-separated).
+// Elements are plain atoms only — no nesting, no suffixes, no counts. Returns null if the token
+// is not a group; an error string for a malformed group.
+export function parseGroupToken(token: string, scale: Scale = DEFAULT_SCALE): StepParse {
+  const open = token[0];
+  const isCycle = open === "<";
+  const isChoice = open === "[";
+  if (!isCycle && !isChoice) return null;
+
+  const close = isCycle ? ">" : "]";
+  if (token[token.length - 1] !== close) {
+    return { error: `unbalanced group "${token}"` };
+  }
+  const inner = token.slice(1, -1);
+  // Reject nesting / mixed bracket characters inside.
+  if (/[<>\[\]]/.test(inner)) {
+    return { error: `groups cannot be nested: "${token}"` };
+  }
+
+  const rawParts = isCycle ? inner.trim().split(/\s+/) : inner.split("|");
+  // For a choice, leading/trailing pipe or empty cell shows up as "".
+  const parts = isCycle ? rawParts.filter((p) => p.length > 0) : rawParts;
+
+  if (isCycle && parts.length === 0) {
+    return { error: `empty group "${token}"` };
+  }
+  if (isChoice && (parts.length === 0 || parts.some((p) => p.trim() === ""))) {
+    return { error: `empty group element in "${token}"` };
+  }
+
+  const options: Step[] = [];
+  for (const part of parts) {
+    const p = part.trim();
+    // No suffixes/counts inside a group.
+    if (p.includes("*") || p.includes("?")) {
+      return { error: `suffixes are not allowed inside groups: "${token}"` };
+    }
+    const step = parseStepToken(p, scale);
+    if (!step) {
+      return { error: `unknown group element "${p}" in "${token}"` };
+    }
+    options.push(step);
+  }
+
+  return { steps: [{ type: isCycle ? "cycle" : "choice", options }] };
+}

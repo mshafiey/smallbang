@@ -1,0 +1,15 @@
+**/node_modules/
+**/dist/
+
+# dev-server logs and crash dumps (local scratch)
+*.log
+*.stackdump
+
+# generated AudioWorklet bundle (built into the playground's public dir)
+**/public/track-synth.js
+
+# generated render artifacts (rendered demos / A-B reference wavs)
+**/examples/*.wav
+
+# Astro build output
+apps/website/.astro/

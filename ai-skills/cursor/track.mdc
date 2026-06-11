@@ -1,0 +1,81 @@
+---
+description: Rules for authoring .track files and working with the smallbang TypeScript engine. Apply when editing .track files or writing code that uses the smallbang API.
+globs: "**/*.track"
+alwaysApply: false
+---
+
+# .track Language Rules
+
+## Grammar
+
+One statement per line. `#` starts a comment (whole line only — no end-of-line comments).
+
+```
+bpm N · steps N · swing 0–1 · master 0–1     header keywords (global, any order)
+
+name x...x...x...x...    drum row — x/X=hit  .=rest  _=hold  length = multiple of steps
+name A1 . C4 . G4 .      note row — note|.|_|x per step, space-separated
+                         note: letter A–G, optional #/b, 1-digit octave (A4=440Hz, range C-9…B9)
+
+[name]  [name xN]        section (unique names; xN = N-bar repeat)
+arrange a b a …          play order (omit = file order)
+
+inst NAME = saw|square|sine|triangle [k v …]   synth voice
+inst NAME = preset P [k v …]                   built-in preset + optional overrides
+inst NAME = sample S [k v …]                   recorded sample
+
+use kit NAME    — synthwave · house · chip · 808
+use "file"      — import instruments + sections (local wins)
+```
+
+## Instrument parameters
+
+cutoff (Hz) · resonance · attack (s) · decay (s) · sustain (0–1) · release (s)
+octave (integer) · delay (0–1) · reverb (0–1) · pan (-1 to +1, default 0)
+
+## Built-ins
+
+**Presets:** pluck · reese · sub · stab · softpad · brightlead · bell · organ
+**Samples:** 808kick · 808snare · 808hat · 808clap
+**Kits:** 808 · synthwave · house · chip
+
+## Critical rules
+
+- Row length must be an exact multiple of `steps`. `steps 16` → rows must be 16, 32, 48 … long.
+- Octave is one digit: `C4` ✓ — `C10` ✗ (parsed as unknown token, not a note).
+- Parameters only: unknown keys like `volume` or `gain` are errors.
+- No end-of-line comments: `kick x...  # beat` fails. Comments need their own line.
+- Section names must be unique within a file.
+- `arrange` names must all exist (locally or via imports).
+
+## smallbang API
+
+```ts
+import { parseTrack, resolveSong, renderSongToWav, LANGUAGE_CATALOG } from "smallbang";
+
+// Parse a single file
+const { ir, errors } = parseTrack(source);
+// errors: { line: number; message: string }[] — fix each named line and retry
+
+// Parse with imports (follows `use "name"`)
+const { ir, errors } = await resolveSong(source, async (name) => fileContent(name));
+
+// Render to WAV (stereo 16-bit PCM)
+const wav: Uint8Array = renderSongToWav(ir!);
+
+// Render to raw stereo samples
+import { renderSongToSamples } from "smallbang";
+const [L, R]: [Float32Array, Float32Array] = renderSongToSamples(ir!);
+
+// Enumerate valid vocabulary (waves, presets, kits, samples, header, instrumentParams)
+const { presets, kits } = LANGUAGE_CATALOG;
+```
+
+## Minimal valid .track file
+
+```
+bpm 120
+steps 16
+kick x...x...x...x...
+hat  ..x...x...x...x.
+```

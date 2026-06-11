@@ -1,0 +1,102 @@
+# ════════════════════════════════════════════════════════════════════
+#  HARDCORE OVERDRIVE — hard techno / hardcore stress test
+#  158 BPM, A minor. Multiple complex layered sounds:
+#    · 808 kick layered with a driven sine BOOM an octave down
+#    · a held RUMBLE bass (saw, octave -2, drive 0.8) that DUCKS hard
+#    · an ACID line (resonant saw, glide, drive) sliding through 16ths
+#    · a HOOVER (7-voice supersaw, detune 30, drive) riff
+#    · crushed rave STABS (arp up strums)
+#    · an FM SCREECH for metallic accents
+#    · gabber kick rolls (X*2) and snare machine-gun builds (x*4)
+#  Mix: tempo-synced delay (sync 2), dark room, heavy master compression.
+# ════════════════════════════════════════════════════════════════════
+
+bpm      180
+beats    4
+steps    16
+swing    0
+master   1.05
+seed     66
+humanize 0.3
+
+scale A minor
+
+fx delay  sync 2 feedback 0.5 wet 0.28
+fx reverb room 0.8 damp 0.35 wet 0.3
+fx master compress 0.8
+
+# ── The arsenal ───────────────────────────────────────────────────────
+inst kick    = sample 808kick
+inst clap    = sample 808clap
+inst hat     = sample 808hat
+inst snare   = sample 808snare
+inst boom    = sine octave -1 cutoff 280 drive 1 attack 0.001 decay 0.16 sustain 0 release 0.08
+inst rumble  = saw octave -2 cutoff 360 resonance 4 drive 1 attack 0.005 decay 0.2 sustain 0.95 release 0.25 duck 0.8 reverb 0.25
+inst acid    = saw octave -1 cutoff 1400 resonance 12 wobble 6 glide 0.04 drive 0.7 attack 0.002 decay 0.12 sustain 0.4 release 0.08 delay 0.3
+inst hoover  = preset supersaw unison 7 detune 34 octave -1 cutoff 2100 drive 0.8 sustain 0.7 release 0.2 duck 0.5 reverb 0.2 vibrato 0.25
+inst stab    = preset stab crush 5 cutoff 2600 drive 0.5 reverb 0.3 delay 0.2 pan 0.15 duck 0.4
+inst screech = sine fm 1 octave 2 attack 0.01 decay 0.4 sustain 0.2 release 0.5 reverb 0.55 pan -0.3 vibrato 0.5
+
+# ── WARMUP: the rumble breathes in the dark (2 bars) ──────────────────
+[warmup x2 fade in]
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+hat     spread 7
+screech . . . . . . . . . . . . 1 . . .
+
+# ── POUND: the kick lands — four to the floor, boom-layered (4 bars) ──
+[pound x4]
+kick    X...X...X...X.x.
+boom    1 . . . 1 . . . 1 . . . 1 . . .
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+hat     ..X...X...X...X.
+clap    ....X.......X...
+acid    1 . . . 8 . . . 1 . . . 12 . . 8
+
+# ── ACID: the line wakes up and starts to slide (4 bars) ──────────────
+[acid x4]
+kick    X...x...X...x...
+boom    1 . . . 1 . . . 1 . . . 1 . . .
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+hat     ..X...X...X...X.
+clap    ....X.......X...
+acid    1 1 8 1 . 1 12 1 . 1 8 1 5 1 15 8
+snare   . . . . . . . . . . . . x*2 x*3 x*4 .
+
+# ── RAVE: hoover riff + crushed stabs over everything (4 bars) ────────
+[rave x4]
+kick    X...X...X...X...
+boom    1 . . . 1 . . . 1 . . . 1 . . .
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+hat     spread 11
+clap    ....X.......X...
+hoover  1 _ _ . 1 _ . 6 _ _ . 5 _ . 4 .
+stab    1+5+8 . . . . . 1+5+8 . . . 4+6+8 . . . 5+7+9 . arp up
+acid    1 1 8 1 . 1 12 1 . 1 8 1 5 1 15 8
+screech . . . . . . . 2 . . . . . . . .
+
+# ── GABBER: kick rolls, snare machine gun, screeches (2 bars) ─────────
+[gabber x2]
+kick    X*2 x x X*2 x x X*2 x X*2 x x X*2 X*2 x x*3 x
+snare   x x . x x . x x . x x . x x x*4 .
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+screech 3 . . . . . . . 2 . . . . . . .
+
+# ── RAVE II: the peak, one more time (4 bars) ─────────────────────────
+[rave2 x4]
+kick    X...X...X...X.x.
+boom    1 . . . 1 . . . 1 . . . 1 . . .
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+hat     spread 11
+clap    ....X.......X...
+hoover  1 _ _ . 1 _ . 6 _ _ . 5 _ . 8 .
+stab    1+5+8 . . . . . 1+5+8 . . . 4+6+8 . . . 5+7+9 . arp up
+acid    [1|8] 1 8 1 . 1 [12|15] 1 . 1 8 1 5 1 15 8
+screech . . . . . . . 2 . . . . . . . .
+
+# ── OUTRO: the rumble swallows it all (2 bars) ────────────────────────
+[outro x2 fade out]
+kick    X...x...X...x...
+rumble  1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+hat     spread 5
+
+arrange warmup pound acid rave gabber rave2 outro

@@ -1,0 +1,77 @@
+# ──────────────────────────────────────────────────────────────────────
+# Solar Drift  ·  A minor  ·  124 BPM
+# Five sections, stereo pan, reverb bus, multi-bar evolving rows,
+# ghost hits (o), accents (X), chords (A+C+E), humanized velocity.
+# ──────────────────────────────────────────────────────────────────────
+bpm      124
+steps    16
+swing    0.07
+beats    4
+master   0.88
+scale    A minor
+seed     7
+humanize 0.12
+
+use kit 808
+
+# ── Instruments ────────────────────────────────────────────────────────
+inst bass = preset reese      cutoff 520  reverb 0.08 pan -0.1
+inst lead = preset brightlead cutoff 2800 reverb 0.25 delay 0.3  pan 0.2
+inst pad  = triangle cutoff 900 attack 0.12 decay 0.5 sustain 0.6 release 1.2 delay 0.1 reverb 0.55
+inst atmo = sine cutoff 450 attack 0.6 decay 1.0 sustain 0.3 release 2.5 reverb 0.7 pan -0.4
+inst plk  = preset pluck cutoff 3200 reverb 0.12 pan 0.35
+
+# ── Intro: slow atmospheric build (2 bars) ─────────────────────────────
+[intro x2]
+kick  x...x...x...x...
+hat   ....x.......x...
+# 32-step pad: bar 1 holds Am, bar 2 shifts to Em
+pad   A3+C4+E4 . . . . . . . . . . . . . . . A3+C4+E4 . . . . . . . E3+G3+B3 . . . . . . .
+atmo  A2 . . . . . . . . . . . . . . .
+
+# ── Verse: groove + melody (4 bars, 32-step bass evolves) ──────────────
+[verse x4]
+kick  x...x...x.x.x...
+hat   o.x.o.x.o.x.o.x.
+clap  ....X.......X...
+# 32-step bass walks Am → Em over 2 bars, then repeats
+bass  A1 . A1 A1 . A1 . G1 . A1 . . C2 . . . A1 . A1 . . A1 . E1 . E1 . . G1 . . .
+lead  . . . . E4 . G4 . A4 . G4 . E4 . D4 .
+plk   . . . . . . . . E5 . . G5 . . A5 .
+
+# ── Chorus: full energy, chord progression (2 bars) ───────────────────
+[chorus x2]
+kick  X...x...X...x...
+hat   x.x.x.x.x.x.x.x.
+clap  ....X.......X...
+bass  A1 . A1 . E1 . E1 . A1 . A1 . G1 . G1 .
+# 32-step pad: Am → G → F → Em
+pad   A3+C4+E4 . . . . . . . G3+B3+D4 . . . . . . . F3+A3+C4 . . . . . . . E3+G3+B3 . . . . . . .
+lead  A4 . E4 . C4 . A3 . G3 . B3 . D4 . E4 .
+plk   . A5 . . E5 . . . . C5 . . B4 . . .
+
+# ── Break: stripped, pad + atmo only (2 bars, drifting chords) ────────
+[break x2]
+hat   ....x.......x...
+# 32-step pad: Am held → F → E (with Picardy E major)
+pad   A3+C4+E4 . . . . . . . . . . . . . . . F3+A3+C4 . . . . . . . E3+G#3+B3 . . . . . . .
+# 32-step atmo: rises from A2 to E3 in bar 2
+atmo  A2 . . . . . . . . . . . . . . . E3 . . . . . . . . . . . . . . .
+bass  A1 . . . . . . . . . . . . . . .
+
+# ── Build: tension before final chorus (1 bar) ─────────────────────────
+[build x1]
+kick  x.......x.......
+hat   x...x...x...x...
+clap  ............X...
+bass  A1 . A1 A1 . A1 . G1 . A1 . . C2 . . .
+lead  A3 . C4 . E4 . G4 . A4 . G4 . E4 . C4 .
+
+# ── Outro: fade (2 bars) ───────────────────────────────────────────────
+[outro x2]
+kick  x...x...x...x...
+hat   ..x.....x.......
+pad   A3+C4+E4 . . . . . . . . . . . . . . .
+atmo  A2 . . . . . . . . . . . . . . .
+
+arrange intro verse chorus break build chorus outro

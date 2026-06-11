@@ -1,0 +1,34 @@
+// Public API for the `.track` core library: parsing, the Song IR, import resolution,
+// sequencing math, and the sound catalog. The browser audio player (the AudioWorklet
+// engine and web/*) is intentionally NOT exported — the library is "everything but audio output".
+
+export { parseTrack } from "./parser/parser";
+export type { ParseError, ParseResult } from "./parser/errors";
+
+export { resolveSong } from "./engine/resolveSong";
+export type { Resolver, ResolveResult } from "./engine/resolveSong";
+
+export { buildTimeline } from "./engine/timeline";
+export type { Frame, Trigger } from "./engine/timeline";
+
+export { noteToFreq } from "./engine/notes";
+export { stepDuration, swingDelay } from "./engine/timing";
+export { isGridString, isNoteToken } from "./parser/steps";
+
+export { getInstrument, resolveInstrument } from "./sounds/defaults";
+export { PRESETS, KITS } from "./sounds/presets";
+export { SAMPLES } from "./sounds/samples";
+
+export { renderTrackToWav } from "./dsp/renderTrack";
+export type { RenderTrackOptions } from "./dsp/renderTrack";
+export { renderSongToSamples, renderSongToWav } from "./dsp/render";
+export type { RenderOptions } from "./dsp/render";
+export { encodeWav, decodeWav } from "./engine/wav";
+export { generateDrums } from "./dsp/drumSamples";
+
+export { LANGUAGE_CATALOG } from "./catalog";
+export type { LanguageCatalog } from "./catalog";
+
+export type {
+  SongIR, Section, Track, Step, TrackKind, InstrumentSpec, VoiceType, Wave,
+} from "./ir/types";
