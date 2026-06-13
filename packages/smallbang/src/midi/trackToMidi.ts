@@ -13,6 +13,7 @@
 
 import { parseTrack } from "../parser/parser";
 import { buildTimeline } from "../engine/timeline";
+import { TempoMap } from "../engine/tempoMap";
 import type { SongIR } from "../ir/types";
 import type { Smf, RawEvent, MidiSong, MidiNote, MidiCC, MidiBend, TempoPoint, TimeSig } from "./types";
 import { writeSmf } from "./writeSmf";
@@ -52,7 +53,18 @@ function songFromIr(ir: SongIR): MidiSong {
   let nextChannel = 0;
   const allocChannel = (): number => {
     if (nextChannel === DRUM_CHANNEL) nextChannel++;
-    return nextChannel++ <= 15 ? nextChannel - 1 : 15;
+    if (nextChannel > 15) {
+      throw new Error("trackToMidi: too many instrument rows for 16 MIDI channels");
+    }
+    return nextChannel++;
+  };
+  const channelFor = (name: string): number => {
+    let channel = channelOf.get(name);
+    if (channel === undefined) {
+      channel = allocChannel();
+      channelOf.set(name, channel);
+    }
+    return channel;
   };
 
   const notes: MidiNote[] = [];
@@ -77,11 +89,7 @@ function songFromIr(ir: SongIR): MidiSong {
       }
 
       if (trig.step.type !== "note") continue;
-      let channel = channelOf.get(trig.name);
-      if (channel === undefined) {
-        channel = allocChannel();
-        channelOf.set(trig.name, channel);
-      }
+      const channel = channelFor(trig.name);
       const velocity = clamp(Math.round(trig.step.velocity * 127), 1, 127);
       // A chord trigger carries multiple pitches → one MIDI note per pitch.
       for (const pitch of trig.step.pitches) {
@@ -89,6 +97,29 @@ function songFromIr(ir: SongIR): MidiSong {
       }
     }
   });
+
+  // Timeline lanes hold off-grid / polyphonic events that buildTimeline does NOT place on the step
+  // grid (emitTrack routes such MIDI imports to `timeline` blocks). Walk them here too so they
+  // round-trip instead of being silently dropped. Each timeline's target name gets its own channel
+  // (+ program), sharing the same allocator as grid rows. Times are beats unless the source used
+  // seconds (event.timeSeconds / durSeconds), in which case we convert via the tempo map.
+  const tempoMap = new TempoMap(ir.bpm, ir.lanes?.tempo?.points ?? []);
+  for (const tl of ir.lanes?.timelines ?? []) {
+    const channel = channelFor(tl.name);
+    for (const ev of tl.events) {
+      const startBeat = ev.timeSeconds != null ? tempoMap.secondsToBeat(ev.timeSeconds) : ev.beat;
+      const endBeat = ev.durSeconds != null
+        ? tempoMap.secondsToBeat((ev.timeSeconds ?? tempoMap.beatToSeconds(startBeat)) + ev.durSeconds)
+        : startBeat + ev.durBeats;
+      notes.push({
+        channel,
+        note: Math.round(ev.pitch),
+        startBeat,
+        durBeat: endBeat - startBeat,
+        velocity: clamp(Math.round(ev.velocity * 127), 1, 127),
+      });
+    }
+  }
 
   // One Program Change per melodic channel at beat 0 (program 0 / Acoustic Grand — the engine has
   // no GM program info, so we emit a neutral default; round-trip preserves notes, not patch).
@@ -183,7 +214,12 @@ function songToSmf(song: MidiSong): Smf {
   return { format: 1, ppqn: song.ppqn, tracks: [meta, ...channelTracks] };
 }
 
-/** Parse `.track` source text and emit Standard MIDI File bytes. */
+/**
+ * Parse `.track` source text and emit Standard MIDI File bytes.
+ *
+ * NOTE: limited to 16 MIDI channels — at most 15 distinct melodic rows/timelines (channel 9 is
+ * reserved for GM percussion). More than that throws rather than colliding instruments.
+ */
 export function trackToMidi(text: string): Uint8Array {
   const { ir, errors } = parseTrack(text);
   if (!ir) {

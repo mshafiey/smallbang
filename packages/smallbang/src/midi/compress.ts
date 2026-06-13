@@ -33,13 +33,6 @@ export interface CompressResult {
   arrange: string[];
 }
 
-/** Slice row `cells` into bars of `steps` cells each (assumes length is a multiple of `steps`). */
-function bars(cells: string[], steps: number): string[][] {
-  const out: string[][] = [];
-  for (let i = 0; i < cells.length; i += steps) out.push(cells.slice(i, i + steps));
-  return out;
-}
-
 /** A stable key for the b-th bar across all rows (the tuple of every row's bar cells). */
 function barKey(rows: GridRow[], steps: number, barIndex: number): string {
   return rows
