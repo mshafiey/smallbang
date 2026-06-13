@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "smallBANG track",
+  "scopeName": "source.track",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#keyword" },
+    { "include": "#velocity" },
+    { "include": "#hz" },
+    { "include": "#note" }
+  ],
+  "repository": {
+    "comment": { "match": "#.*$", "name": "comment.line.number-sign.track" },
+    "string": { "match": "\"[^\"]*\"", "name": "string.quoted.double.track" },
+    "keyword": { "match": "\\b(bpm|beats|steps|swing|master|seed|humanize|scale|inst|use|arrange|timeline|bend|auto|tempo|layer|clip|mix|sample|art|zone|release|amp|preset|kit)\\b", "name": "keyword.control.track" },
+    "velocity": { "match": "@\\d+", "name": "constant.numeric.velocity.track" },
+    "hz": { "match": "\\b\\d+(?:\\.\\d+)?Hz\\b", "name": "constant.numeric.hz.track" },
+    "note": { "match": "\\b[A-Ga-g](?:#|b)?-?\\d\\b", "name": "constant.language.note.track" }
+  }
+}
