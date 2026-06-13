@@ -44,7 +44,13 @@ export function parseSmf(input: ArrayBuffer | Uint8Array): Smf {
         else if (meta === 0x05) evs.push({ tick, type: "lyric", text });
         else if (meta === 0x2f) evs.push({ tick, type: "endOfTrack" });
         // other meta: skipped
-      } else if (status === 0xf0 || status === 0xf7) { const slen = vlq(); evs.push({ tick, type: "sysex", data: [...bytes.subarray(p, p + slen)] }); p += slen; }
+        status = 0; // system messages cancel running status (MIDI spec)
+      } else if (status === 0xf0 || status === 0xf7) { const slen = vlq(); evs.push({ tick, type: "sysex", data: [...bytes.subarray(p, p + slen)] }); p += slen; status = 0; /* system messages cancel running status */ }
+      // System common / real-time bytes are illegal in SMF, but harden against
+      // malformed uploads by skipping the correct number of trailing data bytes.
+      else if (status === 0xf2) { p += 2; } // Song Position Pointer: 2 data bytes
+      else if (status === 0xf1 || status === 0xf3) { p += 1; } // MTC quarter frame / Song Select: 1 data byte
+      else if (status === 0xf6 || (status >= 0xf8 && status <= 0xfe)) { /* Tune Request / real-time: 0 data bytes */ }
       else { p++; } // unknown: skip one byte defensively
     }
     p = end;
