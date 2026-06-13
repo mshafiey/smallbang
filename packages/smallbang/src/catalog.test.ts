@@ -6,6 +6,7 @@ import { PRESETS, KITS } from "./sounds/presets";
 import { SAMPLES } from "./sounds/samples";
 import { SCALE_FLAVOURS } from "./engine/notes";
 import { LANE_KEYWORDS } from "./parser/blocks";
+import { PACK_KEYWORDS } from "./parser/pack";
 import { CC_ALIASES } from "./engine/ccMap";
 
 // A minimal playable body so header-only sources still parse.
@@ -81,5 +82,19 @@ describe("catalog covers grammar primitives", () => {
   it("lanes/aliases cannot drift from the parser tables", () => {
     expect(LANGUAGE_CATALOG.lanes.map((l) => l.keyword).sort()).toEqual([...LANE_KEYWORDS].sort());
     expect(LANGUAGE_CATALOG.autoAliases.map((a) => a.name).sort()).toEqual(Object.keys(CC_ALIASES).sort());
+  });
+});
+
+describe("catalog covers sample-pack keywords", () => {
+  it("lists the five pack keywords, each with a syntax sketch", () => {
+    expect(LANGUAGE_CATALOG.samplePack.map((k) => k.keyword)).toEqual([
+      "sample", "art", "zone", "release", "amp",
+    ]);
+    for (const k of LANGUAGE_CATALOG.samplePack) {
+      expect(k.syntax, `pack keyword "${k.keyword}" needs a syntax sketch`).not.toBe("");
+    }
+  });
+  it("pack keywords cannot drift from the parser's PACK_KEYWORDS", () => {
+    expect(LANGUAGE_CATALOG.samplePack.map((k) => k.keyword).sort()).toEqual([...PACK_KEYWORDS].sort());
   });
 });

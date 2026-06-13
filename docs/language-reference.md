@@ -637,6 +637,54 @@ buses. The buses themselves (echo time/feedback/wet, room size/damp/wet) are con
 top-level [`fx` lines](#10-fx--mix-buses); with no `fx` line they keep their defaults (delay
 `time 0.3 s, feedback 0.3, wet 0.5`; reverb Schroeder stereo `room 0.84, damp 0.2, wet 0.35`).
 
+### 8e. `sample "pack"` — sampled instruments
+
+A **quoted** name turns `sample` into a multi-sample instrument loaded from a `pack.track`
+file (a recorded violin, drum kit, etc.) instead of a built-in registry clip:
+
+```
+steps 4
+inst vln = sample "violin"
+vln  A4 C5 E5 _
+```
+
+The bare form (`sample 808kick`, [§8c](#8c-sample-s)) still reads the built-in registry. The
+quoted form names a **pack** the host supplies at render time; pack ids contain no spaces.
+When no matching pack is supplied, the instrument is silent (the registry path never engages
+for a quoted name).
+
+**Pack file format (`pack.track`).** A pack is its own little file with one keyword per line:
+
+```text
+sample violin                                            ← names the pack (first line)
+art sustain                                              ← an articulation
+  zone A2-G3  v0-63   "vln/A2_p.wav"  root A2  loop 12000 48000
+  zone A2-G3  v64-127 "vln/A2_f.wav"  root A2
+art pizz key C0                                          ← "key NOTE" makes it a keyswitch
+  zone A2-G4  v0-127  "vln/A2_pizz.wav" root A2  rr 2
+release "vln/release.wav"                                ← one-shot played on note-off
+amp adsr 0.02 0.1 0.9 0.3                                ← amp envelope (a d s r, sustain 0-1)
+```
+
+- **`sample NAME`** — the first line; names the pack.
+- **`art NAME [key NOTE]`** — an *articulation* (a playing style). `key NOTE` makes that note a
+  **keyswitch**: playing it on the row switches the active articulation for the notes that follow,
+  and the keyswitch note itself makes no sound. A pack with no `art` line gets one implicit
+  `default` articulation.
+- **`zone LOW-HIGH vLO-HI "file" root NOTE [loop START END] [rr N]`** — maps a note range
+  (`LOW-HIGH`) and velocity range (`vLO-HI`, 0–127) to a recorded file. `root NOTE` is the pitch
+  the file was recorded at; notes above the root play back faster (higher), below slower. A note
+  picks the first zone whose note **and** velocity ranges contain it — that's how velocity layers
+  work (`v0-63` soft, `v64-127` loud).
+  - **`loop START END`** sustains a held note by looping the sample frames between `START` and `END`
+    (in source samples) until note-off.
+  - **`rr N`** is **round-robin**: repeated hits rotate through `N` takes of the same zone so they
+    don't sound machine-identical. The takes follow a filename convention: the `zone` line names
+    take 1 (`k.wav`); takes 2…N are `k.2.wav`, `k.3.wav`, … (the number is inserted before the
+    extension). On a `zone` line **`loop` must come before `rr`**.
+- **`release "file"`** — an optional one-shot played at the note's pitch when the note is released.
+- **`amp adsr A D S R`** — the amplitude envelope (attack/decay/release in seconds, sustain `0`–`1`).
+
 ---
 
 ## 9. `use` — kits and imports

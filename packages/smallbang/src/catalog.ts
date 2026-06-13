@@ -5,6 +5,7 @@ import { SCALE_FLAVOURS } from "./engine/notes";
 import { PRESETS, KITS } from "./sounds/presets";
 import { SAMPLES } from "./sounds/samples";
 import { LANE_KEYWORDS } from "./parser/blocks";
+import { PACK_KEYWORDS } from "./parser/pack";
 import { CC_ALIASES } from "./engine/ccMap";
 
 export interface LanguageCatalog {
@@ -16,6 +17,7 @@ export interface LanguageCatalog {
   kits: Record<string, Record<string, string>>;
   samples: string[];
   lanes: { keyword: string; syntax: string }[];
+  samplePack: { keyword: string; syntax: string }[];
   autoAliases: { name: string; cc: number; param?: string }[];
   tokenModifiers: { token: string; meaning: string }[];
 }
@@ -61,6 +63,16 @@ const LANE_SYNTAX: Record<string, string> = {
   tempo: "tempo / lines: BEAT BPM [: ramp]",
 };
 
+// Per-keyword one-line syntax sketch for the `pack.track` grammar (catalog-only metadata,
+// keyed by the pack keyword). Drift-guarded against PACK_KEYWORDS in catalog.test.ts.
+const PACK_SYNTAX: Record<string, string> = {
+  sample: "sample NAME (first line; names the pack)",
+  art: 'art NAME [key NOTE] (articulation; "key" sets a keyswitch note)',
+  zone: 'zone LOW-HIGH vLO-HI "file" root NOTE [loop START END] [rr N]',
+  release: 'release "file" (one-shot played on note-off)',
+  amp: "amp adsr ATTACK DECAY SUSTAIN RELEASE (seconds, sustain 0-1)",
+};
+
 // Machine-readable vocabulary of the `.track` language, derived from the same tables the
 // parser executes (HEADER_KEYWORDS, WAVES, PARAM_KEYS, LANE_KEYWORDS, CC_ALIASES) and the real
 // sound registries, so the catalog cannot drift from what the engine actually supports.
@@ -73,6 +85,7 @@ export const LANGUAGE_CATALOG: LanguageCatalog = {
   kits: KITS,
   samples: Object.keys(SAMPLES),
   lanes: LANE_KEYWORDS.map((k) => ({ keyword: k, syntax: LANE_SYNTAX[k] })),
+  samplePack: PACK_KEYWORDS.map((k) => ({ keyword: k, syntax: PACK_SYNTAX[k] })),
   autoAliases: Object.entries(CC_ALIASES).map(([name, t]) => ({ name, cc: t.cc, param: t.param })),
   tokenModifiers: [
     { token: "@N", meaning: "numeric velocity 0-127 suffix on a hit/note" },

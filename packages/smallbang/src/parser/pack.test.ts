@@ -40,3 +40,35 @@ describe("parsePack", () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 });
+
+// Slice a SourceSpan back out of the original text (single-line spans only).
+function slice(text: string, loc: { line: number; startCol: number; endCol: number }): string {
+  return text.split(/\r?\n/)[loc.line - 1].slice(loc.startCol, loc.endCol);
+}
+
+describe("parsePack provenance", () => {
+  it("under {source:true} stamps loc that slices back to each construct's line", () => {
+    const { spec } = parsePack(PACK, { source: true });
+    // pack loc -> the `sample violin` line
+    expect(slice(PACK, spec!.loc!)).toBe("sample violin");
+    const sus = spec!.articulations[0];
+    expect(slice(PACK, sus.loc!)).toBe("art sustain");
+    // zone loc slices back to its full `zone …` line
+    expect(slice(PACK, sus.zones[0].loc!)).toBe(
+      'zone A2-G3  v0-63   "vln/A2_p.wav"  root A2  loop 12000 48000',
+    );
+    // keyswitch loc points at the note token after `key`
+    const pizz = spec!.articulations[1];
+    expect(slice(PACK, pizz.keyswitchLoc!)).toBe("C0");
+  });
+
+  it("without the flag sets no loc anywhere (default path is clean)", () => {
+    const { spec } = parsePack(PACK);
+    expect(spec!.loc).toBeUndefined();
+    for (const art of spec!.articulations) {
+      expect(art.loc).toBeUndefined();
+      expect(art.keyswitchLoc).toBeUndefined();
+      for (const z of art.zones) expect(z.loc).toBeUndefined();
+    }
+  });
+});
