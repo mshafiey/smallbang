@@ -2,10 +2,8 @@ import type { Timeline, TimelineEvent } from "../../ir/types";
 import type { ParseError } from "../errors";
 import { type Scale } from "../../engine/notes";
 import { parseRowToken } from "../steps";
-import { tokenColumns } from "../source";
-import type { LaneSrc } from "./tempo";
-import { openerSpan } from "./tempo";
-import { targetSpan } from "./bend";
+import type { SourceCtx } from "../source";
+import { openerSpan, targetSpan, laneLineSpan } from "./spans";
 
 // Parse "TIME NOTE[@VEL] DURATION". TIME/DURATION are beats, or seconds with an `s` suffix.
 function parseTimeOrSeconds(tok: string): { beats: number; seconds?: number } | null {
@@ -16,7 +14,7 @@ function parseTimeOrSeconds(tok: string): { beats: number; seconds?: number } | 
 }
 
 export function parseTimelineLane(
-  name: string, body: string[], bodyLines: number[], openerLine: number, scale: Scale, src?: LaneSrc,
+  name: string, body: string[], bodyLines: number[], openerLine: number, scale: Scale, src?: SourceCtx,
 ): { timeline?: Timeline; error?: ParseError } {
   const events: TimelineEvent[] = [];
   for (let k = 0; k < body.length; k++) {
@@ -39,9 +37,8 @@ export function parseTimelineLane(
       pitch: step.pitches[0], velocity: step.velocity,
     };
     if (src) {
-      const raw = src.lines[line - 1];
-      event.loc = { line, startCol: raw.length - raw.trimStart().length, endCol: raw.length };
-      const cols = tokenColumns(raw);
+      const { span, cols } = laneLineSpan(src.lines, line);
+      event.loc = span;
       if (cols[0]) event.timeLoc = { line, startCol: cols[0].startCol, endCol: cols[0].endCol };
       if (cols[1]) event.noteLoc = { line, startCol: cols[1].startCol, endCol: cols[1].endCol };
       if (cols[2]) event.durLoc = { line, startCol: cols[2].startCol, endCol: cols[2].endCol };
@@ -50,8 +47,8 @@ export function parseTimelineLane(
   }
   const timeline: Timeline = { name, events };
   if (src) {
-    timeline.loc = openerSpan(src, openerLine);
-    timeline.targetLoc = targetSpan(src, openerLine, name);
+    timeline.loc = openerSpan(src.lines, openerLine);
+    timeline.targetLoc = targetSpan(src.lines, openerLine, name);
   }
   return { timeline };
 }

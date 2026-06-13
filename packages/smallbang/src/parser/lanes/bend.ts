@@ -1,13 +1,12 @@
 import type { BendLane, Interp } from "../../ir/types";
 import type { ParseError } from "../errors";
-import { tokenColumns } from "../source";
-import type { LaneSrc } from "./tempo";
-import { openerSpan } from "./tempo";
+import type { SourceCtx } from "../source";
+import { openerSpan, targetSpan, laneLineSpan } from "./spans";
 
 // Each body line: `BEAT  SEMITONES [: step]`. SEMITONES is signed (e.g. `+2`, `-1.5`); interp
 // belongs to the segment STARTING at this point. Default is a linear ramp; `: step` jumps.
 export function parseBendLane(
-  target: string, body: string[], bodyLines: number[], openerLine: number, src?: LaneSrc,
+  target: string, body: string[], bodyLines: number[], openerLine: number, src?: SourceCtx,
 ): { lane?: BendLane; error?: ParseError } {
   const points: BendLane["points"] = [];
   for (let k = 0; k < body.length; k++) {
@@ -25,9 +24,8 @@ export function parseBendLane(
     }
     const point: BendLane["points"][number] = { beat, value, interp };
     if (src) {
-      const raw = src.lines[line - 1];
-      point.loc = { line, startCol: raw.length - raw.trimStart().length, endCol: raw.length };
-      const cols = tokenColumns(raw);
+      const { span, cols } = laneLineSpan(src.lines, line);
+      point.loc = span;
       const valTok = cols[1];
       if (valTok) point.valueLoc = { line, startCol: valTok.startCol, endCol: valTok.endCol };
     }
@@ -35,18 +33,8 @@ export function parseBendLane(
   }
   const lane: BendLane = { target, points };
   if (src) {
-    lane.loc = openerSpan(src, openerLine);
-    lane.targetLoc = targetSpan(src, openerLine, target);
+    lane.loc = openerSpan(src.lines, openerLine);
+    lane.targetLoc = targetSpan(src.lines, openerLine, target);
   }
   return { lane };
-}
-
-// Find the span of `target` (first token after the lane keyword) on the opener line.
-export function targetSpan(
-  src: LaneSrc, openerLine: number, target: string,
-): { line: number; startCol: number; endCol: number } | undefined {
-  const raw = src.lines[openerLine - 1];
-  const cols = tokenColumns(raw); // [keyword, target, ...]
-  const tok = cols.find((c) => c.token === target);
-  return tok ? { line: openerLine, startCol: tok.startCol, endCol: tok.endCol } : undefined;
 }

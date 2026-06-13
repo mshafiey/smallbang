@@ -149,6 +149,29 @@ describe("lane provenance", () => {
     expect(slice(text, lane.targetLoc!)).toBe("lead");
     expect(slice(text, lane.points[0].valueLoc!)).toBe("+2");
   });
+  it("auto lane: opener, target, and point value spans", () => {
+    const text = ["steps 4", "lead C4 _ _ _", "auto lead cutoff", "  0 40"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    const lane = ir.lanes!.autos[0];
+    expect(slice(text, lane.loc!)).toBe("auto lead cutoff");
+    expect(slice(text, lane.targetLoc!)).toBe("lead");
+    expect(slice(text, lane.points[0].valueLoc!)).toBe("40");
+  });
+  it("timeline lane: target name and event time/note/dur spans", () => {
+    const text = ["steps 4", "lead C4 _ _ _", "timeline lead", "  0 C4 0.5"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    const tl = ir.lanes!.timelines[0];
+    expect(slice(text, tl.targetLoc!)).toBe("lead");
+    const ev = tl.events[0];
+    expect(slice(text, ev.timeLoc!)).toBe("0");
+    expect(slice(text, ev.noteLoc!)).toBe("C4");
+    expect(slice(text, ev.durLoc!)).toBe("0.5");
+  });
+  it("tempo lane: opener loc slices to the opener line", () => {
+    const text = ["tempo", "  0 120"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    expect(slice(text, ir.lanes!.tempo!.loc!)).toBe("tempo");
+  });
   it("error inside a block with a leading blank reports the correct raw line", () => {
     const text = ["tempo", "", "  0 120", "  4 fast"].join("\n");
     const r = parseTrack(text, { source: true });

@@ -1,15 +1,13 @@
 import type { AutoLane, Interp } from "../../ir/types";
 import type { ParseError } from "../errors";
 import { resolveCcTarget } from "../../engine/ccMap";
-import { tokenColumns } from "../source";
-import type { LaneSrc } from "./tempo";
-import { openerSpan } from "./tempo";
-import { targetSpan } from "./bend";
+import type { SourceCtx } from "../source";
+import { openerSpan, targetSpan, laneLineSpan } from "./spans";
 
 // args = "NAME TARGET" e.g. "lead cc74" or "lead pan". Body lines: `BEAT VALUE [: step]`
 // (ramp is the default interpolation between points).
 export function parseAutoLane(
-  args: string, body: string[], bodyLines: number[], openerLine: number, src?: LaneSrc,
+  args: string, body: string[], bodyLines: number[], openerLine: number, src?: SourceCtx,
 ): { lane?: AutoLane; error?: ParseError } {
   const parts = args.split(/\s+/);
   if (parts.length !== 2) {
@@ -35,9 +33,8 @@ export function parseAutoLane(
     }
     const point: AutoLane["points"][number] = { beat, value, interp };
     if (src) {
-      const raw = src.lines[line - 1];
-      point.loc = { line, startCol: raw.length - raw.trimStart().length, endCol: raw.length };
-      const cols = tokenColumns(raw);
+      const { span, cols } = laneLineSpan(src.lines, line);
+      point.loc = span;
       const valTok = cols[1];
       if (valTok) point.valueLoc = { line, startCol: valTok.startCol, endCol: valTok.endCol };
     }
@@ -45,8 +42,8 @@ export function parseAutoLane(
   }
   const lane: AutoLane = { target: name, cc: cc.cc, param: cc.param, points };
   if (src) {
-    lane.loc = openerSpan(src, openerLine);
-    lane.targetLoc = targetSpan(src, openerLine, name);
+    lane.loc = openerSpan(src.lines, openerLine);
+    lane.targetLoc = targetSpan(src.lines, openerLine, name);
   }
   return { lane };
 }

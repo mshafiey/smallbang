@@ -4,7 +4,6 @@ import type { ParseError } from "../errors";
 import type { Scale } from "../../engine/notes";
 import type { SourceCtx } from "../source";
 import { parseTempoLane } from "./tempo";
-import type { LaneSrc } from "./tempo";
 import { parseTimelineLane } from "./timeline";
 import { parseBendLane } from "./bend";
 import { parseAutoLane } from "./auto";
@@ -16,25 +15,24 @@ export interface LanesResult { lanes?: Lanes; errors: ParseError[] }
 export function parseLanes(blocks: RawBlock[], scale: Scale, src?: SourceCtx): LanesResult {
   const errors: ParseError[] = [];
   const lanes: Lanes = { bends: [], autos: [], timelines: [] };
-  const laneSrc: LaneSrc | undefined = src ? { lines: src.lines } : undefined;
   for (const b of blocks) {
     if (b.keyword === "tempo") {
-      const r = parseTempoLane(b.body, b.bodyLines, b.startLine, laneSrc);
+      const r = parseTempoLane(b.body, b.bodyLines, b.startLine, src);
       if (r.error) errors.push(r.error);
       else lanes.tempo = r.lane;
     }
     if (b.keyword === "timeline") {
-      const r = parseTimelineLane(b.args.trim(), b.body, b.bodyLines, b.startLine, scale, laneSrc);
+      const r = parseTimelineLane(b.args.trim(), b.body, b.bodyLines, b.startLine, scale, src);
       if (r.error) errors.push(r.error);
       else if (r.timeline) lanes.timelines.push(r.timeline);
     }
     if (b.keyword === "bend") {
-      const r = parseBendLane(b.args.trim(), b.body, b.bodyLines, b.startLine, laneSrc);
+      const r = parseBendLane(b.args.trim(), b.body, b.bodyLines, b.startLine, src);
       if (r.error) errors.push(r.error);
       else if (r.lane) lanes.bends.push(r.lane);
     }
     if (b.keyword === "auto") {
-      const r = parseAutoLane(b.args.trim(), b.body, b.bodyLines, b.startLine, laneSrc);
+      const r = parseAutoLane(b.args.trim(), b.body, b.bodyLines, b.startLine, src);
       if (r.error) errors.push(r.error);
       else if (r.lane) lanes.autos.push(r.lane);
     }
