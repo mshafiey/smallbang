@@ -3,7 +3,41 @@ import type { ParseError } from "./errors";
 import { type Scale, DEFAULT_SCALE } from "../engine/notes";
 import { parseRowToken, isGridString, isNoteToken, expandGrid } from "./steps";
 import { bjorklund, rotateRight } from "./euclid";
+import { gridColumns } from "./source";
 import type { SourceSpan } from "./source";
+
+// Optional source-provenance info passed in under `{ source: true }`. `line` is the 1-based raw
+// line of the row; `nameCol` is the column of the row-name token; `restCol` is the column of the
+// first char of `rest` in the raw line (so spans computed against `rest` can be shifted).
+export interface RowSource {
+  line: number;
+  nameCol: number;
+  restCol: number;
+}
+
+// Re-parse each simple pattern token to learn how many steps it produced, then stamp that token's
+// span (with the real line patched in) onto those steps. A token that expands to N steps shares
+// its span across those N (the Studio treats shared-span steps as edit-in-code). Only used for the
+// simple pattern-token case (no transform tail, no spread); transform-affected steps keep loc
+// undefined.
+function assignTokenSpans(
+  parsed: Step[],
+  patternTokens: string[],
+  tokenSpans: { token: string; span: SourceSpan }[],
+  line: number,
+  scale: Scale,
+): void {
+  let stepIdx = 0;
+  for (let t = 0; t < patternTokens.length; t++) {
+    const r = parseRowToken(patternTokens[t], scale);
+    const n = r && "steps" in r ? r.steps.length : 1;
+    const ts = tokenSpans[t];
+    const span: SourceSpan | undefined = ts ? { ...ts.span, line } : undefined;
+    for (let k = 0; k < n && stepIdx < parsed.length; k++, stepIdx++) {
+      if (span) parsed[stepIdx].loc = span;
+    }
+  }
+}
 
 export interface RowResult {
   track?: Track;
@@ -140,6 +174,7 @@ export function parseRow(
   steps: number,
   line: number,
   scale: Scale = DEFAULT_SCALE,
+  src?: RowSource,
 ): RowResult {
   const tokens = splitRowTokens(rest.trim());
   if (tokens === null) {
@@ -150,7 +185,15 @@ export function parseRow(
   // Grid-string single-token fast path (unchanged behaviour for old syntax).
   if (tokens.length === 1 && isGridString(tokens[0]) && !isNoteToken(tokens[0])) {
     const parsed = expandGrid(tokens[0]);
-    return finalize(name, parsed, undefined, steps, line);
+    if (src) {
+      // `restCol` already points at the first non-whitespace char of the row body (ROW_RE strips
+      // the separating whitespace), so the grid string's first char sits at `restCol`.
+      const spans = gridColumns(tokens[0], src.line, src.restCol);
+      parsed.forEach((s, i) => {
+        if (spans[i]) s.loc = spans[i];
+      });
+    }
+    return finalize(name, parsed, undefined, steps, line, src);
   }
 
   // Find where the pattern ends and the transform-tail begins: the first top-level transform
@@ -185,12 +228,20 @@ export function parseRow(
       }
       parsed.push(...r.steps);
     }
+
+    // Per-token spans for the simple pattern-token case. A transform tail (rev/fast/slow/spread)
+    // reorders/duplicates/stretches steps so their spans no longer map cleanly to source tokens —
+    // in that case we leave step.loc undefined (the Studio falls back to edit-in-code).
+    if (src && tail.length === 0) {
+      const tokenSpans = splitRowTokenSpans(rest.trim(), src.restCol) ?? [];
+      assignTokenSpans(parsed, patternTokens, tokenSpans, src.line, scale);
+    }
   }
 
   const t = applyTransforms(parsed, tail);
   if ("error" in t) return fail(t.error);
 
-  return finalize(name, t.steps, t.arp, steps, line);
+  return finalize(name, t.steps, t.arp, steps, line, src);
 }
 
 function finalize(
@@ -199,6 +250,7 @@ function finalize(
   arp: "up" | "down" | undefined,
   steps: number,
   line: number,
+  src?: RowSource,
 ): RowResult {
   if (parsed.length === 0 || parsed.length % steps !== 0) {
     return {
@@ -208,6 +260,16 @@ function finalize(
   const kind: TrackKind = parsed.some((s) => isPitched(s)) ? "pitched" : "drum";
   const track: Track = { name, kind, steps: parsed };
   if (arp) track.arp = arp;
+  if (src) {
+    track.loc = { line: src.line, startCol: src.nameCol, endCol: src.nameCol + name.length };
+    // bodyLoc spans the first..last pattern step that carries provenance (whole-row gestures).
+    const located = parsed.filter((s): s is Step & { loc: SourceSpan } => s.loc !== undefined);
+    if (located.length > 0) {
+      const first = located[0].loc;
+      const last = located[located.length - 1].loc;
+      track.bodyLoc = { line: first.line, startCol: first.startCol, endCol: last.endCol };
+    }
+  }
   return { track };
 }
 

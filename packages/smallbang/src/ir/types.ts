@@ -1,12 +1,13 @@
+import type { SourceSpan } from "../parser/source";
 export type { SourceSpan } from "../parser/source";
 
 export type Step =
-  | { type: "rest" }
-  | { type: "hold" }
-  | { type: "hit"; velocity: number; roll?: number; prob?: number }
-  | { type: "note"; pitches: number[]; velocity: number; roll?: number; prob?: number; glideTo?: number }
-  | { type: "cycle"; options: Step[] }
-  | { type: "choice"; options: Step[] };
+  | { type: "rest"; loc?: SourceSpan }
+  | { type: "hold"; loc?: SourceSpan }
+  | { type: "hit"; velocity: number; roll?: number; prob?: number; loc?: SourceSpan }
+  | { type: "note"; pitches: number[]; velocity: number; roll?: number; prob?: number; glideTo?: number; loc?: SourceSpan }
+  | { type: "cycle"; options: Step[]; loc?: SourceSpan }
+  | { type: "choice"; options: Step[]; loc?: SourceSpan };
 
 export type TrackKind = "drum" | "pitched";
 
@@ -64,6 +65,8 @@ export interface Track {
   kind: TrackKind;
   steps: Step[];
   arp?: "up" | "down";
+  loc?: SourceSpan;     // the row-name token
+  bodyLoc?: SourceSpan; // first..last pattern token (whole-row gestures)
 }
 
 export interface Section {

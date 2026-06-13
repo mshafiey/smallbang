@@ -8,6 +8,7 @@ import type { ParseError, ParseResult } from "./errors";
 import { type Scale, DEFAULT_SCALE, SCALE_FLAVOURS, makeScale } from "../engine/notes";
 import { readBlocks } from "./blocks";
 import { parseLanes } from "./lanes";
+import { leadingWs } from "./source";
 
 export type { ParseError, ParseResult } from "./errors";
 
@@ -38,7 +39,6 @@ const FX_BUSES: Record<string, readonly string[]> = {
 export function parseTrack(text: string, opts?: { source?: boolean }): ParseResult {
   const lines = text.split(/\r?\n/);
   const src: SourceCtx | undefined = opts?.source ? { lines } : undefined;
-  void src; // consumed in later tasks; suppresses unused-variable lint
   const errors: ParseError[] = [];
 
   // Pass 1: header values (apply globally regardless of position).
@@ -219,7 +219,13 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
     const row = ROW_RE.exec(trimmed);
     if (row) {
       if (!current) startSection("main", 1, line);
-      const r = parseRow(row[1], row[2], header.steps, line, scale);
+      let rowSrc: { line: number; nameCol: number; restCol: number } | undefined;
+      if (src) {
+        const nameCol = raw.indexOf(row[1], leadingWs(raw));
+        const restCol = raw.indexOf(row[2], nameCol + row[1].length);
+        rowSrc = { line, nameCol, restCol };
+      }
+      const r = parseRow(row[1], row[2], header.steps, line, scale, rowSrc);
       if (r.error) errors.push(r.error);
       else if (r.track) current!.tracks.push(r.track);
       continue;
