@@ -65,6 +65,17 @@ export interface ZoneSpec {
 export interface ArticulationSpec { name: string; keyswitch?: number; zones: ZoneSpec[]; loc?: SourceSpan; keyswitchLoc?: SourceSpan }
 export interface PackSpec { name: string; articulations: ArticulationSpec[]; releaseFile?: string; amp?: { attack: number; decay: number; sustain: number; release: number }; loc?: SourceSpan }
 
+// --- Multi-layer project model (parsed from a project `.track`; no I/O — rendering lands later) ---
+export type LayerSpec =
+  | { kind: "note"; name: string; file: string; gain?: number; pan?: number; loc?: SourceSpan }
+  | { kind: "clip"; name: string; file: string; atBeat: number; atSeconds?: number;
+      gain?: number; pan?: number; fade?: { dir: "in" | "out"; seconds: number };
+      trim?: { startBeat: number; endBeat: number }; loop?: boolean; loc?: SourceSpan };
+export interface ProjectSpec {
+  bpm: number; layers: LayerSpec[]; master?: { limitDb: number };
+  mixLocs?: Record<string, SourceSpan>; masterLoc?: SourceSpan; loc?: SourceSpan;
+}
+
 // --- Decoded sampled-instrument model (assembled by the loader; consumed by the sampled voice) ---
 export interface DecodedZone { noteLow: number; noteHigh: number; velLow: number; velHigh: number; rootNote: number; loopStart?: number; loopEnd?: number; takes: Float32Array[] }
 export interface DecodedArticulation { name: string; keyswitch?: number; zones: DecodedZone[] }
