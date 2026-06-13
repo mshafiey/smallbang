@@ -2,9 +2,7 @@
 import type { MixerModel, MixerStrip } from "../model/mixerModel";
 import type { InspectorInstrument } from "../model/inspectorModel";
 import { spanToEdit, type Edit } from "../edit/edits";
-import { setParam } from "./inspectorGestures";
-
-function fmt(n: number): string { return Number.isInteger(n) ? String(n) : String(+n.toFixed(4)); }
+import { setParam, fmt } from "./inspectorGestures";
 
 // pan/duck are instrument params -> reuse setParam by adapting the strip to the inspector shape.
 function asInst(strip: MixerStrip, param: "pan" | "duck"): InspectorInstrument {

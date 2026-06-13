@@ -3,7 +3,7 @@ import type { InspectorInstrument } from "../model/inspectorModel";
 import { spanToEdit, type Edit } from "../edit/edits";
 
 // Format a number compactly (avoid trailing-zero noise): 800 -> "800", 0.4 -> "0.4".
-function fmt(n: number): string { return Number.isInteger(n) ? String(n) : String(+n.toFixed(4)); }
+export function fmt(n: number): string { return Number.isInteger(n) ? String(n) : String(+n.toFixed(4)); }
 
 export function setParam(inst: InspectorInstrument, name: string, value: number): Edit | null {
   if (!inst.instLoc) return null;
@@ -16,10 +16,12 @@ export function setParam(inst: InspectorInstrument, name: string, value: number)
   return { line, startCol: Number.MAX_SAFE_INTEGER, endCol: Number.MAX_SAFE_INTEGER, text: ` ${name} ${fmt(value)}` };
 }
 
+/** Inert in E2: the inspector model can't recover the preset/wave source-token loc from the resolved IR (engine-provenance limitation). Returns null until a source-token loc is added. Follow-on: E3. */
 export function setPreset(inst: InspectorInstrument, preset: string): Edit | null {
   if (!inst.presetLoc) return null; // only when the preset-name token loc is known
   return spanToEdit(inst.presetLoc, preset);
 }
+/** Inert in E2: the inspector model can't recover the preset/wave source-token loc from the resolved IR (engine-provenance limitation). Returns null until a source-token loc is added. Follow-on: E3. */
 export function setWave(inst: InspectorInstrument, wave: string): Edit | null {
   if (!inst.presetLoc) return null;
   return spanToEdit(inst.presetLoc, wave);

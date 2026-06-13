@@ -3,9 +3,10 @@ import { describe, it, expect } from "vitest";
 import { parseTrack } from "smallbang";
 import { deriveMixerModel } from "../model/mixerModel";
 import { applyEdit } from "../edit/edits";
-import { setFx } from "./mixerGestures";
+import { setFx, setPan } from "./mixerGestures";
 
 const mix = (text: string) => deriveMixerModel(parseTrack(text, { source: true }).ir!);
+const strip = (text: string, name = "lead") => mix(text).strips.find((s) => s.name === name)!;
 
 describe("setFx (round-trip)", () => {
   it("replaces an existing fx value", () => {
@@ -22,5 +23,21 @@ describe("setFx (round-trip)", () => {
     const out = applyEdit(text, setFx(m, "reverb", "wet", 0.3)!);
     expect(parseTrack(out, { source: true }).ir!.fx!.reverb!.wet).toBe(0.3);
     expect(out.includes("fx reverb wet 0.3")).toBe(true);
+  });
+});
+
+describe("setPan (round-trip)", () => {
+  it("replaces an existing pan value", () => {
+    const text = ["inst lead = saw pan 0.5", "lead C4 _ _ _", "steps 4"].join("\n");
+    const s = strip(text);
+    const out = applyEdit(text, setPan(s, -1)!);
+    expect(parseTrack(out, { source: true }).ir!.instruments.lead.pan).toBe(-1);
+  });
+  it("appends pan when absent", () => {
+    const text = ["inst lead = saw", "lead C4 _ _ _", "steps 4"].join("\n");
+    const s = strip(text);
+    const out = applyEdit(text, setPan(s, 0.5)!);
+    expect(parseTrack(out, { source: true }).ir!.instruments.lead.pan).toBe(0.5);
+    expect(out.includes("pan 0.5")).toBe(true);
   });
 });
