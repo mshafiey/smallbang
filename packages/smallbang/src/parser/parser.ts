@@ -5,6 +5,8 @@ import { parseInstrument } from "./instrument";
 import { KITS, PRESETS } from "../sounds/presets";
 import type { ParseError, ParseResult } from "./errors";
 import { type Scale, DEFAULT_SCALE, SCALE_FLAVOURS, makeScale } from "../engine/notes";
+import { readBlocks } from "./blocks";
+import { parseLanes } from "./lanes";
 
 export type { ParseError, ParseResult } from "./errors";
 
@@ -122,6 +124,13 @@ export function parseTrack(text: string): ParseResult {
     fx = { ...fx, [bus]: merged };
   });
 
+  // Lane pass: indentation-delimited blocks (timeline/bend/auto/tempo). Position-independent like
+  // fx; the block reader collects each opener at column 0 plus its indented body, and the lane
+  // dispatch turns them into ir.lanes (left undefined when no blocks appear).
+  const blocks = readBlocks(text);
+  const laneResult = parseLanes(blocks, scale);
+  errors.push(...laneResult.errors);
+
   // Pass 2: all sections + arrange.
   const sections: Section[] = [];
   const explicitInstruments: Record<string, InstrumentSpec> = {};
@@ -147,6 +156,8 @@ export function parseTrack(text: string): ParseResult {
     if (HEADER_RE.test(trimmed)) continue;
     if (SCALE_LINE_RE.test(trimmed)) continue;
     if (/^fx\b/.test(trimmed)) continue; // handled in the fx pass above
+    if (/^(timeline|bend|auto|tempo)\b/.test(trimmed)) continue; // block openers — lane pass
+    if (/^[ \t]+/.test(raw) && trimmed !== "") continue;          // indented => block body, lane pass
 
     if (/^inst\b/.test(trimmed)) {
       const r = parseInstrument(trimmed, line);
@@ -230,6 +241,7 @@ export function parseTrack(text: string): ParseResult {
     instruments: { ...kitInstruments, ...explicitInstruments },
     scale: scaleDesc,
     fx,
+    lanes: laneResult.lanes,
   };
   return { ir, errors: [], imports, arrangeLine };
 }

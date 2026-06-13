@@ -32,7 +32,9 @@ describe("LANGUAGE_CATALOG", () => {
   });
 
   it("a non-catalog header keyword is rejected by the parser", () => {
-    const { errors } = parseTrack(`tempo 120${BODY}`);
+    // `tempo` is now a block-lane keyword (not a header), so it no longer represents an unknown
+    // keyword; use a word that is neither a header nor a block opener.
+    const { errors } = parseTrack(`wobblegonk 120${BODY}`);
     expect(errors.length).toBeGreaterThan(0);
   });
 

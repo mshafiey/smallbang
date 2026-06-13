@@ -84,6 +84,22 @@ export interface SongIR {
   instruments: Record<string, InstrumentSpec>;
   scale?: { root: string; flavour: string; baseOctave: number };
   fx?: FxConfig; // merged mix-bus config from `fx` lines; undefined when none present
+  lanes?: Lanes; // parsed timeline/bend/auto/tempo blocks; undefined when no blocks present
+}
+
+// --- Lane IR (indentation-delimited blocks: timeline / bend / auto / tempo) ---
+export type Interp = "ramp" | "step";
+export interface LanePoint { beat: number; value: number; interp: Interp }
+export interface BendLane { target: string; points: LanePoint[] }
+export interface AutoLane { target: string; cc: number; param?: string; points: LanePoint[] }
+export interface TempoLane { points: { beat: number; bpm: number; interp: Interp }[] }
+export interface TimelineEvent { beat: number; pitch: number; velocity: number; durBeats: number }
+export interface Timeline { name: string; events: TimelineEvent[] }
+export interface Lanes {
+  bends: BendLane[];
+  autos: AutoLane[];
+  timelines: Timeline[];
+  tempo?: TempoLane;
 }
 
 export interface Trigger {
