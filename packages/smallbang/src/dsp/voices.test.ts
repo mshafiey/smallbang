@@ -29,7 +29,7 @@ function renderChunked(spec: InstrumentSpec, freq?: number, samples: Record<stri
 const peak = (b: Float32Array) => b.reduce((p, s) => Math.max(p, Math.abs(s)), 0);
 
 // Render a synth voice (with opts) into a 2 s buffer.
-function renderSynth(spec: InstrumentSpec, freq: number, velocity: number, opts?: { gateSeconds?: number; glideFromFreq?: number; glideToFreq?: number; bendCurve?: ParamCurve; cutoffScale?: number }) {
+function renderSynth(spec: InstrumentSpec, freq: number, velocity: number, opts?: { gateSeconds?: number; glideFromFreq?: number; glideToFreq?: number; bendCurve?: ParamCurve; cutoffScale?: number; autoCurves?: { param: string; curve: ParamCurve }[] }) {
   const L = Math.ceil(2 * SR);
   const outL = new Float32Array(L), outR = new Float32Array(L);
   const send = new Float32Array(L), rvb = new Float32Array(L);
@@ -190,6 +190,18 @@ describe("makeVoice — vibrato & cutoffScale", () => {
     // Raising the cutoff lets more harmonic energy through → higher peak (and it changes the audio).
     expect(Array.from(bright)).not.toEqual(Array.from(dark));
     expect(peak(bright)).toBeGreaterThanOrEqual(peak(dark) * 0.999);
+  });
+
+  it("autoCurves cutoff ramp closes the filter (late HF energy < early)", () => {
+    // A cutoff auto that starts bright (6000 Hz) then ramps low (300 Hz) over the note. The
+    // per-sample filter retune should darken the tone, so the diff-RMS HF proxy in a late window
+    // falls well below an early window.
+    const spec: InstrumentSpec = { voice: "synth", wave: "sawtooth", resonance: 1 };
+    const curve = new ParamCurve(6000).setValueAtTime(6000, 0).linearRampToValueAtTime(300, 1.0);
+    const buf = renderSynth(spec, 110, 1, { gateSeconds: 1.0, autoCurves: [{ param: "cutoff", curve }] });
+    const early = diffRms(buf, 0.0, 0.1);  // cutoff ≈ 6000 Hz → bright
+    const late = diffRms(buf, 0.85, 0.95); // cutoff ≈ 300 Hz → dark
+    expect(late).toBeLessThan(early);
   });
 });
 

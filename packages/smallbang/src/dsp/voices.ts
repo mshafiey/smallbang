@@ -306,10 +306,10 @@ export function makeVoice(
   // Each is evaluated at this voice's absolute render time (startTimeSec + t). Absent ⇒ neutral,
   // so the no-auto path is byte-identical. Per-sample retune/pan/gain need the extended loop, so
   // any present auto curve forces plainSynth = false below.
-  const autoCutoff = opts?.autoCurves?.find((a) => a.param === "cutoff")?.curve;
-  const autoPan = opts?.autoCurves?.find((a) => a.param === "pan")?.curve;
-  const autoGain = opts?.autoCurves?.find((a) => a.param === "gain")?.curve;
-  const autoPressure = opts?.autoCurves?.find((a) => a.param === "pressure")?.curve;
+  const autoCutoff = opts?.autoCurves?.find((ac) => ac.param === "cutoff")?.curve;
+  const autoPan = opts?.autoCurves?.find((ac) => ac.param === "pan")?.curve;
+  const autoGain = opts?.autoCurves?.find((ac) => ac.param === "gain")?.curve;
+  const autoPressure = opts?.autoCurves?.find((ac) => ac.param === "pressure")?.curve;
   const hasAuto = !!(autoCutoff || autoPan || autoGain || autoPressure);
 
   // Per-sample base frequency (handles glide, then vibrato). Shared by the plain and extended

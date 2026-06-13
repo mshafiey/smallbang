@@ -9,9 +9,9 @@ export function parseAutoLane(args: string, body: string[], startLine: number): 
   if (parts.length !== 2) {
     return { error: { line: startLine, message: `auto needs "NAME TARGET", got "${args}"` } };
   }
-  const [target, ccName] = parts;
-  const cc = resolveCcTarget(ccName);
-  if (!cc) return { error: { line: startLine, message: `unknown auto target "${ccName}"` } };
+  const [name, ccTarget] = parts;
+  const cc = resolveCcTarget(ccTarget);
+  if (!cc) return { error: { line: startLine, message: `unknown auto target "${ccTarget}"` } };
   const points: AutoLane["points"] = [];
   for (let k = 0; k < body.length; k++) {
     const line = startLine + 1 + k;
@@ -29,5 +29,5 @@ export function parseAutoLane(args: string, body: string[], startLine: number): 
     }
     points.push({ beat, value, interp });
   }
-  return { lane: { target, cc: cc.cc, param: cc.param, points } };
+  return { lane: { target: name, cc: cc.cc, param: cc.param, points } };
 }
