@@ -75,3 +75,21 @@ describe("renderProject gain/pan + master ceiling", () => {
     expect(peak).toBeLessThanOrEqual(Math.pow(10, -1/20) + 1e-3); // -1 dBFS
   });
 });
+
+describe("renderProject clip fade/trim/loop", () => {
+  it("fade in ramps the clip up from silence", async () => {
+    const spec = parseProject('layer c = clip "c.wav" at 0 fade in 0.1s').spec!;
+    const resolve = async () => new Float32Array(8820).fill(0.5); // 0.2s
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0.1 });
+    expect(Math.abs(L[0])).toBeLessThan(0.05);          // starts near silent
+    expect(Math.abs(L[4410])).toBeGreaterThan(0.2);     // ~0.1s in, ramped up
+  });
+  it("trim slices the clip to a beat window", async () => {
+    // at 120bpm, beats 0..1 = 0.5s = 22050 samples; trim 0 1 keeps the first 0.5s.
+    const spec = parseProject('bpm 120\nlayer c = clip "c.wav" at 0 trim 0 1').spec!;
+    const resolve = async () => new Float32Array(44100).fill(0.5); // 1.0s
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0.1 });
+    expect(Math.abs(L[10000])).toBeGreaterThan(0.1);    // inside the kept window
+    expect(Math.abs(L[40000])).toBeLessThan(1e-6);      // past the trim → silent
+  });
+});

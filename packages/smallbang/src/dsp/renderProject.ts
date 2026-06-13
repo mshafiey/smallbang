@@ -17,6 +17,42 @@ function panGains(pan: number): [number, number] {
   return [Math.cos(a), Math.sin(a)];
 }
 
+// Slice the clip to the sample window [start, end) (end clamped to the clip length), preserving the
+// clip's original footprint: samples outside the window are silenced, so the placement still spans
+// the untrimmed length (past the kept window is silence, not a missing tail).
+// Pure: returns a fresh Float32Array; the input is untouched.
+function trimPcm(pcm: Float32Array, startSample: number, endSample: number): Float32Array {
+  const s = Math.max(0, Math.min(pcm.length, startSample));
+  const e = Math.max(s, Math.min(pcm.length, endSample));
+  const out = new Float32Array(pcm.length);
+  for (let i = s; i < e; i++) out[i - s] = pcm[i];
+  return out;
+}
+
+// Loop semantics: repeat the (already-trimmed) clip end-to-end to fill `targetLen` samples.
+// Used only when a `trim` window is present (its length is the target). Without trim there is no
+// target window for a single placement, so loop is a no-op (handled by the caller).
+function loopPcm(pcm: Float32Array, targetLen: number): Float32Array {
+  if (pcm.length === 0 || targetLen <= pcm.length) return pcm;
+  const out = new Float32Array(targetLen);
+  for (let i = 0; i < targetLen; i++) out[i] = pcm[i % pcm.length];
+  return out;
+}
+
+// Linear fade ramp over `seconds` (samples = seconds*sampleRate), at the start for "in" and at the
+// end for "out". Pure: returns a fresh Float32Array; the input is untouched.
+function fadePcm(pcm: Float32Array, dir: "in" | "out", seconds: number, sampleRate: number): Float32Array {
+  const n = Math.min(pcm.length, Math.round(seconds * sampleRate));
+  const out = pcm.slice();
+  if (n <= 0) return out;
+  for (let i = 0; i < n; i++) {
+    const g = i / n; // 0 → 1 ramp
+    if (dir === "in") out[i] *= g;
+    else out[out.length - n + i] *= 1 - g;
+  }
+  return out;
+}
+
 export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver, opts: RenderOptions = {}): Promise<[Float32Array, Float32Array]> {
   const sampleRate = opts.sampleRate ?? 44100;
   const map = new TempoMap(spec.bpm, []);
@@ -39,6 +75,16 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
       if (raw instanceof Float32Array) pcm = raw;
       else if (typeof raw === "string") throw new Error(`clip layer "${layer.name}" resolver returned text, expected audio`);
       else { const { samples, sampleRate: r } = decodeWav(raw); pcm = resampleLinear(samples, r, sampleRate); }
+      // Apply (in order) trim → loop → fade as pure transforms before placement.
+      if (layer.trim) {
+        const startSample = map.beatToSample(layer.trim.startBeat, sampleRate);
+        const endSample = map.beatToSample(layer.trim.endBeat, sampleRate);
+        const windowLen = endSample - startSample;
+        pcm = trimPcm(pcm, startSample, endSample);
+        // loop fills the trim window by repeating the trimmed region (no-op without trim).
+        if (layer.loop) pcm = loopPcm(pcm, windowLen);
+      }
+      if (layer.fade) pcm = fadePcm(pcm, layer.fade.dir, layer.fade.seconds, sampleRate);
       const offset = layer.atSeconds != null ? Math.round(layer.atSeconds * sampleRate) : map.beatToSample(layer.atBeat, sampleRate);
       const g = dbToGain(layer.gain ?? 0);
       const [pl, pr] = panGains(layer.pan ?? 0);
