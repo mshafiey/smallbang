@@ -77,6 +77,9 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // Pack resolver for sampled instruments (`inst x = sample "id"`). Undefined unless the host
   // supplied a decoded pack for this id, so non-pack songs never engage the sampled-voice path.
   const getPack = (id: string): SampledInstrument | undefined => opts.packs?.[id];
+  // Per-instrument round-robin counter: each sampled trigger for an instrument advances its index
+  // so repeated hits rotate through the zone's takes. Deterministic per render (starts at 0).
+  const rrCounters = new Map<string, number>();
   const noise = makeNoiseBuffer(sampleRate, 1);
   const CHUNK = 128;
 
@@ -174,8 +177,15 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const duckGain = duckEnv ? offlineDuckGain(duckEnv, spec.duck ?? 0) : undefined;
       const off0 = startOf(i, trig);
       const startTimeSec = off0 / sampleRate;
+      // Round-robin index for sampled-pack triggers: read this instrument's counter, then advance
+      // it so the next hit rotates to the next take. Non-pack triggers leave it undefined.
+      let rrIndex: number | undefined;
+      if (spec.voice === "sample" && spec.pack) {
+        rrIndex = rrCounters.get(trig.name) ?? 0;
+        rrCounters.set(trig.name, rrIndex + 1);
+      }
       for (const freq of freqs) {
-        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack });
+        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack, rrIndex });
         if (!voice) continue;
         let off = off0;
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;

@@ -43,3 +43,39 @@ describe("single-zone sampled playback", () => {
     expect(Array.from(withPacks[0])).toEqual(Array.from(without[0]));
   });
 });
+
+function twoVelPack(): SampledInstrument {
+  const soft = new Float32Array(4410).fill(0.2);   // distinct content per layer
+  const loud = new Float32Array(4410).fill(0.9);
+  return { articulations: [{ name: "default", zones: [
+    { noteLow: 0, noteHigh: 127, velLow: 0, velHigh: 63, rootNote: 69, takes: [soft] },
+    { noteLow: 0, noteHigh: 127, velLow: 64, velHigh: 127, rootNote: 69, takes: [loud] },
+  ] }], amp: { attack: 0, decay: 0, sustain: 1, release: 0 } };
+}
+
+describe("velocity layers + round-robin", () => {
+  it("C4@40 and C4@110 fire different velocity-layer zones (acceptance)", () => {
+    const lo = parseTrack(["steps 4", 'inst v = sample "p"', "v C4@40 _ _ _"].join("\n")).ir!;
+    const hi = parseTrack(["steps 4", 'inst v = sample "p"', "v C4@110 _ _ _"].join("\n")).ir!;
+    const [lA] = renderSongToSamples(lo, { tailSeconds: 0.2, packs: { p: twoVelPack() } });
+    const [hA] = renderSongToSamples(hi, { tailSeconds: 0.2, packs: { p: twoVelPack() } });
+    let pl = 0, ph = 0; for (let i = 0; i < 4000; i++) { pl = Math.max(pl, Math.abs(lA[i])); ph = Math.max(ph, Math.abs(hA[i])); }
+    expect(ph).toBeGreaterThan(pl * 2); // loud layer is much louder
+  });
+
+  it("round-robin rotates takes across repeated hits", () => {
+    const a = new Float32Array(2205).fill(0.3), b = new Float32Array(2205).fill(0.7);
+    const rr: SampledInstrument = { articulations: [{ name: "default", zones: [{ noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[a,b] }] }], amp:{attack:0,decay:0,sustain:1,release:0} };
+    const ir = parseTrack(["steps 4", 'inst v = sample "p"', "v C4 C4 _ _"].join("\n")).ir!;
+    const [L] = renderSongToSamples(ir, { tailSeconds: 0.2, packs: { p: rr } });
+    // First hit uses take a (~0.3), the second hit uses take b (~0.7): peak energy in the second
+    // step's window must be clearly higher than the first step's. Step duration at the default
+    // 120bpm / 4 steps is 0.5s; measure a 1500-sample window at each onset (the pitched-down take
+    // sounds ~3700 samples, so the windows do not overlap the gap). Compare the two — they rotate.
+    const onset1 = 0, onset2 = Math.round(0.5 * 44100);
+    const peak = (from: number) => { let m = 0; for (let i = from; i < from + 1500 && i < L.length; i++) m = Math.max(m, Math.abs(L[i])); return m; };
+    const p1 = peak(onset1), p2 = peak(onset2);
+    expect(p1).toBeGreaterThan(0.01);        // first hit produced sound (take a)
+    expect(p2).toBeGreaterThan(p1 * 1.5);    // second hit is louder ⇒ a different take (b) ⇒ takes rotate
+  });
+});

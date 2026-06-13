@@ -20,16 +20,17 @@ function selectZone(zones: DecodedZone[], note: number, vel127: number): Decoded
   );
 }
 
-// Build a stateful sampled voice for one trigger: articulation → zone (by note+velocity) → take[0],
+// Build a stateful sampled voice for one trigger: articulation → zone (by note+velocity) →
+// round-robin take (via `opts.rrIndex`, the per-instrument rotation owned by render),
 // pitch-shifted from the zone root using the same fractional-read + linear-interp as the registry
 // `sample` voice, with a gate-driven ADSR amp envelope built like the synth path. `velocity` is
-// 0..1 and scales output. Loop/release/round-robin/keyswitch land in later tasks.
+// 0..1 and scales output. Loop/release/keyswitch land in later tasks.
 export function makeSampledVoice(
   inst: SampledInstrument,
   sampleRate: number,
   freq: number,
   velocity = 1,
-  opts?: { gateSeconds?: number; pan?: number; delaySend?: number; reverbSend?: number },
+  opts?: { gateSeconds?: number; pan?: number; delaySend?: number; reverbSend?: number; rrIndex?: number },
 ): Voice | null {
   const sr = sampleRate;
   const vel = velocity;
@@ -46,7 +47,9 @@ export function makeSampledVoice(
   const zone = selectZone(art.zones, note, vel127);
   if (!zone) return null;
 
-  const buf = zone.takes[0];
+  // Round-robin: render owns a per-instrument rotating counter; pick the take it points at.
+  const rrIndex = opts?.rrIndex ?? 0;
+  const buf = zone.takes[rrIndex % zone.takes.length];
   if (!buf || buf.length === 0) return null;
   const len = buf.length;
 
