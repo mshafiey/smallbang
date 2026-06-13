@@ -15,3 +15,24 @@ export type RawEvent =
   | { tick: number; type: "sysex"; data: number[] }
   | { tick: number; type: "endOfTrack" };
 export interface Smf { format: 0 | 1 | 2; ppqn: number; tracks: RawEvent[][] }
+
+// --- Resolved song model (beats via PPQN) ---
+export interface MidiNote { channel: number; note: number; startBeat: number; durBeat: number; velocity: number }
+export interface MidiCC { channel: number; cc: number; beat: number; value: number }
+export interface MidiBend { channel: number; beat: number; semitones: number }
+export interface MidiPressure { channel: number; beat: number; value: number; note?: number }
+export interface MidiProgram { channel: number; beat: number; program: number }
+export interface TempoPoint { beat: number; bpm: number }
+export interface TimeSig { beat: number; numerator: number; denominator: number }
+export interface TrackName { channel: number; name: string }
+export interface MidiSong {
+  ppqn: number;
+  notes: MidiNote[];
+  ccs: MidiCC[];
+  bends: MidiBend[];
+  pressures: MidiPressure[];
+  programs: MidiProgram[];
+  tempo: TempoPoint[];
+  timeSigs: TimeSig[];
+  trackNames: TrackName[];
+}
