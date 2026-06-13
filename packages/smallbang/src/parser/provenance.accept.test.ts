@@ -41,6 +41,7 @@ describe("provenance round-trip (acceptance)", () => {
       [ir.instruments.lead.paramLocs!.cutoff, "1200"],
       [ir.fxLocs!["delay.wet"], "0.5"],
       [ir.sections[0].loc!, "[verse x2]"],
+      [ir.sections[0].tracks[0].steps[0].loc!, "x"],
       [ir.arrangeTokenLocs![0], "verse"],
       [ir.lanes!.tempo!.points[1].valueLoc!, "140"],
       [ir.lanes!.bends[0].points[0].valueLoc!, "+2"],

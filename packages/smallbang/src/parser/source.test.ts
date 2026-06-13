@@ -48,7 +48,9 @@ describe("source flag plumbing", () => {
     const b = parseTrack(text); // determinism baseline
     expect(JSON.stringify(a.ir)).toEqual(JSON.stringify(b.ir));
     // No provenance keys exist on the default IR.
-    expect(JSON.stringify(a.ir)).not.toMatch(/"loc"|"paramLocs"|"headerLocs"|"fxLocs"|"arrangeLoc"/);
+    expect(JSON.stringify(a.ir)).not.toMatch(
+      /"loc"|"bodyLoc"|"targetLoc"|"valueLoc"|"timeLoc"|"noteLoc"|"durLoc"|"paramLocs"|"headerLocs"|"fxLocs"|"scaleLoc"|"arrangeLoc"|"arrangeTokenLocs"/
+    );
   });
 
   it("accepts { source: true } without throwing and still parses", () => {
