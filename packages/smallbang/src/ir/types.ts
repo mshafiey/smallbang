@@ -50,6 +50,9 @@ export interface InstrumentSpec {
   // --- Phase 6 mix ---
   duck?: number;       // sidechain duck amount, 0-1 (default 0): how much this voice ducks when
                        // the `kick` row fires (DSP applies the follower; clamp at use)
+  // --- Source provenance (populated only under parseTrack(text, { source: true })) ---
+  loc?: SourceSpan;                       // the instrument NAME token (append-anchor)
+  paramLocs?: Record<string, SourceSpan>; // value span per param present in source
 }
 
 // Mix-bus FX config (top-level, position-independent like headers; last-wins per bus key).
@@ -98,6 +101,7 @@ export interface SongIR {
   scaleLoc?: SourceSpan;                    // whole `scale ...` line content
   arrangeLoc?: SourceSpan;                  // whole `arrange ...` line content
   arrangeTokenLocs?: SourceSpan[];          // one span per section name (drops `arrange` keyword)
+  fxLocs?: Record<string, SourceSpan>;      // value span per fx param, keyed "<bus>.<key>"
 }
 
 // --- Lane IR (indentation-delimited blocks: timeline / bend / auto / tempo) ---

@@ -3,6 +3,7 @@ import type { ParseError } from "./errors";
 import { DEFAULT_SYNTH } from "../ir/defaults";
 import { PRESETS } from "../sounds/presets";
 import { SAMPLES } from "../sounds/samples";
+import { tokenColumns } from "./source";
 
 export interface InstrumentResult {
   name?: string;
@@ -70,7 +71,11 @@ function applyParams(spec: InstrumentSpec, tokens: string[], name: string, lineN
   return null;
 }
 
-export function parseInstrument(line: string, lineNo: number): InstrumentResult {
+export function parseInstrument(
+  line: string,
+  lineNo: number,
+  src?: { lineNo: number },
+): InstrumentResult {
   const m = INST_RE.exec(line.trim());
   if (!m) {
     return { error: { line: lineNo, message: `Malformed inst definition: "${line.trim()}"` } };
@@ -114,5 +119,25 @@ export function parseInstrument(line: string, lineNo: number): InstrumentResult 
 
   const err = applyParams(spec, paramTokens, name, lineNo);
   if (err) return { error: err };
+
+  if (src) {
+    // Spans computed against the RAW line so columns match the source file. Params are always the
+    // TRAILING `key value` pairs, so the value-token index is anchored from the end of `cols`,
+    // robust regardless of `=` spacing or the `preset NAME`/`sample NAME` leading tokens.
+    const cols = tokenColumns(line);
+    const nameTok = cols[1]; // cols[0] = "inst", cols[1] = NAME
+    if (nameTok) spec.loc = { line: src.lineNo, startCol: nameTok.startCol, endCol: nameTok.endCol };
+    const paramLocs: Record<string, import("../ir/types").SourceSpan> = {};
+    const paramStartCol = cols.length - paramTokens.length;
+    for (let i = 0; i < paramTokens.length; i += 2) {
+      const key = paramTokens[i].toLowerCase();
+      const valTok = cols[paramStartCol + i + 1];
+      if (PARAM_KEYS[key] && valTok) {
+        paramLocs[key] = { line: src.lineNo, startCol: valTok.startCol, endCol: valTok.endCol };
+      }
+    }
+    spec.paramLocs = paramLocs;
+  }
+
   return { name, spec };
 }

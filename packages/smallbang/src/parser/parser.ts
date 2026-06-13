@@ -95,6 +95,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
   // keeps both; `fx delay time 0.5` then `fx delay time 0.7` → 0.7). Result attached as ir.fx,
   // left undefined when no fx lines appear.
   let fx: FxConfig | undefined;
+  const fxLocs: Record<string, SourceSpan> | undefined = src ? {} : undefined;
   lines.forEach((raw, i) => {
     const trimmed = raw.trim();
     if (isComment(raw) || trimmed === "") return;
@@ -116,6 +117,8 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
       return;
     }
     const merged: Record<string, number> = { ...(fx?.[bus as keyof FxConfig] as Record<string, number> | undefined) };
+    // Raw-line token columns: [fx, bus, key, val, key, val, ...]; pair k's value is at cols[2+k+1].
+    const cols = fxLocs ? tokenColumns(raw) : undefined;
     let ok = true;
     for (let k = 0; k < pairs.length; k += 2) {
       const key = pairs[k];
@@ -131,6 +134,10 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
         break;
       }
       merged[key] = value;
+      if (fxLocs && cols) {
+        const valTok = cols[2 + k + 1];
+        if (valTok) fxLocs[`${bus}.${key}`] = { line: i + 1, startCol: valTok.startCol, endCol: valTok.endCol };
+      }
     }
     if (!ok) return;
     fx = { ...fx, [bus]: merged };
@@ -179,7 +186,9 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
     if (consumedByBlocks.has(i)) continue; // opener + body lines already handled by the lane pass
 
     if (/^inst\b/.test(trimmed)) {
-      const r = parseInstrument(trimmed, line);
+      // Pass the RAW line so param-value columns map to the source file (inst lines sit at column
+      // 0 in valid songs, so raw === trimmed, but use raw for correctness).
+      const r = parseInstrument(raw, line, src ? { lineNo: line } : undefined);
       if (r.error) {
         errors.push(r.error);
       } else if (r.name && r.spec) {
@@ -279,6 +288,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
           ...(scaleLoc ? { scaleLoc } : {}),
           ...(arrangeLoc ? { arrangeLoc } : {}),
           ...(arrangeTokenLocs ? { arrangeTokenLocs } : {}),
+          ...(fxLocs && Object.keys(fxLocs).length > 0 ? { fxLocs } : {}),
         }
       : {}),
   };

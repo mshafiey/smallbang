@@ -88,3 +88,41 @@ describe("header/scale/section/arrange provenance", () => {
     expect(ir.arrangeTokenLocs).toBeUndefined();
   });
 });
+
+describe("instrument + fx provenance", () => {
+  it("instrument param value spans slice to the values", () => {
+    const text = "inst lead = saw cutoff 1200 reverb 0.3";
+    const ir = parseTrack(text, { source: true }).ir!;
+    const inst = ir.instruments.lead;
+    expect(slice(text, inst.paramLocs!.cutoff)).toBe("1200");
+    expect(slice(text, inst.paramLocs!.reverb)).toBe("0.3");
+    expect(slice(text, inst.loc!)).toBe("lead"); // anchor = instrument name
+  });
+  it("preset instrument param value spans skip the preset name", () => {
+    const text = "inst bass = preset pluck cutoff 800";
+    const ir = parseTrack(text, { source: true }).ir!;
+    const inst = ir.instruments.bass;
+    expect(slice(text, inst.paramLocs!.cutoff)).toBe("800");
+    expect(slice(text, inst.loc!)).toBe("bass");
+  });
+  it("sample instrument param value spans skip the sample name", () => {
+    const text = "inst hit = sample 808clap pan 0.5";
+    const ir = parseTrack(text, { source: true }).ir!;
+    const inst = ir.instruments.hit;
+    expect(slice(text, inst.paramLocs!.pan)).toBe("0.5");
+    expect(slice(text, inst.loc!)).toBe("hit");
+  });
+  it("fx value spans keyed bus.key", () => {
+    const text = "fx delay wet 0.5 feedback 0.2";
+    const ir = parseTrack(text, { source: true }).ir!;
+    expect(slice(text, ir.fxLocs!["delay.wet"])).toBe("0.5");
+    expect(slice(text, ir.fxLocs!["delay.feedback"])).toBe("0.2");
+  });
+  it("default parse leaves instrument/fx locs undefined", () => {
+    const text = ["inst lead = saw cutoff 1200", "fx delay wet 0.5"].join("\n");
+    const ir = parseTrack(text).ir!;
+    expect(ir.instruments.lead.loc).toBeUndefined();
+    expect(ir.instruments.lead.paramLocs).toBeUndefined();
+    expect(ir.fxLocs).toBeUndefined();
+  });
+});
