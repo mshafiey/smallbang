@@ -9,8 +9,12 @@ describe("tokenColumns", () => {
       { token: "120", startCol: 4, endCol: 7 },
     ]);
   });
-  it("respects a starting column offset", () => {
-    // "  0 120" — body line indented by 2
+  it("respects a non-zero fromCol (skips tokens before it)", () => {
+    expect(tokenColumns("bpm 120", 4)).toEqual([
+      { token: "120", startCol: 4, endCol: 7 },
+    ]);
+  });
+  it("naturally skips leading whitespace at fromCol 0", () => {
     expect(tokenColumns("  0 120")).toEqual([
       { token: "0", startCol: 2, endCol: 3 },
       { token: "120", startCol: 4, endCol: 7 },

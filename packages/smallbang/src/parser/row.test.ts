@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseRow, splitRowTokens } from "./row";
+import { parseRow, splitRowTokens, splitRowTokenSpans } from "./row";
 
 describe("parseRow", () => {
   it("parses a contiguous drum grid as a drum track", () => {
@@ -82,6 +82,19 @@ describe("splitRowTokens", () => {
     expect(splitRowTokens("<1 5 . .")).toBeNull();
     expect(splitRowTokens("1 5> . .")).toBeNull();
     expect(splitRowTokens("[1|5 . .")).toBeNull();
+  });
+  it("splitRowTokenSpans gives correct column spans with a baseCol offset", () => {
+    const spans = splitRowTokenSpans("x . .", 5);
+    expect(spans).not.toBeNull();
+    expect(spans![0]).toEqual({ token: "x", span: { line: 0, startCol: 5, endCol: 6 } });
+    expect(spans![1]).toEqual({ token: ".", span: { line: 0, startCol: 7, endCol: 8 } });
+  });
+  it("splitRowTokenSpans spans a <...> group as one token", () => {
+    const spans = splitRowTokenSpans("<1 5> .", 0);
+    expect(spans![0].span).toEqual({ line: 0, startCol: 0, endCol: 5 });
+  });
+  it("splitRowTokenSpans returns null on unbalanced brackets", () => {
+    expect(splitRowTokenSpans("<1 5 .", 0)).toBeNull();
   });
 });
 

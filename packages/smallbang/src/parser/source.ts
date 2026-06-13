@@ -7,11 +7,13 @@ export interface SourceSpan { line: number; startCol: number; endCol: number }
 export interface SourceCtx { lines: string[] }
 
 export function leadingWs(line: string): number {
-  return line.length - line.replace(/^[ \t]+/, "").length;
+  return line.match(/^[ \t]*/)?.[0].length ?? 0;
 }
 
 // Whitespace-delimited tokens with their columns. Does NOT keep <...>/[...] groups intact —
 // for row patterns use splitRowTokenSpans (row.ts), which mirrors the grouping rule.
+// `fromCol` should sit at a token start or in whitespace; passing a column mid-token will
+// truncate that token (callers always pass a boundary column).
 export function tokenColumns(line: string, fromCol = 0): { token: string; startCol: number; endCol: number }[] {
   const out: { token: string; startCol: number; endCol: number }[] = [];
   const re = /\S+/g;
