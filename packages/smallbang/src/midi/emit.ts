@@ -12,7 +12,7 @@
 // route the channel to a `timeline NAME` block (`TIME NOTE@VEL DURATION` in beats) which is lossless
 // for arbitrary times/overlaps. The drum channel emits grid hits on the kit rows.
 
-import type { MidiSong, MidiNote } from "./types";
+import type { MidiSong, MidiNote, MidiBend, MidiCC, MidiPressure } from "./types";
 import { DRUM_KIT, channelProgram, programToPreset, percussionToVoice } from "./gm";
 import { fitsGrid, beatToStep } from "./quantize";
 
@@ -127,6 +127,54 @@ function round(x: number): string {
   return String(Math.round(x * 1000) / 1000);
 }
 
+/** Signed semitones for a bend point (e.g. `+2`, `-1.5`, `0`). The parser accepts a leading sign. */
+function signedSemitones(x: number): string {
+  const r = Math.round(x * 1000) / 1000;
+  return r >= 0 ? `+${r}` : String(r);
+}
+
+/**
+ * Per-channel controller lanes (Task 5), all targeting `name` (the channel's inst/row name):
+ *   - one `bend NAME` block from the channel's pitch bends (`BEAT SEMITONES`),
+ *   - one `auto NAME ccN` block per distinct raw CC number (`BEAT VALUE`, 0-127, incl. cc64),
+ *   - one `auto NAME pressure` block from channel pressures.
+ * Body lines are INDENTED two spaces; the opener sits at column 0 (block-reader contract).
+ */
+function laneBlocks(
+  name: string, bends: MidiBend[], ccs: MidiCC[], pressures: MidiPressure[],
+): string[] {
+  const out: string[] = [];
+
+  if (bends.length > 0) {
+    out.push(`bend ${name}`);
+    for (const b of [...bends].sort((x, y) => x.beat - y.beat)) {
+      out.push(`  ${round(b.beat)} ${signedSemitones(b.semitones)}`);
+    }
+    out.push("");
+  }
+
+  // One `auto NAME ccN` block per distinct CC number, in ascending CC order.
+  const ccNumbers = [...new Set(ccs.map((c) => c.cc))].sort((a, b) => a - b);
+  for (const cc of ccNumbers) {
+    out.push(`auto ${name} cc${cc}`);
+    for (const c of ccs.filter((x) => x.cc === cc).sort((x, y) => x.beat - y.beat)) {
+      out.push(`  ${round(c.beat)} ${Math.round(c.value)}`);
+    }
+    out.push("");
+  }
+
+  // Channel pressure (aftertouch) → `auto NAME pressure`.
+  if (pressures.length > 0) {
+    out.push(`auto ${name} pressure`);
+    for (const p of [...pressures].sort((x, y) => x.beat - y.beat)) {
+      out.push(`  ${round(p.beat)} ${Math.round(p.value)}`);
+    }
+    out.push("");
+  }
+
+  return out;
+}
+
 /** Drum grid rows: one row per kit voice (kick/snare/hat/clap) carrying `x@N` hits on the grid. */
 function drumRows(song: MidiSong, steps: number, beatsPerBar: number): string[] {
   const drumNotes = song.notes.filter((n) => n.channel === DRUM_CHANNEL);
@@ -214,6 +262,25 @@ export function emitTrack(song: MidiSong): string {
   if (timelineBlocks.length > 0) {
     lines.push("");
     lines.push(...timelineBlocks);
+  }
+
+  // --- Controller lanes (Task 5): bend + auto(ccN) + auto(pressure) per channel ---
+  // Each lane targets the channel's instrument/row name so it binds to the row emitted above.
+  const laneChannels = new Set<number>();
+  for (const b of song.bends) laneChannels.add(b.channel);
+  for (const c of song.ccs) laneChannels.add(c.channel);
+  for (const p of song.pressures) laneChannels.add(p.channel);
+
+  for (const channel of [...laneChannels].sort((a, b) => a - b)) {
+    const name = channelName(song, channel);
+    const bends = song.bends.filter((b) => b.channel === channel);
+    const ccs = song.ccs.filter((c) => c.channel === channel);
+    const pressures = song.pressures.filter((p) => p.channel === channel);
+    const blocks = laneBlocks(name, bends, ccs, pressures);
+    if (blocks.length > 0) {
+      lines.push("");
+      lines.push(...blocks);
+    }
   }
 
   return lines.join("\n") + "\n";

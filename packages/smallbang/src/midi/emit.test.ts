@@ -33,4 +33,17 @@ describe("emitTrack headers + instruments", () => {
     expect(text).toMatch(/timeline/);
     expect(parseTrack(text).errors).toEqual([]);
   });
+
+  it("emits bend and auto lanes that parse", () => {
+    const text = emitTrack({ ppqn: 480,
+      notes: [{ channel: 0, note: 60, startBeat: 0, durBeat: 4, velocity: 100 }],
+      ccs: [{ channel: 0, cc: 74, beat: 0, value: 40 }, { channel: 0, cc: 74, beat: 2, value: 120 }],
+      bends: [{ channel: 0, beat: 1, semitones: 0 }, { channel: 0, beat: 1.5, semitones: 2 }],
+      pressures: [{ channel: 0, beat: 0, value: 50 }],
+      programs: [], tempo: [{ beat: 0, bpm: 120 }], timeSigs: [], trackNames: [] });
+    expect(text).toMatch(/bend /);
+    expect(text).toMatch(/auto \w+ cc74/);
+    expect(text).toMatch(/auto \w+ pressure/);
+    expect(parseTrack(text).errors).toEqual([]);
+  });
 });
