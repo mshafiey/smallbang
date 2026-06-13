@@ -1,0 +1,35 @@
+// packages/studio/src/model/gridModel.test.ts
+import { describe, it, expect } from "vitest";
+import { parseTrack } from "smallbang";
+import { deriveGridModel } from "./gridModel";
+
+describe("deriveGridModel", () => {
+  it("maps a drum row to editable cells with values + loc", () => {
+    const ir = parseTrack("steps 4\nkick x.x.", { source: true }).ir!;
+    const m = deriveGridModel(ir);
+    const row = m.sections[0].rows[0];
+    expect(row.name).toBe("kick");
+    expect(row.cells.map((c) => c.value)).toEqual(["hit", "rest", "hit", "rest"]);
+    expect(row.cells[0].editable).toBe(true);
+    expect(row.cells[0].loc).toBeTruthy();
+  });
+  it("marks cycle/roll/shared-loc cells as not editable (edit-in-code)", () => {
+    // <x o> = cycle; x*2 = a roll (single step, roll suffix); trailing rests are plain.
+    const cells = deriveGridModel(parseTrack("steps 4\nhat <x o> x*2 . .", { source: true }).ir!)
+      .sections[0].rows[0].cells;
+    expect(cells[0].editable).toBe(false); // <x o> cycle
+    expect(cells[1].editable).toBe(false); // x*2 roll
+    expect(cells[2].editable).toBe(true);  // plain rest
+    expect(cells[3].editable).toBe(true);  // plain rest
+
+    // A count token like `3.` expands to 3 cells that SHARE one source loc -> none editable.
+    const shared = deriveGridModel(parseTrack("steps 4\nkick 3. x", { source: true }).ir!)
+      .sections[0].rows[0].cells;
+    expect(shared.slice(0, 3).every((c) => c.editable)).toBe(false); // shared-loc run
+    expect(shared[3].editable).toBe(true); // the lone trailing hit
+  });
+  it("derives a model from valid IR (steps reflects the parsed grid length)", () => {
+    const ir = parseTrack("steps 4\nkick x x x x", { source: true }).ir!;
+    expect(deriveGridModel(ir).steps).toBe(4);
+  });
+});
