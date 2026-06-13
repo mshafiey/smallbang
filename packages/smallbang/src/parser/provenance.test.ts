@@ -118,6 +118,13 @@ describe("instrument + fx provenance", () => {
     expect(slice(text, ir.fxLocs!["delay.wet"])).toBe("0.5");
     expect(slice(text, ir.fxLocs!["delay.feedback"])).toBe("0.2");
   });
+  it("instrument with no params: loc set, paramLocs omitted", () => {
+    const text = "inst lead = saw";
+    const ir = parseTrack(text, { source: true }).ir!;
+    const inst = ir.instruments.lead;
+    expect(slice(text, inst.loc!)).toBe("lead");
+    expect(inst.paramLocs).toBeUndefined();
+  });
   it("default parse leaves instrument/fx locs undefined", () => {
     const text = ["inst lead = saw cutoff 1200", "fx delay wet 0.5"].join("\n");
     const ir = parseTrack(text).ir!;

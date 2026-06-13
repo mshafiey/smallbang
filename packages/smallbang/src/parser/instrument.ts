@@ -124,6 +124,10 @@ export function parseInstrument(
     // Spans computed against the RAW line so columns match the source file. Params are always the
     // TRAILING `key value` pairs, so the value-token index is anchored from the end of `cols`,
     // robust regardless of `=` spacing or the `preset NAME`/`sample NAME` leading tokens.
+    // WHY anchor from the end: the token count BEFORE the params varies by source type
+    // (`= wave` has 4 prefix tokens; `= preset NAME` / `= sample NAME` have 5), so counting back
+    // from the end keeps paramTokens aligned with the last N tokens regardless of prefix form —
+    // and any future source type stays correct automatically without touching this loop.
     const cols = tokenColumns(line);
     const nameTok = cols[1]; // cols[0] = "inst", cols[1] = NAME
     if (nameTok) spec.loc = { line: src.lineNo, startCol: nameTok.startCol, endCol: nameTok.endCol };
@@ -136,7 +140,7 @@ export function parseInstrument(
         paramLocs[key] = { line: src.lineNo, startCol: valTok.startCol, endCol: valTok.endCol };
       }
     }
-    spec.paramLocs = paramLocs;
+    if (Object.keys(paramLocs).length > 0) spec.paramLocs = paramLocs;
   }
 
   return { name, spec };
