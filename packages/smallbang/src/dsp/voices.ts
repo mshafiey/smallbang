@@ -1,8 +1,9 @@
-import type { InstrumentSpec } from "../ir/types";
+import type { InstrumentSpec, SampledInstrument } from "../ir/types";
 import { DEFAULT_SYNTH } from "../ir/defaults";
 import { ParamCurve } from "./param";
 import { makeOscillator, waveValue } from "./oscillator";
 import { makeBiquad } from "./biquad";
+import { makeSampledVoice } from "./sampledVoice";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
@@ -62,6 +63,7 @@ export function makeVoice(
     startTimeSec?: number;
     duckGain?: (absSampleIndex: number) => number;
     cutoffScale?: number;
+    getPack?: (id: string) => SampledInstrument | undefined;
   },
 ): Voice | null {
   const sr = sampleRate;
@@ -73,6 +75,21 @@ export function makeVoice(
   const duck = opts?.duckGain;
 
   if (spec.voice === "sample") {
+    // Sampled-instrument pack path: engages ONLY when this instrument has a pack id AND a decoded
+    // pack is supplied AND the trigger is pitched. Registry `sample NAME` songs and all synth/drum
+    // songs never enter here, so they render byte-identically.
+    if (spec.pack && freq != null) {
+      const inst = opts?.getPack?.(spec.pack);
+      if (inst) {
+        return makeSampledVoice(inst, sampleRate, freq, velocity, {
+          gateSeconds: opts?.gateSeconds,
+          pan: spec.pan,
+          delaySend: spec.delaySend,
+          reverbSend: spec.reverbSend,
+        });
+      }
+    }
+
     const buf = spec.sample ? getSample(spec.sample) : undefined;
     if (!buf) return null;
     const send = spec.delaySend ?? 0;

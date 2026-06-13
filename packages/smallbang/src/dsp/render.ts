@@ -74,6 +74,9 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // Sample lookup: consumer samples first, then the built-in 808 drums.
   const drums = builtinDrums(sampleRate);
   const getSample = (name: string): Float32Array | undefined => opts.samples?.[name] ?? drums[name];
+  // Pack resolver for sampled instruments (`inst x = sample "id"`). Undefined unless the host
+  // supplied a decoded pack for this id, so non-pack songs never engage the sampled-voice path.
+  const getPack = (id: string): SampledInstrument | undefined => opts.packs?.[id];
   const noise = makeNoiseBuffer(sampleRate, 1);
   const CHUNK = 128;
 
@@ -172,7 +175,7 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const off0 = startOf(i, trig);
       const startTimeSec = off0 / sampleRate;
       for (const freq of freqs) {
-        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale });
+        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack });
         if (!voice) continue;
         let off = off0;
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
