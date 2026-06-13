@@ -68,6 +68,11 @@ describe("parseTrack (Phase 2)", () => {
     expect(errors[0].line).toBe(3);
   });
 
+  it("errors on an indented line that is not part of a block", () => {
+    const r = parseTrack("bpm 120\n  kick x x x x");
+    expect(r.errors.length).toBeGreaterThan(0);
+  });
+
 });
 
 describe("parseTrack (Phase 3a — inst)", () => {

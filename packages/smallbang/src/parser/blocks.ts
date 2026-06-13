@@ -8,11 +8,20 @@ export interface RawBlock {
 const OPENER_RE = /^(timeline|bend|auto|tempo)\b\s*(.*)$/;
 const indentOf = (s: string): number => s.length - s.replace(/^[ \t]+/, "").length;
 
+export interface ReadBlocksResult {
+  blocks: RawBlock[];
+  // 0-based indexes of every line a block consumed: opener lines plus all body lines
+  // (including blank/comment lines skipped inside a block's span). The dedent line that
+  // terminates a block is NOT included. Lets Pass-2 skip exactly these lines.
+  consumedLines: Set<number>;
+}
+
 // Read all lane blocks. A block opens on a keyword line at indent D; body lines are those with
 // indent > D until a line with indent <= D (or EOF). Blank/comment lines inside are skipped.
-export function readBlocks(text: string): RawBlock[] {
+export function readBlocks(text: string): ReadBlocksResult {
   const lines = text.split(/\r?\n/);
   const blocks: RawBlock[] = [];
+  const consumedLines = new Set<number>();
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const trimmed = raw.trim();
@@ -25,16 +34,18 @@ export function readBlocks(text: string): RawBlock[] {
       body: [],
       startLine: i + 1,
     };
+    consumedLines.add(i); // opener line
     let j = i + 1;
     for (; j < lines.length; j++) {
       const bl = lines[j];
       const bt = bl.trim();
+      if (indentOf(bl) === 0 && bt !== "" && !bt.startsWith("#")) break; // dedent ends the block
+      consumedLines.add(j); // body line (incl. skipped blank/comment lines within the span)
       if (bt === "" || bt.startsWith("#")) continue;
-      if (indentOf(bl) === 0) break; // dedent to column 0 ends the block
       block.body.push(bt);
     }
     blocks.push(block);
     i = j - 1;
   }
-  return blocks;
+  return { blocks, consumedLines };
 }
