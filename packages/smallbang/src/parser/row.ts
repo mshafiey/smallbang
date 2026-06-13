@@ -3,6 +3,7 @@ import type { ParseError } from "./errors";
 import { type Scale, DEFAULT_SCALE } from "../engine/notes";
 import { parseRowToken, isGridString, isNoteToken, expandGrid } from "./steps";
 import { bjorklund, rotateRight } from "./euclid";
+import type { SourceSpan } from "./source";
 
 export interface RowResult {
   track?: Track;
@@ -12,17 +13,26 @@ export interface RowResult {
 const HIT = 0.8;
 const TRANSFORM_KEYWORDS = new Set(["rev", "fast", "slow", "arp"]);
 
-// Split a row's token stream on whitespace while keeping `<...>` and `[...]` groups intact
-// (they contain spaces/pipes). Returns null on unbalanced brackets.
-export function splitRowTokens(rest: string): string[] | null {
-  const tokens: string[] = [];
+// Span-aware version of splitRowTokens. `baseCol` is the column of `rest`'s first char in the
+// raw line. Returns null on unbalanced brackets (same contract as splitRowTokens). The returned
+// span's `line` is 0 here (col-relative); the caller patches it with the real line number.
+export function splitRowTokenSpans(
+  rest: string,
+  baseCol: number,
+): { token: string; span: SourceSpan }[] | null {
+  const out: { token: string; span: SourceSpan }[] = [];
   let cur = "";
   let depth = 0;
-  const flush = (): void => {
-    if (cur.length > 0) tokens.push(cur);
+  let tokenStart = -1;
+  const flush = (endCol: number): void => {
+    if (cur.length > 0) {
+      out.push({ token: cur, span: { line: 0, startCol: baseCol + tokenStart, endCol: baseCol + endCol } });
+    }
     cur = "";
+    tokenStart = -1;
   };
-  for (const ch of rest) {
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
     // `->` is the inline-glide arrow, NOT a `<...>` group close. When the accumulator ends with `-`
     // we are mid-arrow, so treat this `>` as a literal char (keep it in the token, don't decrement
     // depth). Checking only the accumulator tail (the char just before `>`) is sufficient for
@@ -30,6 +40,7 @@ export function splitRowTokens(rest: string): string[] | null {
     if (ch === ">" && cur.endsWith("-")) {
       cur += ch;
     } else if (ch === "<" || ch === "[") {
+      if (tokenStart < 0) tokenStart = i;
       depth++;
       cur += ch;
     } else if (ch === ">" || ch === "]") {
@@ -37,14 +48,23 @@ export function splitRowTokens(rest: string): string[] | null {
       if (depth < 0) return null; // closing with no matching open
       cur += ch;
     } else if (/\s/.test(ch) && depth === 0) {
-      flush();
+      flush(i);
     } else {
+      if (tokenStart < 0) tokenStart = i;
       cur += ch;
     }
   }
   if (depth !== 0) return null; // unclosed group
-  flush();
-  return tokens;
+  flush(rest.length);
+  return out;
+}
+
+// Split a row's token stream on whitespace while keeping `<...>` and `[...]` groups intact
+// (they contain spaces/pipes). Returns null on unbalanced brackets. Delegates to the span-aware
+// core so there is ONE tokeniser.
+export function splitRowTokens(rest: string): string[] | null {
+  const spans = splitRowTokenSpans(rest, 0);
+  return spans === null ? null : spans.map((s) => s.token);
 }
 
 // Apply the row-level transforms (rev / fast / slow). `arp` is handled by the caller (it sets a
