@@ -1,3 +1,5 @@
+export interface Range { startLine: number; startCol: number; endLine: number; endCol: number }
+
 export function lineAt(text: string, line: number): string { return text.split(/\r?\n/)[line] ?? ""; }
 
 export interface TokenSpan { token: string; startCol: number; endCol: number }

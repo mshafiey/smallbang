@@ -1,7 +1,6 @@
 import { parseTrack } from "smallbang";
-import { lineAt } from "./positions";
+import { lineAt, type Range } from "./positions";
 
-export interface Range { startLine: number; startCol: number; endLine: number; endCol: number }
 export interface LspDiagnostic { range: Range; message: string; severity: "error" }
 
 export function diagnostics(text: string): LspDiagnostic[] {

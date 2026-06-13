@@ -1,7 +1,6 @@
 import { LANGUAGE_CATALOG } from "smallbang";
-import { lineAt, tokenAt, type TokenSpan } from "./positions";
+import { lineAt, tokenAt, type TokenSpan, type Range } from "./positions";
 
-export interface Range { startLine: number; startCol: number; endLine: number; endCol: number }
 export interface LspHover { contents: string; range?: Range }
 
 export function hover(text: string, line: number, col: number): LspHover | null {

@@ -21,7 +21,7 @@ export function completions(text: string, line: number, col: number): LspComplet
     case "param": return c.instrumentParams.map((p) => ({ label: p.name, kind: "param" as const, detail: p.unit }));
     case "autoTarget": return [
       ...c.autoAliases.map((a) => ({ label: a.name, kind: "value" as const, detail: a.param ? `cc${a.cc} (${a.param})` : `cc${a.cc}` })),
-      { label: "cc74", kind: "value" as const, detail: "raw controller" },
+      { label: "ccN", kind: "value" as const, detail: "raw controller (replace N with 0-127)" },
     ];
     default: return [];
   }
