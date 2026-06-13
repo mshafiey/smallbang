@@ -18,6 +18,10 @@ export function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+export function freqToMidi(freq: number): number {
+  return 69 + 12 * Math.log2(freq / 440);
+}
+
 export function noteToFreq(note: string): number {
   return midiToFreq(noteToMidi(note));
 }

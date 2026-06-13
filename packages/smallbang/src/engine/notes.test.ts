@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { noteToMidi, midiToFreq, noteToFreq, makeScale, degreeToMidi, DEFAULT_SCALE } from "./notes";
+import { noteToMidi, midiToFreq, noteToFreq, makeScale, degreeToMidi, DEFAULT_SCALE, freqToMidi } from "./notes";
 
 describe("note <-> midi <-> freq", () => {
   it("maps note names to MIDI", () => {
@@ -15,6 +15,16 @@ describe("note <-> midi <-> freq", () => {
   });
   it("keeps noteToFreq working", () => {
     expect(noteToFreq("A4")).toBeCloseTo(440, 6);
+  });
+});
+
+describe("freqToMidi", () => {
+  it("440Hz round-trips to A4 (midi 69)", () => {
+    expect(freqToMidi(440)).toBeCloseTo(69, 9);
+    expect(midiToFreq(freqToMidi(440))).toBeCloseTo(440, 6);
+  });
+  it("arbitrary microtonal freq round-trips", () => {
+    expect(midiToFreq(freqToMidi(261.6))).toBeCloseTo(261.6, 6);
   });
 });
 

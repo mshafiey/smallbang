@@ -1,8 +1,9 @@
 import type { Step } from "../ir/types";
-import { type Scale, DEFAULT_SCALE, noteToMidi, degreeToMidi } from "../engine/notes";
+import { type Scale, DEFAULT_SCALE, noteToMidi, degreeToMidi, freqToMidi } from "../engine/notes";
 
 const NOTE_RE = /^[A-Ga-g](#|b)?(-?\d)$/;
 const DEGREE_RE = /^\d+$/;
+const HZ_RE = /^(\d+(?:\.\d+)?)Hz$/;
 const GHOST = 0.5, HIT = 0.8, ACCENT = 1.0;
 
 // Matches an @N velocity annotation where N is purely decimal digits.
@@ -46,7 +47,14 @@ export type StepParse =
   | null;
 
 // Resolve one atom (a note token or a scale degree) to a MIDI number, or null if it is neither.
+// Returns NaN for a malformed Hz literal (f <= 0); the caller turns NaN into an error.
 function atomToMidi(atom: string, scale: Scale): number | null {
+  const hz = HZ_RE.exec(atom);
+  if (hz) {
+    const f = Number(hz[1]);
+    if (f <= 0) return NaN; // signal malformed; caller turns NaN into an error
+    return freqToMidi(f);
+  }
   if (NOTE_RE.test(atom)) return noteToMidi(atom);
   if (DEGREE_RE.test(atom)) {
     const d = parseInt(atom, 10);
@@ -69,6 +77,7 @@ export function parseStepToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
   for (const part of parts) {
     const midi = atomToMidi(part, scale);
     if (midi === null) return null;
+    if (Number.isNaN(midi)) return null; // malformed Hz -> not a valid atom (caller reports)
     pitches.push(midi);
   }
   return { type: "note", pitches, velocity: HIT };
@@ -131,6 +140,9 @@ export function parseAtomToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
     }
     return { steps: applied };
   }
+  // Non-positive Hz check: produce a friendly error before hitting the silent null path.
+  const hzm = HZ_RE.exec(v.base);
+  if (hzm && Number(hzm[1]) <= 0) return { error: `Hz value must be positive: "${token}"` };
   // Fast path: a plain atom with no suffix characters.
   if (!token.includes("*") && !token.includes("?")) {
     const step = parseStepToken(token, scale);

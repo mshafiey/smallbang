@@ -230,3 +230,16 @@ describe("@N numeric velocity", () => {
     expect(parseRowToken(".@64", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("not allowed") });
   });
 });
+
+describe("Hz literal", () => {
+  it("440Hz parses to fractional MIDI 69", () => {
+    const r = parseRowToken("440Hz", DEFAULT_SCALE);
+    expect(r).toMatchObject({ steps: [{ type: "note", velocity: expect.any(Number) }] });
+    if (r && "steps" in r && r.steps[0].type === "note") {
+      expect(r.steps[0].pitches[0]).toBeCloseTo(69, 9);
+    }
+  });
+  it("rejects non-positive Hz", () => {
+    expect(parseRowToken("0Hz", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("Hz") });
+  });
+});
