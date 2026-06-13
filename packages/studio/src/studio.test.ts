@@ -49,3 +49,22 @@ describe("createStudio", () => {
     expect(s.grid().sections[0].rows[0].cells[0].value).toBe("rest");
   });
 });
+
+describe("createStudio E2 panels", () => {
+  it("inspector(), mixer(), arrangement() derive from setText; setParam emits an Edit", () => {
+    const onEdit = vi.fn();
+    const s = createStudio({ onEdit });
+    s.setText("inst lead = saw cutoff 1200\nlead C4 _ _ _\nsteps 4");
+    expect(s.inspector().instruments.find((i) => i.name === "lead")).toBeTruthy();
+    s.setParam("lead", "cutoff", 800);
+    expect(onEdit).toHaveBeenCalled();
+  });
+  it("mute/solo are studio state, emit no Edit", () => {
+    const onEdit = vi.fn();
+    const s = createStudio({ onEdit });
+    s.setText("inst lead = saw\nlead C4 _ _ _\nsteps 4");
+    s.setMute("lead", true);
+    expect(s.mutedSet().has("lead")).toBe(true);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+});

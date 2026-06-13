@@ -2,15 +2,24 @@
 import { parseTrack } from "smallbang";
 import { deriveGridModel, type StepGridModel } from "./model/gridModel";
 import { derivePianoModel, type PianoRollModel } from "./model/pianoModel";
+import { deriveInspectorModel, type InspectorModel } from "./model/inspectorModel";
+import { deriveMixerModel, type MixerModel } from "./model/mixerModel";
+import { deriveArrangementModel, type ArrangementModel } from "./model/arrangementModel";
 import { toggleCell, cycleVelocity } from "./gesture/gridGestures";
 import { setPitch, removeNote, addNote } from "./gesture/pianoGestures";
-import type { TextEdit } from "./edit/edits";
+import { setParam } from "./gesture/inspectorGestures";
+import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
+import { reorder } from "./gesture/arrangementGestures";
+import type { Edit } from "./edit/edits";
 
-export interface StudioOptions { onEdit: (edit: TextEdit) => void }
+export interface StudioOptions { onEdit: (edit: Edit) => void }
 export interface Studio {
   setText(text: string): void;
   grid(): StepGridModel;
   piano(): PianoRollModel;
+  inspector(): InspectorModel;
+  mixer(): MixerModel;
+  arrangement(): ArrangementModel;
   hasError(): boolean;
   toggleCell(sec: number, row: number, cell: number): void;
   cycleVelocity(sec: number, row: number, cell: number): void;
@@ -18,21 +27,45 @@ export interface Studio {
   removeNote(sec: number, note: number): void;
   // Pitch entry on a pitched row: convert an editable rest cell ("." with its own span) into a note.
   addNote(sec: number, row: number, cell: number, midi: number): void;
+  // Inspector: set (replace or append) an instrument param.
+  setParam(name: string, param: string, value: number): void;
+  // Mixer: pan/duck per strip, fx per bus/key (replace or insert a new fx line).
+  setPan(name: string, value: number): void;
+  setDuck(name: string, value: number): void;
+  setFx(bus: "delay" | "reverb" | "master", key: string, value: number): void;
+  // Arrangement: rewrite (or create) the arrange line in a new section order.
+  reorderSections(order: string[]): void;
+  // Mute/solo: audition-only studio state — NO source edit emitted.
+  setMute(name: string, on: boolean): void;
+  setSolo(name: string, on: boolean): void;
+  mutedSet(): Set<string>;
+  soloSet(): Set<string>;
 }
 
 export function createStudio(opts: StudioOptions): Studio {
   let grid: StepGridModel = { steps: 16, sections: [] };
   let piano: PianoRollModel = { steps: 16, sections: [] };
+  let inspector: InspectorModel = { instruments: [] };
+  let mixer: MixerModel = { strips: [], fx: [] };
+  let arrangement: ArrangementModel = { order: [], hasArrangeLine: false, sections: [] };
   let error = false;
-  const emit = (e: TextEdit | null): void => { if (e) opts.onEdit(e); };
+  const muted = new Set<string>();
+  const solo = new Set<string>();
+  const emit = (e: Edit | null): void => { if (e) opts.onEdit(e); };
   return {
     setText(text) {
       const { ir, errors } = parseTrack(text, { source: true });
-      if (ir && errors.length === 0) { grid = deriveGridModel(ir); piano = derivePianoModel(ir); error = false; }
-      else { error = true; } // keep last valid models
+      if (ir && errors.length === 0) {
+        grid = deriveGridModel(ir); piano = derivePianoModel(ir);
+        inspector = deriveInspectorModel(ir); mixer = deriveMixerModel(ir); arrangement = deriveArrangementModel(ir);
+        error = false;
+      } else { error = true; } // keep last valid models
     },
     grid: () => grid,
     piano: () => piano,
+    inspector: () => inspector,
+    mixer: () => mixer,
+    arrangement: () => arrangement,
     hasError: () => error,
     toggleCell: (s, r, c) => emit(toggleCell(grid.sections[s].rows[r].cells[c])),
     cycleVelocity: (s, r, c) => emit(cycleVelocity(grid.sections[s].rows[r].cells[c])),
@@ -43,5 +76,23 @@ export function createStudio(opts: StudioOptions): Studio {
       if (!cell || !cell.editable || cell.value !== "rest" || !cell.loc) return; // only editable rests
       emit(addNote(cell.loc, midi));
     },
+    setParam: (name, p, v) => {
+      const inst = inspector.instruments.find((i) => i.name === name);
+      if (inst) emit(setParam(inst, p, v));
+    },
+    setPan: (name, v) => {
+      const strip = mixer.strips.find((s) => s.name === name);
+      if (strip) emit(setPan(strip, v));
+    },
+    setDuck: (name, v) => {
+      const strip = mixer.strips.find((s) => s.name === name);
+      if (strip) emit(setDuck(strip, v));
+    },
+    setFx: (bus, key, v) => emit(setFx(mixer, bus, key, v)),
+    reorderSections: (order) => emit(reorder(arrangement, order)),
+    setMute: (name, on) => { if (on) muted.add(name); else muted.delete(name); },
+    setSolo: (name, on) => { if (on) solo.add(name); else solo.delete(name); },
+    mutedSet: () => muted,
+    soloSet: () => solo,
   };
 }

@@ -1,11 +1,23 @@
 // packages/studio/src/index.ts
 export { createStudio } from "./studio";
 export type { Studio, StudioOptions } from "./studio";
-export type { TextEdit } from "./edit/edits";
-export { applyEdit } from "./edit/edits";
+export type { TextEdit, LineInsert, Edit } from "./edit/edits";
+export { applyEdit, spanToEdit, isLineInsert } from "./edit/edits";
 export { deriveGridModel } from "./model/gridModel";
 export type { StepGridModel, GridRow, GridCell } from "./model/gridModel";
 export { derivePianoModel } from "./model/pianoModel";
 export type { PianoRollModel, PianoNote } from "./model/pianoModel";
+export { deriveInspectorModel } from "./model/inspectorModel";
+export type { InspectorModel, InspectorInstrument, InspectorParam } from "./model/inspectorModel";
+export { deriveMixerModel } from "./model/mixerModel";
+export type { MixerModel, MixerStrip, FxControl } from "./model/mixerModel";
+export { deriveArrangementModel } from "./model/arrangementModel";
+export type { ArrangementModel } from "./model/arrangementModel";
+export { setParam, setPreset, setWave } from "./gesture/inspectorGestures";
+export { setPan, setDuck, setFx } from "./gesture/mixerGestures";
+export { reorder } from "./gesture/arrangementGestures";
 export { mountGrid } from "./view/gridView";
 export { mountPiano } from "./view/pianoView";
+export { mountInspector } from "./view/inspectorView";
+export { mountMixer } from "./view/mixerView";
+export { mountArrangement } from "./view/arrangementView";
