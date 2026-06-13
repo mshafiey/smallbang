@@ -68,7 +68,7 @@ export interface PackSpec { name: string; articulations: ArticulationSpec[]; rel
 // --- Multi-layer project model (parsed from a project `.track`; no I/O — rendering lands later) ---
 export type LayerSpec =
   | { kind: "note"; name: string; file: string; gain?: number; pan?: number; loc?: SourceSpan }
-  | { kind: "clip"; name: string; file: string; atBeat: number; atSeconds?: number;
+  | { kind: "clip"; name: string; file: string; atBeat?: number; atSeconds?: number;
       gain?: number; pan?: number; fade?: { dir: "in" | "out"; seconds: number };
       trim?: { startBeat: number; endBeat: number }; loop?: boolean; loc?: SourceSpan };
 export interface ProjectSpec {

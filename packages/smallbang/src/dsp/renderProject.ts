@@ -3,7 +3,7 @@ import type { RenderOptions } from "./render";
 import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
 import { dbToGain } from "../engine/db";
-import { applyMaster } from "./limiter";
+import { softLimit } from "./limiter";
 import { decodeWav } from "../engine/wav";
 import { resampleLinear } from "../engine/resample";
 import { TempoMap } from "../engine/tempoMap";
@@ -17,14 +17,15 @@ function panGains(pan: number): [number, number] {
   return [Math.cos(a), Math.sin(a)];
 }
 
-// Slice the clip to the sample window [start, end) (end clamped to the clip length), preserving the
-// clip's original footprint: samples outside the window are silenced, so the placement still spans
-// the untrimmed length (past the kept window is silence, not a missing tail).
+// Slice the clip to the sample window [start, end) (end clamped to the clip length), returning ONLY
+// the kept window as a shorter buffer — no original-length padding. This makes the trimmed length the
+// true placement footprint (samples past the window are simply absent), and lets a subsequent
+// loopPcm fill a longer target window by repeating the (now shorter) trimmed clip.
 // Pure: returns a fresh Float32Array; the input is untouched.
 function trimPcm(pcm: Float32Array, startSample: number, endSample: number): Float32Array {
   const s = Math.max(0, Math.min(pcm.length, startSample));
   const e = Math.max(s, Math.min(pcm.length, endSample));
-  const out = new Float32Array(pcm.length);
+  const out = new Float32Array(e - s);
   for (let i = s; i < e; i++) out[i - s] = pcm[i];
   return out;
 }
@@ -85,7 +86,7 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
         if (layer.loop) pcm = loopPcm(pcm, windowLen);
       }
       if (layer.fade) pcm = fadePcm(pcm, layer.fade.dir, layer.fade.seconds, sampleRate);
-      const offset = layer.atSeconds != null ? Math.round(layer.atSeconds * sampleRate) : map.beatToSample(layer.atBeat, sampleRate);
+      const offset = layer.atSeconds != null ? Math.round(layer.atSeconds * sampleRate) : map.beatToSample(layer.atBeat ?? 0, sampleRate);
       const g = dbToGain(layer.gain ?? 0);
       const [pl, pr] = panGains(layer.pan ?? 0);
       placed.push({ L: pcm, R: pcm, gainL: g * pl, gainR: g * pr, offset });
@@ -101,13 +102,16 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
       outR[p.offset + i] += p.R[i] * p.gainR;
     }
   }
-  // Master stage: soft-limit the sum to ±1 (reuse applyMaster), then scale to the dB ceiling
-  // (default -1 dBFS). softLimit asymptotes strictly inside ±1, so post-scale peaks stay below the
-  // ceiling; a hard clamp to ±ceiling backstops the guarantee regardless of how hot the sum is.
+  // Master stage: soft-limit the sum to ±1, then scale to the dB ceiling (default -1 dBFS). We use
+  // softLimit directly (NOT applyMaster) here because note layers already had applyMaster — and thus
+  // OUTPUT_TRIM — applied inside renderSongToSamples; reapplying it would trim note layers a second
+  // time (~3 dB) while clip layers got it once, so levels would mismatch. softLimit asymptotes
+  // strictly inside ±1, so post-scale peaks stay below the ceiling; a hard clamp to ±ceiling
+  // backstops the guarantee regardless of how hot the sum is.
   const ceiling = Math.pow(10, (spec.master?.limitDb ?? -1) / 20);
   for (let i = 0; i < totalLen; i++) {
-    outL[i] = Math.max(-ceiling, Math.min(ceiling, applyMaster(outL[i], 1) * ceiling));
-    outR[i] = Math.max(-ceiling, Math.min(ceiling, applyMaster(outR[i], 1) * ceiling));
+    outL[i] = Math.max(-ceiling, Math.min(ceiling, softLimit(outL[i]) * ceiling));
+    outR[i] = Math.max(-ceiling, Math.min(ceiling, softLimit(outR[i]) * ceiling));
   }
   return [outL, outR];
 }

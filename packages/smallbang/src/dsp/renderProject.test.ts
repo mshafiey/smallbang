@@ -88,8 +88,44 @@ describe("renderProject clip fade/trim/loop", () => {
     // at 120bpm, beats 0..1 = 0.5s = 22050 samples; trim 0 1 keeps the first 0.5s.
     const spec = parseProject('bpm 120\nlayer c = clip "c.wav" at 0 trim 0 1').spec!;
     const resolve = async () => new Float32Array(44100).fill(0.5); // 1.0s
-    const [L] = await renderProject(spec, resolve, { tailSeconds: 0.1 });
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0 });
     expect(Math.abs(L[10000])).toBeGreaterThan(0.1);    // inside the kept window
-    expect(Math.abs(L[40000])).toBeLessThan(1e-6);      // past the trim → silent
+    expect(Math.abs(L[22000])).toBeGreaterThan(0.1);    // still inside (window is 22050 long)
+    // trim now returns a SHORTER buffer (22050 samples), so the placed length reflects the
+    // window: with no tail, totalLen is exactly the trimmed length and samples past it are absent.
+    expect(L.length).toBe(22050);                       // placement footprint = trimmed window
+  });
+
+  it("loop fills a window longer than the trimmed clip", async () => {
+    // 120bpm, beats 0..2 = 1.0s = 44100-sample window; source clip is only 0.25s (11025 samples),
+    // shorter than the window. With trim 0 2 + loop, the trimmed clip repeats to fill the window.
+    const spec = parseProject('bpm 120\nlayer c = clip "c.wav" at 0 trim 0 2 loop').spec!;
+    const resolve = async () => new Float32Array(11025).fill(0.5); // 0.25s, shorter than window
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0 });
+    expect(L.length).toBe(44100);                       // window filled to its full length
+    // Non-silent across the whole 0..1.0s window — including past where the un-looped clip ended.
+    for (const i of [100, 11025, 22050, 33075, 43000]) expect(Math.abs(L[i])).toBeGreaterThan(0.1);
+  });
+});
+
+describe("renderProject note/clip level parity", () => {
+  it("a note layer is not systematically ~half a matched clip (no double master trim)", async () => {
+    // Render the SAME note track both as a standalone note layer and (proxied) as a clip layer fed
+    // the standalone note render. With the double OUTPUT_TRIM removed, a note layer should peak at a
+    // level comparable to a clip carrying the same source samples — not ~0.5x (the old symptom).
+    const TRACK_P = ["steps 4", "lead C4 E4 G4 _"].join("\n");
+    const [noteSrcL] = renderSongToSamples(parseTrack(TRACK_P).ir!, { tailSeconds: 0.2 });
+    const noteSpec = parseProject('layer a = "a.track"\nmaster limit -1dB').spec!;
+    // Clip layer fed the identical note render (already applyMaster'd once inside renderSongToSamples),
+    // so it represents the same nominal source level reaching the project master once.
+    const clipSpec = parseProject('layer c = clip "c.f32" at 0\nmaster limit -1dB').spec!;
+    const [noteOut] = await renderProject(noteSpec, async () => TRACK_P, { tailSeconds: 0.2 });
+    const [clipOut] = await renderProject(clipSpec, async () => noteSrcL, { tailSeconds: 0.2 });
+    const peak = (x: Float32Array) => { let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; };
+    const ratio = peak(noteOut) / peak(clipOut);
+    expect(peak(noteOut)).toBeGreaterThan(0.001);
+    expect(peak(clipOut)).toBeGreaterThan(0.001);
+    expect(ratio).toBeGreaterThan(0.7);                 // not ~0.5x quieter (the double-trim symptom)
+    expect(ratio).toBeLessThan(1.4);
   });
 });

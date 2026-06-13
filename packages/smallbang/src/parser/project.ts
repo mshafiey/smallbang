@@ -77,7 +77,7 @@ export function parseProject(text: string, opts?: { source?: boolean }): { spec?
     if (cm) {
       const at = parseAt(cm[3]);
       if (!at) { errors.push({ line, message: `bad clip 'at' time "${cm[3]}"` }); continue; }
-      const layer: LayerSpec = { kind: "clip", name: cm[1], file: cm[2], atBeat: at.beat ?? -1, ...(at.seconds != null ? { atSeconds: at.seconds } : {}), ...(source ? { loc: lineSpan(raw, line) } : {}) };
+      const layer: LayerSpec = { kind: "clip", name: cm[1], file: cm[2], ...(at.seconds != null ? { atSeconds: at.seconds } : { atBeat: at.beat ?? 0 }), ...(source ? { loc: lineSpan(raw, line) } : {}) };
       // optional trailing: gain G | pan P | loop | fade in|out S | trim A B
       const rest = cm[4].trim().split(/\s+/).filter(Boolean);
       for (let k = 0; k < rest.length; ) {
