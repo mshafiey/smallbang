@@ -3,6 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./dist/extension.js",
+  "activationEvents": ["onLanguage:track"],
+  "contributes": {
+    "languages": [{ "id": "track", "extensions": [".track"], "aliases": ["smallBANG track", "track"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }]
+  },
   "scripts": {
     "bundle:server": "node esbuild.mjs",
     "compile": "tsc -p ./",
