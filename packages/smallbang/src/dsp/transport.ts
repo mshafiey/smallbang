@@ -18,6 +18,8 @@ export class Transport {
   private steps = 16;
   private swing = 0;
   private tempoMap: TempoMap | null = null;
+  private stepDur = 0;        // cached stepDuration(bpm, steps, beats) — set in load/adopt
+  private beatsPerStep = 0;   // cached beats/steps — set in load/adopt
 
   private cursor = 0;       // index into timeline (wraps)
   private globalStep = 0;   // monotonic step counter for the current song (timing + step-in-bar)
@@ -32,6 +34,8 @@ export class Transport {
     this.beats = ir.beats;
     this.steps = ir.steps;
     this.swing = ir.swing;
+    this.stepDur = stepDuration(this.bpm, this.steps, this.beats);
+    this.beatsPerStep = this.beats / this.steps;
     this.tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
     this.timeline = buildTimeline(ir);
     this.pending = null;
@@ -52,10 +56,8 @@ export class Transport {
   }
 
   private fireSampleFor(globalStep: number): number {
-    const stepDur = stepDuration(this.bpm, this.steps, this.beats);
-    const beatsPerStep = this.beats / this.steps;
-    const baseSec = this.tempoMap ? this.tempoMap.beatToSeconds(globalStep * beatsPerStep) : globalStep * stepDur;
-    const t = baseSec + swingDelay(globalStep % this.steps, stepDur, this.swing);
+    const baseSec = this.tempoMap ? this.tempoMap.beatToSeconds(globalStep * this.beatsPerStep) : globalStep * this.stepDur;
+    const t = baseSec + swingDelay(globalStep % this.steps, this.stepDur, this.swing);
     return this.origin + Math.round(t * this.sampleRate);
   }
 
@@ -64,6 +66,8 @@ export class Transport {
     this.beats = ir.beats;
     this.steps = ir.steps;
     this.swing = ir.swing;
+    this.stepDur = stepDuration(this.bpm, this.steps, this.beats);
+    this.beatsPerStep = this.beats / this.steps;
     this.tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
     this.timeline = buildTimeline(ir);
     this.pending = null;

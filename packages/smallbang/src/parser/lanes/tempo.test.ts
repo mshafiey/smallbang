@@ -16,4 +16,8 @@ describe("parseTempoLane", () => {
     const r = parseTempoLane(["0  fast"], 10);
     expect(r.error).toBeTruthy();
   });
+  it("errors on a modifier other than ramp", () => {
+    const r = parseTempoLane(["0  120 : jump"], 10);
+    expect(r.error).toBeTruthy();
+  });
 });

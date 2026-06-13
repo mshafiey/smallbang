@@ -1,5 +1,5 @@
 // src/engine/tempoMap.ts
-export type Interp = "ramp" | "step";
+import type { Interp } from "../ir/types";
 export interface TempoPoint { beat: number; bpm: number; interp: Interp }
 
 // Seconds spanned by the segment that STARTS at `a` and ends at `b`.
@@ -37,6 +37,7 @@ function lastIndexLE(keys: number[], target: number): number {
 export class TempoMap {
   private points: TempoPoint[];
   private secAt: number[]; // cumulative seconds at each point's beat
+  private beatKeys: number[]; // each point's beat (cached for segmentFor's hot-path lookup)
 
   constructor(baseBpm: number, points: TempoPoint[] = []) {
     const pts = [...points].sort((p, q) => p.beat - q.beat);
@@ -46,6 +47,7 @@ export class TempoMap {
       pts.unshift({ beat: 0, bpm: pts[0]?.bpm ?? baseBpm, interp: "step" });
     }
     this.points = pts;
+    this.beatKeys = pts.map(p => p.beat);
     this.secAt = [0];
     for (let i = 1; i < pts.length; i++) {
       this.secAt[i] = this.secAt[i - 1] + segSeconds(pts[i - 1], pts[i]);
@@ -53,7 +55,7 @@ export class TempoMap {
   }
 
   private segmentFor(beat: number): number {
-    return lastIndexLE(this.points.map(p => p.beat), beat);
+    return lastIndexLE(this.beatKeys, beat);
   }
 
   beatToSeconds(beat: number): number {
