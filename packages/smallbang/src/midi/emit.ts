@@ -231,6 +231,18 @@ export function emitTrack(song: MidiSong): string {
 
   lines.push("");
 
+  // --- Tempo lane (preserve tempo CHANGES losslessly) ---
+  // The `bpm` header only carries the starting tempo. When the MIDI has more than one tempo point
+  // (a tempo change), emit a `tempo` block (`BEAT BPM` per point) so `trackToMidi` reproduces every
+  // tempo event. The block's first point repeats beat-0 bpm so the lane is self-contained.
+  if (song.tempo.length > 1) {
+    lines.push("tempo");
+    for (const t of [...song.tempo].sort((a, b) => a.beat - b.beat)) {
+      lines.push(`  ${round(t.beat)} ${Math.round(t.bpm)}`);
+    }
+    lines.push("");
+  }
+
   // --- Instruments ---
   const { melodic, hasDrums } = activeChannels(song);
 

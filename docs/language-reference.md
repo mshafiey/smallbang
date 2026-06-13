@@ -1089,6 +1089,22 @@ project roadmap. Likewise, swing and sub-step roll/arp offsets are computed from
 constant step duration, so they aren't rescaled under a tempo change — a minor, accepted
 approximation, consistent between offline render and live transport.)
 
+### 16g. MIDI import / export (a tool, not syntax)
+
+The library ships a pair of pure converters between **Standard MIDI Files** and `.track` source
+text. They are **library functions, not language keywords** — nothing here adds grammar:
+
+- `midiToTrack(bytes) → text` parses an SMF (`Uint8Array`/`ArrayBuffer`) and emits `.track`
+  source, using the low-level primitives above: on-grid monophonic lines become grid rows with
+  `@N` velocities, off-grid or polyphonic parts become `timeline` blocks, pitch bend → `bend`,
+  controllers → `auto ccN`, and a tempo change → a `tempo` block.
+- `trackToMidi(text) → bytes` is the reverse: it parses the song, expands the timeline + lanes,
+  and writes SMF bytes.
+
+The pair is **round-trip faithful**: `midiToTrack` → `trackToMidi` → re-parse preserves note
+pitches, timing, velocity, pitch bend, CC, and tempo within tolerance (exact byte-identity is
+not a goal). Both are pure — bytes/text in, text/bytes out, no I/O.
+
 ---
 
 ## 17. Multi-layer projects
