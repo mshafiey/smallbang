@@ -4,6 +4,7 @@ import { makeNoiseBuffer } from "./noise";
 import type { InstrumentSpec } from "../ir/types";
 import { parseTrack } from "../parser/parser";
 import { renderSongToSamples } from "./render";
+import { ParamCurve } from "./param";
 
 const SR = 44100;
 const noise = makeNoiseBuffer(SR, 1);
@@ -28,7 +29,7 @@ function renderChunked(spec: InstrumentSpec, freq?: number, samples: Record<stri
 const peak = (b: Float32Array) => b.reduce((p, s) => Math.max(p, Math.abs(s)), 0);
 
 // Render a synth voice (with opts) into a 2 s buffer.
-function renderSynth(spec: InstrumentSpec, freq: number, velocity: number, opts?: { gateSeconds?: number; glideFromFreq?: number; cutoffScale?: number }) {
+function renderSynth(spec: InstrumentSpec, freq: number, velocity: number, opts?: { gateSeconds?: number; glideFromFreq?: number; glideToFreq?: number; bendCurve?: ParamCurve; cutoffScale?: number }) {
   const L = Math.ceil(2 * SR);
   const outL = new Float32Array(L), outR = new Float32Array(L);
   const send = new Float32Array(L), rvb = new Float32Array(L);
@@ -109,6 +110,35 @@ describe("makeVoice — gate envelope & glide", () => {
     expect(early).toBeLessThan(400); // strictly below target — slide in progress
     expect(late).toBeGreaterThan(440 * 0.95);
     expect(late).toBeLessThan(440 * 1.05);
+  });
+
+  it("(f) glideToFreq slides the frequency forward from base to the target", () => {
+    // Inline `->` glide: with spec.glide set the slide spans min(glide, gate)=0.2 s then holds at
+    // the target, so the early window sits near base (440) and the late window settles at the
+    // target (880 = 2× base). Mirrors the (d) glideFrom test's structure/tolerances.
+    const spec: InstrumentSpec = { voice: "synth", wave: "sine", attack: 0.005, decay: 0.05, sustain: 0.8, release: 0.05, glide: 0.2, cutoff: 8000 };
+    const buf = renderSynth(spec, 440, 1, { gateSeconds: 0.5, glideToFreq: 880 });
+    const early = estimateFreq(buf, 0.0, 0.05); // still near base — slide just starting
+    const late = estimateFreq(buf, 0.3, 0.4);   // settled at target
+    expect(early).toBeGreaterThan(440 * 0.95);
+    expect(early).toBeLessThan(560); // strictly below target — slide in progress
+    expect(late).toBeGreaterThan(880 * 0.95);
+    expect(late).toBeLessThan(880 * 1.05);
+  });
+
+  it("(g) bendCurve ramping 0 → +12 semitones raises a late window an octave (≈ 2× base)", () => {
+    // Bend lane in ABSOLUTE render seconds: ramp from 0 st (at t=0) to +12 st (at t=1) over the
+    // gate. The voice multiplies its base freq by 2^(semitones/12), so a late window (near +12 st)
+    // should read ≈ one octave above base. startTimeSec defaults to 0, so local time = absolute.
+    const bendCurve = new ParamCurve(0).setValueAtTime(0, 0).linearRampToValueAtTime(12, 1.0);
+    const spec: InstrumentSpec = { voice: "synth", wave: "sine", attack: 0.005, decay: 0.05, sustain: 0.8, release: 0.05, cutoff: 8000 };
+    const buf = renderSynth(spec, 440, 1, { gateSeconds: 1.0, bendCurve });
+    const early = estimateFreq(buf, 0.0, 0.05); // bend ≈ 0 st → near base
+    const late = estimateFreq(buf, 0.9, 0.98);  // bend ≈ +12 st → ≈ 2× base (one octave up)
+    expect(early).toBeGreaterThan(440 * 0.95);
+    expect(early).toBeLessThan(440 * 1.10);
+    expect(late).toBeGreaterThan(880 * 0.95);
+    expect(late).toBeLessThan(880 * 1.05);
   });
 
   it("(e) drums ignore opts (kick output identical with and without gateSeconds)", () => {

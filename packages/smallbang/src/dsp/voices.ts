@@ -210,8 +210,12 @@ export function makeVoice(
   const mainFilter = makeBiquad(mainType, mainCutoff, reso, sr);
   const hpfFilter = hpfHz > 0 ? makeBiquad("highpass", hpfHz, 0.7, sr) : null;
 
-  // Detect whether ANY new synth param is engaged. When none are, we render through the exact
-  // pre-phase-5 path (single oscillator + single static lowpass) so existing sound is unchanged.
+  // Detect whether ANY new synth param is engaged. `plainSynth` ONLY gates the Phase-5
+  // oscillator-stack / effects expansion (unison, sub, FM, drive, wobble, hpf, crush, chorus,
+  // vibrato, non-lowpass main filter). It does NOT gate glide or bend: those are handled in
+  // baseFreqAt() and apply on BOTH the plain and extended paths. So when a glide/bend is active the
+  // plain path is intentionally NOT byte-identical to the pre-feature output (the pitch moves) —
+  // that's correct. Byte-identity only holds when no glide/bend is supplied either.
   const plainSynth =
     nUnison === 1 && subLevel === 0 && fmAmt === 0 && driveAmt === 0 &&
     wobbleHz === 0 && hpfFilter === null && crushLevels === 0 && chorusAmt === 0 &&
@@ -302,6 +306,9 @@ export function makeVoice(
       ? oscFreq
       : fromFreq! + (oscFreq - fromFreq!) * (t / glideSpan);
     // Inline forward glide: oscFreq -> toFreq across glideToSpan, then hold at toFreq.
+    // Precedence: glideTo (inline `->`) takes FULL precedence over glideFrom portamento when both
+    // are present — it overwrites `f` here. The two describe opposite directions on the same voice
+    // (sliding away from this note vs. sliding into it), so composing them is undefined; we pick one.
     if (glidingTo) {
       f = glideToSpan <= 0 || t >= glideToSpan
         ? toFreq!

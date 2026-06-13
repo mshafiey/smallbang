@@ -23,7 +23,10 @@ export function splitRowTokens(rest: string): string[] | null {
     cur = "";
   };
   for (const ch of rest) {
-    // `->` is the inline-glide arrow, not a group close: a `>` immediately after `-` is literal.
+    // `->` is the inline-glide arrow, NOT a `<...>` group close. When the accumulator ends with `-`
+    // we are mid-arrow, so treat this `>` as a literal char (keep it in the token, don't decrement
+    // depth). Checking only the accumulator tail (the char just before `>`) is sufficient for
+    // well-formed tokens: a real group close is never immediately preceded by a bare `-`.
     if (ch === ">" && cur.endsWith("-")) {
       cur += ch;
     } else if (ch === "<" || ch === "[") {
