@@ -152,3 +152,16 @@ describe("parseInstrument", () => {
     expect(r.spec!.speed).toBeCloseTo(1.5);
   });
 });
+
+describe("sample pack instrument", () => {
+  it('inst x = sample "violin-pack" sets pack, not registry name', () => {
+    const r = parseInstrument('inst vln = sample "violin-pack"', 1);
+    expect(r.spec).toMatchObject({ voice: "sample", pack: "violin-pack" });
+    expect(r.spec!.sample).toBeUndefined();
+  });
+  it("bare sample name still uses the registry", () => {
+    const r = parseInstrument("inst hit = sample 808clap", 1);
+    expect(r.spec).toMatchObject({ voice: "sample", sample: "808clap" });
+    expect(r.spec!.pack).toBeUndefined();
+  });
+});

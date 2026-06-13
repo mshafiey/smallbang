@@ -18,6 +18,7 @@ export type Wave = "sine" | "square" | "sawtooth" | "triangle";
 export interface InstrumentSpec {
   voice: VoiceType;
   sample?: string; // sample name (for voice "sample")
+  pack?: string;   // sampled-instrument pack id (for voice "sample" via quoted `sample "pack"`)
   wave?: Wave;
   cutoff?: number;
   resonance?: number; // low-pass filter Q
@@ -63,6 +64,11 @@ export interface ZoneSpec {
 }
 export interface ArticulationSpec { name: string; keyswitch?: number; zones: ZoneSpec[]; loc?: SourceSpan; keyswitchLoc?: SourceSpan }
 export interface PackSpec { name: string; articulations: ArticulationSpec[]; releaseFile?: string; amp?: { attack: number; decay: number; sustain: number; release: number }; loc?: SourceSpan }
+
+// --- Decoded sampled-instrument model (assembled by the loader; consumed by the sampled voice) ---
+export interface DecodedZone { noteLow: number; noteHigh: number; velLow: number; velHigh: number; rootNote: number; loopStart?: number; loopEnd?: number; takes: Float32Array[] }
+export interface DecodedArticulation { name: string; keyswitch?: number; zones: DecodedZone[] }
+export interface SampledInstrument { articulations: DecodedArticulation[]; release?: Float32Array; amp: { attack: number; decay: number; sustain: number; release: number } }
 
 // Mix-bus FX config (top-level, position-independent like headers; last-wins per bus key).
 // Omitted keys keep the DSP defaults. `delay.sync` (steps ≥ 1) wins over `delay.time` in the DSP.

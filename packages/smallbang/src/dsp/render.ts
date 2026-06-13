@@ -1,4 +1,4 @@
-import type { SongIR, InstrumentSpec } from "../ir/types";
+import type { SongIR, InstrumentSpec, SampledInstrument } from "../ir/types";
 import { buildTimeline } from "../engine/timeline";
 import { stepDuration, swingDelay } from "../engine/timing";
 import { midiToFreq } from "../engine/notes";
@@ -20,6 +20,7 @@ export interface RenderOptions {
   sampleRate?: number;                     // default 44100
   tailSeconds?: number;                    // default 1.5
   samples?: Record<string, Float32Array>;  // consumer-supplied samples (override built-ins)
+  packs?: Record<string, SampledInstrument>; // host-decoded sampled-instrument packs, keyed by id
 }
 
 const DEFAULT_SR = 44100;

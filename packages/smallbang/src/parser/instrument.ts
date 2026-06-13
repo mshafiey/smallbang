@@ -99,15 +99,24 @@ export function parseInstrument(
     spec = { ...preset };
     paramTokens = restTokens.slice(1);
   } else if (source === "sample") {
-    const sampleName = restTokens[0];
-    if (!sampleName) {
-      return { error: { line: lineNo, message: `inst "${name}" = sample needs a sample name` } };
+    const rawArg = restTokens[0];
+    if (!rawArg) {
+      return { error: { line: lineNo, message: `inst "${name}" = sample needs a name or "pack"` } };
     }
-    if (!SAMPLES[sampleName.toLowerCase()]) {
-      return { error: { line: lineNo, message: `Unknown sample "${sampleName}" in inst "${name}"` } };
+    // A quoted first arg (`sample "violin-pack"`) references a sampled-instrument PACK supplied via
+    // RenderOptions.packs; a bare name (`sample 808clap`) stays the built-in SAMPLES registry.
+    // Pack ids have no spaces, so the quoted id is a single token.
+    if (rawArg.startsWith('"') && rawArg.endsWith('"') && rawArg.length >= 2) {
+      spec = { voice: "sample", pack: rawArg.slice(1, -1) };
+      paramTokens = restTokens.slice(1);
+    } else {
+      const sampleName = rawArg.toLowerCase();
+      if (!SAMPLES[sampleName]) {
+        return { error: { line: lineNo, message: `Unknown sample "${rawArg}" in inst "${name}"` } };
+      }
+      spec = { voice: "sample", sample: sampleName };
+      paramTokens = restTokens.slice(1);
     }
-    spec = { voice: "sample", sample: sampleName.toLowerCase() };
-    paramTokens = restTokens.slice(1);
   } else {
     const wave = WAVES[source];
     if (!wave) {
