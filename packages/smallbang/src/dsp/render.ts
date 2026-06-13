@@ -1,13 +1,14 @@
 import type { SongIR, InstrumentSpec, SampledInstrument } from "../ir/types";
 import { buildTimeline } from "../engine/timeline";
 import { stepDuration, swingDelay } from "../engine/timing";
-import { midiToFreq } from "../engine/notes";
+import { midiToFreq, freqToMidi } from "../engine/notes";
 import { resolveInstrument } from "../sounds/defaults";
 import { encodeWav } from "../engine/wav";
 import { generateDrums } from "./drumSamples";
 import { makeNoiseBuffer } from "./noise";
 import { DelayLine } from "./delay";
 import { makeVoice } from "./voices";
+import { makeReleaseVoice } from "./sampledVoice";
 import { Reverb } from "./reverb";
 import { applyMaster } from "./limiter";
 import { Compressor } from "./compressor";
@@ -184,11 +185,32 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
         rrIndex = rrCounters.get(trig.name) ?? 0;
         rrCounters.set(trig.name, rrIndex + 1);
       }
+      // Sampled-pack release tail: if this instrument's pack carries a `release` buffer, play it as
+      // a short one-shot at note-off (gate end), pitched by the same root→note ratio as the body
+      // voice. Resolved once per trigger; non-pack instruments and packs without a release skip it.
+      const releaseInst = spec.voice === "sample" && spec.pack ? getPack(spec.pack) : undefined;
+      const release = releaseInst?.release;
       for (const freq of freqs) {
         const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack, rrIndex });
         if (!voice) continue;
         let off = off0;
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
+
+        // Schedule the release tail at the gate-end sample, at the note's pitch (root from the zone
+        // that the body voice selected). Uses the same midiToFreq root ratio so it tracks the body.
+        if (release && freq !== undefined) {
+          const note = Math.round(freqToMidi(freq));
+          const vel127 = Math.round(velocity * 127);
+          const art = releaseInst!.articulations[0];
+          const zone = art?.zones.find((z) => note >= z.noteLow && note <= z.noteHigh && vel127 >= z.velLow && vel127 <= z.velHigh);
+          if (zone) {
+            const relVoice = makeReleaseVoice(release, sampleRate, freq, zone.rootNote, velocity);
+            if (relVoice) {
+              let roff = off0 + Math.round(gateSeconds * sampleRate);
+              while (relVoice.render(masterL, masterR, delaySend, reverbSend, roff, CHUNK)) roff += CHUNK;
+            }
+          }
+        }
       }
     }
   }

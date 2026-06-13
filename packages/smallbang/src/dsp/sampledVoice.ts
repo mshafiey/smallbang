@@ -20,6 +20,55 @@ function selectZone(zones: DecodedZone[], note: number, vel127: number): Decoded
   );
 }
 
+// A minimal one-shot release tail: play `buf` once through at the note's pitch ratio (read with
+// the same fractional linear-interp as the body voice), with a short linear fade-out over the last
+// few ms so the tail can't click when it ends. Used by render to play a sampled instrument's
+// `release` buffer at note-off. `freq`/`rootNote` give the pitch ratio; `velocity` (0..1) scales.
+export function makeReleaseVoice(
+  buf: Float32Array,
+  sampleRate: number,
+  freq: number,
+  rootNote: number,
+  velocity = 1,
+  opts?: { pan?: number; delaySend?: number; reverbSend?: number },
+): Voice | null {
+  if (!buf || buf.length === 0) return null;
+  const len = buf.length;
+  const [panL, panR] = panGains(opts?.pan ?? 0);
+  const send = opts?.delaySend ?? 0;
+  const rvb = opts?.reverbSend ?? 0;
+  const ratio = freq / midiToFreq(rootNote);
+
+  const sampleAt = (p: number): number => {
+    if (p <= 0) return buf[0];
+    if (p >= len - 1) return buf[len - 1];
+    const i0 = Math.floor(p);
+    const frac = p - i0;
+    return buf[i0] + (buf[i0 + 1] - buf[i0]) * frac;
+  };
+
+  // Quick fade-out over the final ~5ms (in source frames, so the read advances by `ratio`).
+  const fadeFrames = Math.min(len, Math.max(1, Math.round(0.005 * sampleRate)));
+  const fadeStart = len - fadeFrames;
+
+  let pos = 0;
+  return {
+    render(outL, outR, delaySend, reverbSend, offset, count) {
+      for (let k = 0; k < count; k++) {
+        if (pos > len - 1) return false;
+        const fade = pos >= fadeStart ? Math.max(0, (len - 1 - pos) / fadeFrames) : 1;
+        const v = sampleAt(pos) * fade * velocity;
+        add(outL, offset + k, v * panL);
+        add(outR, offset + k, v * panR);
+        if (send) add(delaySend, offset + k, v * send);
+        if (rvb) add(reverbSend, offset + k, v * rvb);
+        pos += ratio;
+      }
+      return pos <= len - 1;
+    },
+  };
+}
+
 // Build a stateful sampled voice for one trigger: articulation → zone (by note+velocity) →
 // round-robin take (via `opts.rrIndex`, the per-instrument rotation owned by render),
 // pitch-shifted from the zone root using the same fractional-read + linear-interp as the registry

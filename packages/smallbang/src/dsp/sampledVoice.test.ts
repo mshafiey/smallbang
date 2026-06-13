@@ -76,6 +76,25 @@ describe("velocity layers + round-robin", () => {
     expect(ph).toBeGreaterThan(pl * 2); // loud layer is much louder
   });
 
+  it("plays the release sample after note-off", () => {
+    const body = new Float32Array(2205).fill(0.3);
+    const rel = new Float32Array(2205).fill(0.6); // distinct release content (2x the body level)
+    const inst: SampledInstrument = { articulations:[{name:"default",zones:[{noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[body]}]}], release: rel, amp:{attack:0,decay:0,sustain:1,release:0} };
+    const ir = parseTrack(["bpm 120","steps 4", 'inst v = sample "p"', "v A4 . . ."].join("\n")).ir!;
+    const [L] = renderSongToSamples(ir, { tailSeconds: 0.3, packs: { p: inst } });
+    // Gate is one step (A4 then rests): step duration at 120bpm/4steps is 0.5s, so note-off lands
+    // at sample 22050. The body (0.3 level, 0.05s) ends long before; the release (0.6 level) is
+    // scheduled at the gate end. Both are scaled by the note's velocity equally, so the release
+    // region must show the DISTINCT release content: ~2x the body's region level.
+    const gateEnd = Math.round(0.5 * 44100);
+    const peak = (from: number, n: number) => { let m = 0; for (let i = from; i < from + n && i < L.length; i++) m = Math.max(m, Math.abs(L[i])); return m; };
+    const bodyMax = peak(0, 2205);             // body region (0.3 source)
+    const relMax = peak(gateEnd, 2205);        // release region (0.6 source), at note-off
+    expect(bodyMax).toBeGreaterThan(0.01);     // body played
+    expect(relMax).toBeGreaterThan(0.1);       // release content present at note-off
+    expect(relMax).toBeGreaterThan(bodyMax * 1.5); // and it is the distinct (louder) release sample
+  });
+
   it("round-robin rotates takes across repeated hits", () => {
     const a = new Float32Array(2205).fill(0.3), b = new Float32Array(2205).fill(0.7);
     const rr: SampledInstrument = { articulations: [{ name: "default", zones: [{ noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[a,b] }] }], amp:{attack:0,decay:0,sustain:1,release:0} };
