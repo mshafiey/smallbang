@@ -216,4 +216,17 @@ describe("@N numeric velocity", () => {
     const r = parseRowToken("C4@5.5", DEFAULT_SCALE);
     expect(r).toMatchObject({ error: expect.stringContaining("velocity must be 0-127") });
   });
+  it("composes @N with roll suffix (x@64*3)", () => {
+    expect(parseRowToken("x@64*3", DEFAULT_SCALE)).toEqual({ steps: [{ type: "hit", velocity: 64 / 127, roll: 3 }] });
+  });
+  it("composes @N with prob suffix (C4@100?50)", () => {
+    expect(parseRowToken("C4@100?50", DEFAULT_SCALE)).toEqual({ steps: [{ type: "note", pitches: [60], velocity: 100 / 127, prob: 0.5 }] });
+  });
+  it("accepts @0 (silence) and @127 (max)", () => {
+    expect(parseRowToken("C4@0", DEFAULT_SCALE)).toEqual({ steps: [{ type: "note", pitches: [60], velocity: 0 }] });
+    expect(parseRowToken("C4@127", DEFAULT_SCALE)).toEqual({ steps: [{ type: "note", pitches: [60], velocity: 1 }] });
+  });
+  it("rejects @N on a rest", () => {
+    expect(parseRowToken(".@64", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("not allowed") });
+  });
 });

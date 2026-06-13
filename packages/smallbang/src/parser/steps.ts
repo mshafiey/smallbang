@@ -5,13 +5,16 @@ const NOTE_RE = /^[A-Ga-g](#|b)?(-?\d)$/;
 const DEGREE_RE = /^\d+$/;
 const GHOST = 0.5, HIT = 0.8, ACCENT = 1.0;
 
-// Matches an @N velocity suffix where N is purely decimal digits (integer).
-const VEL_RE = /^(.*?)@(\d+)$/;
-// Matches any @... suffix (used to detect malformed velocity suffixes).
+// Matches an @N velocity annotation where N is purely decimal digits.
+// The atom base precedes @N; optional roll/prob suffixes (*N, ?P) may follow.
+// Capture groups: (1) atom before @, (2) velocity digits, (3) trailing suffixes (*N/?P).
+const VEL_RE = /^(.*?)@(\d+)((?:\*\d+)?(?:\?\d*)?)$/;
+// Matches any @... annotation (used to detect malformed velocity annotations).
 const VEL_ANY_RE = /^(.*?)@(.+)$/;
 
-// Peel an optional @N velocity suffix. Returns the base token and velocity in 0..1, or an
-// error for a malformed/out-of-range N. `null` velocity means "no @N present".
+// Peel an optional @N velocity annotation. Returns the reconstructed base token (atom +
+// any trailing roll/prob suffixes) and velocity in 0..1, or an error for a malformed/out-of-range N.
+// `null` velocity means "no @N present".
 function peelVelocity(token: string): { base: string; velocity: number | null } | { error: string } {
   const m = VEL_RE.exec(token);
   if (m) {
@@ -19,9 +22,10 @@ function peelVelocity(token: string): { base: string; velocity: number | null } 
     if (!Number.isInteger(n) || n < 0 || n > 127) {
       return { error: `velocity must be 0-127, got "${m[2]}" in "${token}"` };
     }
-    return { base: m[1], velocity: n / 127 };
+    // Reconstruct the base: atom part + trailing suffixes (e.g. x@64*3 → base "x*3").
+    return { base: m[1] + m[3], velocity: n / 127 };
   }
-  // If there's an @ but the part after it isn't a valid integer, it's a malformed velocity.
+  // If there's an @ but the part after it isn't a valid integer (+ optional suffixes), it's malformed.
   const any = VEL_ANY_RE.exec(token);
   if (any) {
     return { error: `velocity must be 0-127, got "${any[2]}" in "${token}"` };
@@ -121,7 +125,11 @@ export function parseAtomToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
   if (v.velocity !== null) {
     const inner = parseAtomToken(v.base, scale); // recurse on the base (handles roll/prob)
     if (inner === null || "error" in inner) return inner;
-    return { steps: inner.steps.map((s) => (s.type === "hit" || s.type === "note" ? { ...s, velocity: v.velocity! } : s)) };
+    const applied = inner.steps.map((s) => (s.type === "hit" || s.type === "note" ? { ...s, velocity: v.velocity! } : s));
+    if (!applied.some((s) => s.type === "hit" || s.type === "note")) {
+      return { error: `@N velocity is not allowed on "${v.base}"` };
+    }
+    return { steps: applied };
   }
   // Fast path: a plain atom with no suffix characters.
   if (!token.includes("*") && !token.includes("?")) {
