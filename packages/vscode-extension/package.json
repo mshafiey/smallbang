@@ -1,0 +1,14 @@
+{
+  "name": "@track/vscode-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "bundle:server": "node esbuild.mjs",
+    "compile": "tsc -p ./",
+    "build": "node esbuild.mjs && tsc -p ./",
+    "test": "vitest run"
+  },
+  "dependencies": { "vscode-languageclient": "^9.0.1", "@track/language-server": "*" },
+  "devDependencies": { "esbuild": "^0.20.0", "@types/vscode": "^1.85.0", "typescript": "^5.4.0" }
+}
