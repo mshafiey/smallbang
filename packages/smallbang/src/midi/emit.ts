@@ -1,16 +1,39 @@
 // MidiSong → .track source text emitter.
 //
-// Task 3 scope: HEADERS + INSTRUMENTS only. We emit `bpm`, `beats` (from the first time signature),
-// one `inst <name> = preset <X>` per non-drum channel (GM program → real preset key), and a
-// `use kit 808` declaration when channel 10 (index 9) carries notes. Notes/bends/CCs are STUBBED
-// (not emitted) until later tasks — the contract for now is purely that the emitted text parses via
-// parseTrack with zero errors.
+// Task 3 scope: HEADERS + INSTRUMENTS. Task 4 scope: NOTES.
+//
+// Headers: `bpm`, `beats` (from the first time signature), `steps` (the grid resolution), one
+// `inst <name> = preset <X>` per non-drum channel (GM program → real preset key), and a
+// `use kit 808` declaration when channel 10 (index 9) carries notes.
+//
+// Notes (Task 4): per melodic channel, if its notes are monophonic AND every note start/end fits
+// the `steps`-per-bar grid (±10%), emit a GRID ROW — note names, `_` ties for held duration, `.`
+// rests, and `@N` velocity from the MIDI velocity. Otherwise (chords, overlaps, or off-grid times)
+// route the channel to a `timeline NAME` block (`TIME NOTE@VEL DURATION` in beats) which is lossless
+// for arbitrary times/overlaps. The drum channel emits grid hits on the kit rows.
 
-import type { MidiSong } from "./types";
-import { DRUM_KIT, channelProgram, programToPreset } from "./gm";
+import type { MidiSong, MidiNote } from "./types";
+import { DRUM_KIT, channelProgram, programToPreset, percussionToVoice } from "./gm";
+import { fitsGrid, beatToStep } from "./quantize";
 
 // MIDI channel index 9 == channel 10 (the GM percussion channel).
 const DRUM_CHANNEL = 9;
+
+// Grid resolution: 16 steps per bar (1/16 notes), matching the engine's default `steps`.
+const STEPS_PER_BAR = 16;
+
+// Note names with `#` accidentals (the engine accepts `#`/`b`; we emit `#`).
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+/**
+ * MIDI number → engine-parseable note name (e.g. 60 → "C4", 66 → "F#4"). Octave convention matches
+ * `noteToMidi`: A4 = 69, MIDI 60 = C4, i.e. octave = floor(midi/12) - 1.
+ */
+export function midiToName(midi: number): string {
+  const pc = ((midi % 12) + 12) % 12;
+  const octave = Math.floor(midi / 12) - 1;
+  return `${NOTE_NAMES[pc]}${octave}`;
+}
 
 /** Slugify a track name into a valid row/instrument identifier (`\w+`), or "" if nothing usable. */
 function slug(name: string): string {
@@ -40,6 +63,103 @@ function activeChannels(song: MidiSong): { melodic: number[]; hasDrums: boolean 
   return { melodic, hasDrums };
 }
 
+/** Notes on a channel, sorted by start beat then pitch. */
+function channelNotes(song: MidiSong, channel: number): MidiNote[] {
+  return song.notes.filter((n) => n.channel === channel).sort((a, b) => a.startBeat - b.startBeat || a.note - b.note);
+}
+
+/** True when no two notes overlap in time (i.e. a single monophonic line). */
+function isMonophonic(notes: MidiNote[]): boolean {
+  const sorted = [...notes].sort((a, b) => a.startBeat - b.startBeat);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].startBeat < sorted[i - 1].startBeat + sorted[i - 1].durBeat - 1e-6) return false;
+  }
+  return true;
+}
+
+/**
+ * A monophonic note line is grid-emittable when every note start AND end lands on the grid (±10%).
+ * Ends matter because durations become `_` ties of whole-step length.
+ */
+function fitsGridLine(notes: MidiNote[], steps: number, beatsPerBar: number): boolean {
+  const beats: number[] = [];
+  for (const n of notes) {
+    beats.push(n.startBeat);
+    beats.push(n.startBeat + n.durBeat);
+  }
+  return fitsGrid(beats, steps, beatsPerBar);
+}
+
+/**
+ * Render a monophonic on-grid note line to row tokens. Each note occupies its start step (note name
+ * + `@N` velocity), held for (durationSteps - 1) `_` ties; gaps are `.` rests. The row is padded to a
+ * whole number of bars (length is a multiple of `steps`).
+ */
+function gridRowTokens(notes: MidiNote[], steps: number, beatsPerBar: number): string[] {
+  // Total step span = last note end, rounded up to a whole bar.
+  let lastStep = 0;
+  for (const n of notes) lastStep = Math.max(lastStep, beatToStep(n.startBeat + n.durBeat, steps, beatsPerBar));
+  const totalSteps = Math.max(steps, Math.ceil(lastStep / steps) * steps);
+
+  const cells: string[] = Array.from({ length: totalSteps }, () => ".");
+  for (const n of notes) {
+    const start = beatToStep(n.startBeat, steps, beatsPerBar);
+    const end = beatToStep(n.startBeat + n.durBeat, steps, beatsPerBar);
+    const dur = Math.max(1, end - start);
+    if (start < 0 || start >= totalSteps) continue;
+    cells[start] = `${midiToName(n.note)}@${n.velocity}`;
+    for (let s = start + 1; s < start + dur && s < totalSteps; s++) cells[s] = "_";
+  }
+  return cells;
+}
+
+/** Emit a `timeline NAME` block (lossless: arbitrary times/overlaps). Body: `TIME NOTE@VEL DURATION`. */
+function timelineBlock(name: string, notes: MidiNote[]): string[] {
+  const out: string[] = [`timeline ${name}`];
+  for (const n of notes) {
+    out.push(`  ${round(n.startBeat)} ${midiToName(n.note)}@${n.velocity} ${round(n.durBeat)}`);
+  }
+  return out;
+}
+
+/** Trim a beat value to a short, parseable decimal (no trailing zero noise). */
+function round(x: number): string {
+  return String(Math.round(x * 1000) / 1000);
+}
+
+/** Drum grid rows: one row per kit voice (kick/snare/hat/clap) carrying `x@N` hits on the grid. */
+function drumRows(song: MidiSong, steps: number, beatsPerBar: number): string[] {
+  const drumNotes = song.notes.filter((n) => n.channel === DRUM_CHANNEL);
+  // Group hits by voice name.
+  const byVoice = new Map<string, MidiNote[]>();
+  for (const n of drumNotes) {
+    const voice = percussionToVoice(n.note);
+    if (!voice) continue; // unmapped percussion → dropped
+    if (!byVoice.has(voice)) byVoice.set(voice, []);
+    byVoice.get(voice)!.push(n);
+  }
+  if (byVoice.size === 0) return [];
+
+  // Whole-bar span across all voices.
+  let lastStep = 0;
+  for (const n of drumNotes) lastStep = Math.max(lastStep, beatToStep(n.startBeat, steps, beatsPerBar) + 1);
+  const totalSteps = Math.max(steps, Math.ceil(lastStep / steps) * steps);
+
+  const lines: string[] = [];
+  // Stable voice order.
+  for (const voice of ["kick", "snare", "hat", "clap"]) {
+    const hits = byVoice.get(voice);
+    if (!hits) continue;
+    const cells: string[] = Array.from({ length: totalSteps }, () => ".");
+    for (const n of hits) {
+      const s = beatToStep(n.startBeat, steps, beatsPerBar);
+      if (s >= 0 && s < totalSteps) cells[s] = `x@${n.velocity}`;
+    }
+    lines.push(`${voice} ${cells.join(" ")}`);
+  }
+  return lines;
+}
+
 export function emitTrack(song: MidiSong): string {
   const lines: string[] = [];
 
@@ -48,6 +168,7 @@ export function emitTrack(song: MidiSong): string {
   lines.push(`bpm ${Math.round(bpm)}`);
   const beats = song.timeSigs.length > 0 ? song.timeSigs[0].numerator : 4;
   lines.push(`beats ${beats}`);
+  lines.push(`steps ${STEPS_PER_BAR}`);
 
   lines.push("");
 
@@ -63,6 +184,36 @@ export function emitTrack(song: MidiSong): string {
     const name = channelName(song, channel);
     const preset = programToPreset(channelProgram(song.programs, channel));
     lines.push(`inst ${name} = preset ${preset}`);
+  }
+
+  lines.push("");
+
+  // --- Notes ---
+  // Drum hits first (grid rows on kit voices).
+  if (hasDrums) {
+    const rows = drumRows(song, STEPS_PER_BAR, beats);
+    lines.push(...rows);
+  }
+
+  // Melodic channels: grid row when monophonic + on-grid, else a timeline block.
+  const timelineBlocks: string[] = [];
+  for (const channel of melodic) {
+    const name = channelName(song, channel);
+    const notes = channelNotes(song, channel);
+    if (notes.length === 0) continue;
+
+    if (isMonophonic(notes) && fitsGridLine(notes, STEPS_PER_BAR, beats)) {
+      const cells = gridRowTokens(notes, STEPS_PER_BAR, beats);
+      lines.push(`${name} ${cells.join(" ")}`);
+    } else {
+      // Off-grid or polyphonic → lossless timeline block (emitted after the grid section).
+      timelineBlocks.push(...timelineBlock(name, notes), "");
+    }
+  }
+
+  if (timelineBlocks.length > 0) {
+    lines.push("");
+    lines.push(...timelineBlocks);
   }
 
   return lines.join("\n") + "\n";
