@@ -81,6 +81,11 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // Per-instrument round-robin counter: each sampled trigger for an instrument advances its index
   // so repeated hits rotate through the zone's takes. Deterministic per render (starts at 0).
   const rrCounters = new Map<string, number>();
+  // Per-instrument active articulation (keyswitch state). The grid loop walks frames in step order,
+  // so a sampled row's triggers are seen in time order: a keyswitch note sets this row's active art
+  // for SUBSEQUENT notes (and itself emits no audio). Absent ⇒ the pack's first articulation. Packs
+  // aren't in the IR, so this resolves at render time where `opts.packs` is available.
+  const activeArt = new Map<string, string>();
   const noise = makeNoiseBuffer(sampleRate, 1);
   const CHUNK = 128;
 
@@ -167,6 +172,20 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const freqScale = trig.freqScale ?? 1;
       const freqs = step.type === "note" ? step.pitches.map((p) => midiToFreq(p) * freqScale) : [undefined];
       const gateSeconds = trig.gateSteps * stepDur;
+      // Pack for this sampled-instrument row (undefined unless it has a pack id and one was supplied).
+      const pack = spec.voice === "sample" && spec.pack ? getPack(spec.pack) : undefined;
+      // Keyswitch state: a sampled note whose MIDI matches one of this pack's articulation keyswitches
+      // selects that articulation for SUBSEQUENT notes on this row and emits NO audio itself. The grid
+      // loop is step-ordered, so a row's triggers arrive in time order and the switch precedes the
+      // notes it affects. Detect on a single-pitch note step; skip its whole audio path.
+      if (pack && step.type === "note" && step.pitches.length === 1) {
+        const ksNote = Math.round(freqToMidi(midiToFreq(step.pitches[0]) * freqScale));
+        const ks = pack.articulations.find((art) => art.keyswitch === ksNote);
+        if (ks) {
+          activeArt.set(trig.name, ks.name);
+          continue; // keyswitch is silent: no voice, no round-robin advance, no release
+        }
+      }
       const glideFromFreq = trig.glideFrom != null ? midiToFreq(trig.glideFrom) : undefined;
       // Inline `->` glide target: slide this note's frequency forward to glideTo across the gate.
       const glideToFreq = trig.glideTo != null ? midiToFreq(trig.glideTo) : undefined;
@@ -188,10 +207,12 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       // Sampled-pack release tail: if this instrument's pack carries a `release` buffer, play it as
       // a short one-shot at note-off (gate end), pitched by the same root→note ratio as the body
       // voice. Resolved once per trigger; non-pack instruments and packs without a release skip it.
-      const releaseInst = spec.voice === "sample" && spec.pack ? getPack(spec.pack) : undefined;
+      const releaseInst = pack;
       const release = releaseInst?.release;
+      // Active articulation for this row (set by a prior keyswitch); absent ⇒ pack's first.
+      const art = activeArt.get(trig.name);
       for (const freq of freqs) {
-        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack, rrIndex });
+        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack, rrIndex, art });
         if (!voice) continue;
         let off = off0;
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
@@ -201,8 +222,9 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
         if (release && freq !== undefined) {
           const note = Math.round(freqToMidi(freq));
           const vel127 = Math.round(velocity * 127);
-          const art = releaseInst!.articulations[0];
-          const zone = art?.zones.find((z) => note >= z.noteLow && note <= z.noteHigh && vel127 >= z.velLow && vel127 <= z.velHigh);
+          // Resolve the root note from the active articulation (keyswitch), else the first.
+          const relArt = (art && releaseInst!.articulations.find((a) => a.name === art)) || releaseInst!.articulations[0];
+          const zone = relArt?.zones.find((z) => note >= z.noteLow && note <= z.noteHigh && vel127 >= z.velLow && vel127 <= z.velHigh);
           if (zone) {
             const relVoice = makeReleaseVoice(release, sampleRate, freq, zone.rootNote, velocity);
             if (relVoice) {

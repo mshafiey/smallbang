@@ -73,13 +73,14 @@ export function makeReleaseVoice(
 // round-robin take (via `opts.rrIndex`, the per-instrument rotation owned by render),
 // pitch-shifted from the zone root using the same fractional-read + linear-interp as the registry
 // `sample` voice, with a gate-driven ADSR amp envelope built like the synth path. `velocity` is
-// 0..1 and scales output. Loop/release/keyswitch land in later tasks.
+// 0..1 and scales output. `opts.art` selects the active articulation by name (render owns the
+// per-instrument keyswitch state); absent ⇒ the first articulation.
 export function makeSampledVoice(
   inst: SampledInstrument,
   sampleRate: number,
   freq: number,
   velocity = 1,
-  opts?: { gateSeconds?: number; pan?: number; delaySend?: number; reverbSend?: number; rrIndex?: number },
+  opts?: { gateSeconds?: number; pan?: number; delaySend?: number; reverbSend?: number; rrIndex?: number; art?: string },
 ): Voice | null {
   const sr = sampleRate;
   const vel = velocity;
@@ -87,8 +88,8 @@ export function makeSampledVoice(
   const send = opts?.delaySend ?? 0;
   const rvb = opts?.reverbSend ?? 0;
 
-  // Articulation: first, for now (keyswitch lands in a later task).
-  const art = inst.articulations[0];
+  // Articulation: the named active art (from keyswitch state in render), else the first.
+  const art = (opts?.art && inst.articulations.find((a) => a.name === opts.art)) || inst.articulations[0];
   if (!art) return null;
 
   const note = Math.round(freqToMidi(freq));

@@ -65,6 +65,7 @@ export function makeVoice(
     cutoffScale?: number;
     getPack?: (id: string) => SampledInstrument | undefined;
     rrIndex?: number;
+    art?: string;
   },
 ): Voice | null {
   const sr = sampleRate;
@@ -88,6 +89,7 @@ export function makeVoice(
           delaySend: spec.delaySend,
           reverbSend: spec.reverbSend,
           rrIndex: opts?.rrIndex,
+          art: opts?.art,
         });
       }
     }

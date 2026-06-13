@@ -110,4 +110,26 @@ describe("velocity layers + round-robin", () => {
     expect(p1).toBeGreaterThan(0.01);        // first hit produced sound (take a)
     expect(p2).toBeGreaterThan(p1 * 1.5);    // second hit is louder ⇒ a different take (b) ⇒ takes rotate
   });
+
+  it("a keyswitch note switches articulation for following notes and is itself silent", () => {
+    const sus = new Float32Array(2205).fill(0.3), piz = new Float32Array(2205).fill(0.8);
+    const inst: SampledInstrument = { articulations: [
+      { name:"sustain", zones:[{noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[sus]}] },
+      { name:"pizz", keyswitch: 12 /* C0 */, zones:[{noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[piz]}] },
+    ], amp:{attack:0,decay:0,sustain:1,release:0} };
+    // C0 keyswitch, then A4: A4 should use the pizz layer (~0.8)
+    const ir = parseTrack(["steps 4", 'inst v = sample "p"', "v C0 A4 _ _"].join("\n")).ir!;
+    const [L] = renderSongToSamples(ir, { tailSeconds: 0.2, packs: { p: inst } });
+    // The keyswitch step (step 0) must be silent; the A4 step (step 1) must be loud (pizz ~0.8).
+    let s0 = 0; for (let i=0;i<2000;i++) s0 = Math.max(s0, Math.abs(L[i]));
+    expect(s0).toBeLessThan(0.05); // keyswitch produced no audio
+    // The A4 note (step 1, onset at 0.5s default 120bpm/4steps) must use the pizz layer (~0.8),
+    // not the default sustain layer (~0.3). Compare against an identical song WITHOUT the keyswitch,
+    // which falls through to the first (sustain) articulation: the keyswitched note is clearly louder.
+    const onset1 = Math.round(0.5 * 44100);
+    const peak1 = (buf: Float32Array) => { let m = 0; for (let i=onset1;i<onset1+2000 && i<buf.length;i++) m = Math.max(m, Math.abs(buf[i])); return m; };
+    const noKs = parseTrack(["steps 4", 'inst v = sample "p"', "v _ A4 _ _"].join("\n")).ir!;
+    const [Lsus] = renderSongToSamples(noKs, { tailSeconds: 0.2, packs: { p: inst } });
+    expect(peak1(L)).toBeGreaterThan(peak1(Lsus) * 1.5); // pizz layer is much louder than sustain
+  });
 });
