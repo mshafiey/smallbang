@@ -179,7 +179,7 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       // loop is step-ordered, so a row's triggers arrive in time order and the switch precedes the
       // notes it affects. Detect on a single-pitch note step; skip its whole audio path.
       if (pack && step.type === "note" && step.pitches.length === 1) {
-        const ksNote = Math.round(freqToMidi(midiToFreq(step.pitches[0]) * freqScale));
+        const ksNote = step.pitches[0]; // already an integer MIDI note; keyswitch matches raw pitch (no humanize jitter)
         const ks = pack.articulations.find((art) => art.keyswitch === ksNote);
         if (ks) {
           activeArt.set(trig.name, ks.name);
@@ -210,7 +210,8 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const releaseInst = pack;
       const release = releaseInst?.release;
       // Active articulation for this row (set by a prior keyswitch); absent ⇒ pack's first.
-      const art = activeArt.get(trig.name);
+      // Only meaningful for sampled-pack rows, so only read it there.
+      const art = pack ? activeArt.get(trig.name) : undefined;
       for (const freq of freqs) {
         const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale, getPack, rrIndex, art });
         if (!voice) continue;
