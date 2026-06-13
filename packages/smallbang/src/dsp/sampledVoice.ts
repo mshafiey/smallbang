@@ -94,12 +94,28 @@ export function makeSampledVoice(
   }
   const envEnd = gate + r;
 
+  // Sustain loop: if the zone carries valid loop points, wrap the read position back to loopStart
+  // when it passes loopEnd, but only while the note is sustaining (t <= gate). Once the gate ends
+  // (release begins) we stop wrapping and let the read play out past loopEnd to the buffer end.
+  const loopStart = zone.loopStart;
+  const loopEnd = zone.loopEnd;
+  const hasLoop =
+    loopStart !== undefined &&
+    loopEnd !== undefined &&
+    loopEnd > loopStart &&
+    loopEnd <= len - 1;
+
   let pos = 0; // fractional read position into the take (in source frames)
   let i = 0;   // local output sample index (for the envelope clock)
   return {
     render(outL, outR, delaySend, reverbSend, offset, count) {
       for (let k = 0; k < count; k++) {
         const t = (i + k) / sr;
+        // While sustaining, wrap the read position back to loopStart whenever it passes loopEnd,
+        // carrying the overshoot (loop points are source frames; pos advances by the pitch ratio).
+        if (hasLoop && t <= gate && pos > loopEnd!) {
+          pos = loopStart! + (pos - loopEnd!);
+        }
         // Stop once we have walked off the end of the take, or the envelope has fully released.
         if (pos > len - 1 || t > envEnd) {
           i += k;
@@ -113,7 +129,9 @@ export function makeSampledVoice(
         pos += ratio;
       }
       i += count;
-      return pos <= len - 1 && i / sr <= envEnd;
+      // Keep going if we are still looping (sustaining) or have buffer left and envelope is alive.
+      const stillSustaining = hasLoop && i / sr <= gate;
+      return (stillSustaining || pos <= len - 1) && i / sr <= envEnd;
     },
   };
 }

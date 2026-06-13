@@ -44,6 +44,19 @@ describe("single-zone sampled playback", () => {
   });
 });
 
+describe("loop sustain region", () => {
+  it("loops the sustain region so a long note outlasts the sample length", () => {
+    const buf = new Float32Array(4410); for (let i=0;i<buf.length;i++) buf[i]=Math.sin(2*Math.PI*440*i/44100)*0.8;
+    const looped: SampledInstrument = { articulations:[{name:"default",zones:[{noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,loopStart:1000,loopEnd:3000,takes:[buf]}]}], amp:{attack:0,decay:0,sustain:1,release:0} };
+    // a note held for ~1.5s (steps make a long gate via ties) at slow bpm
+    const ir = parseTrack(["bpm 60","steps 4", 'inst v = sample "p"', "v A4 _ _ _"].join("\n")).ir!;
+    const [L] = renderSongToSamples(ir, { tailSeconds: 0.2, packs: { p: looped } });
+    // buffer is 0.1s but the gate is ~1s; with looping there should be non-silent audio well past 0.1s
+    let lateEnergy = 0; for (let i = 22050; i < 26050 && i < L.length; i++) lateEnergy = Math.max(lateEnergy, Math.abs(L[i]));
+    expect(lateEnergy).toBeGreaterThan(0.01);
+  });
+});
+
 function twoVelPack(): SampledInstrument {
   const soft = new Float32Array(4410).fill(0.2);   // distinct content per layer
   const loud = new Float32Array(4410).fill(0.9);
