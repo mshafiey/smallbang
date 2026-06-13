@@ -2,15 +2,26 @@ import type { SourceSpan } from "smallbang";
 
 // A surgical replacement on one line. line is 1-based; cols are 0-based, half-open [startCol,endCol).
 export interface TextEdit { line: number; startCol: number; endCol: number; text: string }
+// Insert `text` as a NEW line after `afterLine` (1-based; 0 = before the first line).
+export interface LineInsert { afterLine: number; text: string }
+export type Edit = TextEdit | LineInsert;
 
+export function isLineInsert(e: Edit): e is LineInsert {
+  return (e as LineInsert).afterLine !== undefined;
+}
 export function spanToEdit(loc: SourceSpan, text: string): TextEdit {
   return { line: loc.line, startCol: loc.startCol, endCol: loc.endCol, text };
 }
 
-// Apply one edit, preserving the document's existing line separators.
-export function applyEdit(text: string, edit: TextEdit): string {
+// Apply one edit (replacement or line-insert), preserving the document's existing line separators.
+export function applyEdit(text: string, edit: Edit): string {
   const sep = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
+  if (isLineInsert(edit)) {
+    const at = Math.max(0, Math.min(edit.afterLine, lines.length));
+    lines.splice(at, 0, edit.text);
+    return lines.join(sep);
+  }
   const i = edit.line - 1;
   if (i < 0 || i >= lines.length) return text;
   const ln = lines[i];
