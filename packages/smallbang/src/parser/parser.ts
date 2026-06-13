@@ -1,4 +1,5 @@
 import type { SongIR, Section, InstrumentSpec, FxConfig } from "../ir/types";
+import type { SourceCtx } from "./source";
 import { DEFAULTS } from "../ir/defaults";
 import { parseRow } from "./row";
 import { parseInstrument } from "./instrument";
@@ -34,8 +35,10 @@ const FX_BUSES: Record<string, readonly string[]> = {
   master: ["compress"],
 };
 
-export function parseTrack(text: string): ParseResult {
+export function parseTrack(text: string, opts?: { source?: boolean }): ParseResult {
   const lines = text.split(/\r?\n/);
+  const src: SourceCtx | undefined = opts?.source ? { lines } : undefined;
+  void src; // consumed in later tasks; suppresses unused-variable lint
   const errors: ParseError[] = [];
 
   // Pass 1: header values (apply globally regardless of position).

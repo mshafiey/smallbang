@@ -1,3 +1,5 @@
+export type { SourceSpan } from "../parser/source";
+
 export type Step =
   | { type: "rest" }
   | { type: "hold" }
