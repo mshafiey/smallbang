@@ -6,7 +6,8 @@ export interface RawBlock {
   startLine: number;  // 1-based line of the opener
 }
 
-const OPENER_RE = /^(timeline|bend|auto|tempo)\b\s*(.*)$/;
+export const LANE_KEYWORDS = ["timeline", "bend", "auto", "tempo"] as const;
+const OPENER_RE = new RegExp(`^(${LANE_KEYWORDS.join("|")})\\b\\s*(.*)$`);
 const indentOf = (s: string): number => s.length - s.replace(/^[ \t]+/, "").length;
 
 export interface ReadBlocksResult {

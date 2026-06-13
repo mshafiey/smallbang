@@ -4,6 +4,8 @@ import { WAVES, PARAM_KEYS } from "./parser/instrument";
 import { SCALE_FLAVOURS } from "./engine/notes";
 import { PRESETS, KITS } from "./sounds/presets";
 import { SAMPLES } from "./sounds/samples";
+import { LANE_KEYWORDS } from "./parser/blocks";
+import { CC_ALIASES } from "./engine/ccMap";
 
 export interface LanguageCatalog {
   header: string[];
@@ -13,6 +15,9 @@ export interface LanguageCatalog {
   presets: string[];
   kits: Record<string, Record<string, string>>;
   samples: string[];
+  lanes: { keyword: string; syntax: string }[];
+  autoAliases: { name: string; cc: number; param?: string }[];
+  tokenModifiers: { token: string; meaning: string }[];
 }
 
 // Catalog-only metadata: the unit/range a parameter value is expressed in. Keys must cover
@@ -48,9 +53,17 @@ const PARAM_UNITS: Record<string, string> = {
   duck: "0-1",
 };
 
+// Per-lane one-line syntax sketch (catalog-only metadata, keyed by the lane keyword).
+const LANE_SYNTAX: Record<string, string> = {
+  timeline: "timeline NAME / lines: TIME NOTE[@VEL] DURATION",
+  bend: "bend TARGET / lines: BEAT SEMITONES [: step]",
+  auto: "auto NAME CC / lines: BEAT VALUE [: step]",
+  tempo: "tempo / lines: BEAT BPM [: ramp]",
+};
+
 // Machine-readable vocabulary of the `.track` language, derived from the same tables the
-// parser executes (HEADER_KEYWORDS, WAVES, PARAM_KEYS) and the real sound registries, so the
-// catalog cannot drift from what the engine actually supports.
+// parser executes (HEADER_KEYWORDS, WAVES, PARAM_KEYS, LANE_KEYWORDS, CC_ALIASES) and the real
+// sound registries, so the catalog cannot drift from what the engine actually supports.
 export const LANGUAGE_CATALOG: LanguageCatalog = {
   header: [...HEADER_KEYWORDS],
   scaleFlavours: Object.keys(SCALE_FLAVOURS),
@@ -59,4 +72,11 @@ export const LANGUAGE_CATALOG: LanguageCatalog = {
   presets: Object.keys(PRESETS),
   kits: KITS,
   samples: Object.keys(SAMPLES),
+  lanes: LANE_KEYWORDS.map((k) => ({ keyword: k, syntax: LANE_SYNTAX[k] })),
+  autoAliases: Object.entries(CC_ALIASES).map(([name, t]) => ({ name, cc: t.cc, param: t.param })),
+  tokenModifiers: [
+    { token: "@N", meaning: "numeric velocity 0-127 suffix on a hit/note" },
+    { token: "Hz", meaning: "explicit-pitch literal (e.g. 440Hz)" },
+    { token: "->", meaning: "inline glide between two pitches (A->B)" },
+  ],
 };

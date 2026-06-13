@@ -5,6 +5,8 @@ import { parseInstrument, PARAM_KEYS } from "./parser/instrument";
 import { PRESETS, KITS } from "./sounds/presets";
 import { SAMPLES } from "./sounds/samples";
 import { SCALE_FLAVOURS } from "./engine/notes";
+import { LANE_KEYWORDS } from "./parser/blocks";
+import { CC_ALIASES } from "./engine/ccMap";
 
 // A minimal playable body so header-only sources still parse.
 const BODY = "\nkick x...x...x...x...\n";
@@ -62,5 +64,22 @@ describe("LANGUAGE_CATALOG", () => {
       const { errors } = parseTrack(`scale C ${flavour}${BODY}`);
       expect(errors, `flavour "${flavour}" should parse`).toEqual([]);
     }
+  });
+});
+
+describe("catalog covers grammar primitives", () => {
+  it("lists the four lane keywords", () => {
+    expect(LANGUAGE_CATALOG.lanes.map((l) => l.keyword).sort()).toEqual(["auto", "bend", "tempo", "timeline"]);
+  });
+  it("lists auto aliases with cc numbers", () => {
+    const cutoff = LANGUAGE_CATALOG.autoAliases.find((a) => a.name === "cutoff");
+    expect(cutoff).toMatchObject({ cc: 74, param: "cutoff" });
+  });
+  it("lists the token modifiers @N / Hz / ->", () => {
+    expect(LANGUAGE_CATALOG.tokenModifiers.map((t) => t.token).sort()).toEqual(["->", "@N", "Hz"]);
+  });
+  it("lanes/aliases cannot drift from the parser tables", () => {
+    expect(LANGUAGE_CATALOG.lanes.map((l) => l.keyword).sort()).toEqual([...LANE_KEYWORDS].sort());
+    expect(LANGUAGE_CATALOG.autoAliases.map((a) => a.name).sort()).toEqual(Object.keys(CC_ALIASES).sort());
   });
 });

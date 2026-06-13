@@ -2,7 +2,7 @@
 // stored losslessly but silent (round-trip target only). The MIDI converter extends this table.
 export interface CcTarget { cc: number; param?: string; range?: [number, number] }
 
-const ALIASES: Record<string, CcTarget> = {
+export const CC_ALIASES: Record<string, CcTarget> = {
   cutoff: { cc: 74, param: "cutoff" },
   pan: { cc: 10, param: "pan", range: [-1, 1] },
   gain: { cc: 7, param: "gain", range: [0, 1] },
@@ -10,7 +10,7 @@ const ALIASES: Record<string, CcTarget> = {
 };
 
 export function resolveCcTarget(target: string): CcTarget | null {
-  const alias = ALIASES[target];
+  const alias = CC_ALIASES[target];
   if (alias) return { ...alias };
   const m = /^cc(\d+)$/.exec(target);
   if (m) {
