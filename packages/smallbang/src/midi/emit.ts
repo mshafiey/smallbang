@@ -15,6 +15,7 @@
 import type { MidiSong, MidiNote, MidiBend, MidiCC, MidiPressure } from "./types";
 import { DRUM_KIT, channelProgram, programToPreset, percussionToVoice } from "./gm";
 import { fitsGrid, beatToStep } from "./quantize";
+import { compressBars, type GridRow } from "./compress";
 
 // MIDI channel index 9 == channel 10 (the GM percussion channel).
 const DRUM_CHANNEL = 9;
@@ -176,7 +177,7 @@ function laneBlocks(
 }
 
 /** Drum grid rows: one row per kit voice (kick/snare/hat/clap) carrying `x@N` hits on the grid. */
-function drumRows(song: MidiSong, steps: number, beatsPerBar: number): string[] {
+function drumRows(song: MidiSong, steps: number, beatsPerBar: number): GridRow[] {
   const drumNotes = song.notes.filter((n) => n.channel === DRUM_CHANNEL);
   // Group hits by voice name.
   const byVoice = new Map<string, MidiNote[]>();
@@ -193,7 +194,7 @@ function drumRows(song: MidiSong, steps: number, beatsPerBar: number): string[] 
   for (const n of drumNotes) lastStep = Math.max(lastStep, beatToStep(n.startBeat, steps, beatsPerBar) + 1);
   const totalSteps = Math.max(steps, Math.ceil(lastStep / steps) * steps);
 
-  const lines: string[] = [];
+  const rows: GridRow[] = [];
   // Stable voice order.
   for (const voice of ["kick", "snare", "hat", "clap"]) {
     const hits = byVoice.get(voice);
@@ -203,9 +204,19 @@ function drumRows(song: MidiSong, steps: number, beatsPerBar: number): string[] 
       const s = beatToStep(n.startBeat, steps, beatsPerBar);
       if (s >= 0 && s < totalSteps) cells[s] = `x@${n.velocity}`;
     }
-    lines.push(`${voice} ${cells.join(" ")}`);
+    rows.push({ name: voice, cells });
   }
-  return lines;
+  return rows;
+}
+
+/** Pad every grid row's cells (with rest `.`) to a common whole-bar length so bars align. */
+function padRows(rows: GridRow[], steps: number): void {
+  let maxLen = 0;
+  for (const r of rows) maxLen = Math.max(maxLen, r.cells.length);
+  const total = Math.max(steps, Math.ceil(maxLen / steps) * steps);
+  for (const r of rows) {
+    while (r.cells.length < total) r.cells.push(".");
+  }
 }
 
 export function emitTrack(song: MidiSong): string {
@@ -237,10 +248,13 @@ export function emitTrack(song: MidiSong): string {
   lines.push("");
 
   // --- Notes ---
+  // Gather all grid rows (drum + melodic) so adjacent-identical-bar compression can see them
+  // together; off-grid/polyphonic channels still route to lossless timeline blocks.
+  const gridRows: GridRow[] = [];
+
   // Drum hits first (grid rows on kit voices).
   if (hasDrums) {
-    const rows = drumRows(song, STEPS_PER_BAR, beats);
-    lines.push(...rows);
+    gridRows.push(...drumRows(song, STEPS_PER_BAR, beats));
   }
 
   // Melodic channels: grid row when monophonic + on-grid, else a timeline block.
@@ -252,10 +266,25 @@ export function emitTrack(song: MidiSong): string {
 
     if (isMonophonic(notes) && fitsGridLine(notes, STEPS_PER_BAR, beats)) {
       const cells = gridRowTokens(notes, STEPS_PER_BAR, beats);
-      lines.push(`${name} ${cells.join(" ")}`);
+      gridRows.push({ name, cells });
     } else {
       // Off-grid or polyphonic → lossless timeline block (emitted after the grid section).
       timelineBlocks.push(...timelineBlock(name, notes), "");
+    }
+  }
+
+  // Lossless bar-repeat compression: when adjacent bars are EXACTLY identical across every grid
+  // row, collapse each run into a `[secN xK]` section + an `arrange` line instead of repeating the
+  // cells. `buildTimeline` re-expands repeat=K, reproducing the same events. Falls back to plain
+  // rows (no sections) when nothing repeats.
+  if (gridRows.length > 0) {
+    padRows(gridRows, STEPS_PER_BAR);
+    const compressed = compressBars(gridRows, STEPS_PER_BAR);
+    if (compressed) {
+      lines.push(...compressed.sectionLines);
+      lines.push(`arrange ${compressed.arrange.join(" ")}`);
+    } else {
+      for (const r of gridRows) lines.push(`${r.name} ${r.cells.join(" ")}`);
     }
   }
 
