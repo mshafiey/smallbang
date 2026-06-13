@@ -3,7 +3,7 @@ import {
   parseStepToken, isGridString, expandGrid, isNoteToken,
   parseRowToken, parseGroupToken,
 } from "./steps";
-import { makeScale } from "../engine/notes";
+import { makeScale, DEFAULT_SCALE } from "../engine/notes";
 
 describe("parseStepToken — velocities", () => {
   it("maps o/x/X to ghost/normal/accent hits", () => {
@@ -196,5 +196,24 @@ describe("parseGroupToken — group errors", () => {
   });
   it("rejects an unknown element", () => {
     expect(parseGroupToken("<x q>")).toEqual({ error: 'unknown group element "q" in "<x q>"' });
+  });
+});
+
+describe("@N numeric velocity", () => {
+  it("maps C4@100 to velocity 100/127", () => {
+    const r = parseRowToken("C4@100", DEFAULT_SCALE);
+    expect(r).toEqual({ steps: [{ type: "note", pitches: [60], velocity: 100 / 127 }] });
+  });
+  it("maps x@120 hit velocity", () => {
+    const r = parseRowToken("x@120", DEFAULT_SCALE);
+    expect(r).toEqual({ steps: [{ type: "hit", velocity: 120 / 127 }] });
+  });
+  it("rejects velocity > 127", () => {
+    const r = parseRowToken("C4@200", DEFAULT_SCALE);
+    expect(r).toMatchObject({ error: expect.stringContaining("velocity must be 0-127") });
+  });
+  it("rejects non-integer velocity", () => {
+    const r = parseRowToken("C4@5.5", DEFAULT_SCALE);
+    expect(r).toMatchObject({ error: expect.stringContaining("velocity must be 0-127") });
   });
 });

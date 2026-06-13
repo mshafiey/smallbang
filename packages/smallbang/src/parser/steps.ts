@@ -5,6 +5,30 @@ const NOTE_RE = /^[A-Ga-g](#|b)?(-?\d)$/;
 const DEGREE_RE = /^\d+$/;
 const GHOST = 0.5, HIT = 0.8, ACCENT = 1.0;
 
+// Matches an @N velocity suffix where N is purely decimal digits (integer).
+const VEL_RE = /^(.*?)@(\d+)$/;
+// Matches any @... suffix (used to detect malformed velocity suffixes).
+const VEL_ANY_RE = /^(.*?)@(.+)$/;
+
+// Peel an optional @N velocity suffix. Returns the base token and velocity in 0..1, or an
+// error for a malformed/out-of-range N. `null` velocity means "no @N present".
+function peelVelocity(token: string): { base: string; velocity: number | null } | { error: string } {
+  const m = VEL_RE.exec(token);
+  if (m) {
+    const n = Number(m[2]);
+    if (!Number.isInteger(n) || n < 0 || n > 127) {
+      return { error: `velocity must be 0-127, got "${m[2]}" in "${token}"` };
+    }
+    return { base: m[1], velocity: n / 127 };
+  }
+  // If there's an @ but the part after it isn't a valid integer, it's a malformed velocity.
+  const any = VEL_ANY_RE.exec(token);
+  if (any) {
+    return { error: `velocity must be 0-127, got "${any[2]}" in "${token}"` };
+  }
+  return { base: token, velocity: null };
+}
+
 export function isNoteToken(token: string): boolean {
   return NOTE_RE.test(token);
 }
@@ -91,6 +115,14 @@ function applySuffixes(base: Step, suffix: string, raw: string): { steps: Step[]
 // Returns null if the token is not an atom (so the caller can try counts/groups); returns an
 // error for an atom-shaped token whose suffix is malformed.
 export function parseAtomToken(token: string, scale: Scale = DEFAULT_SCALE): StepParse {
+  // Peel @N velocity first; it composes with roll/prob suffixes on the remaining base.
+  const v = peelVelocity(token);
+  if ("error" in v) return { error: v.error };
+  if (v.velocity !== null) {
+    const inner = parseAtomToken(v.base, scale); // recurse on the base (handles roll/prob)
+    if (inner === null || "error" in inner) return inner;
+    return { steps: inner.steps.map((s) => (s.type === "hit" || s.type === "note" ? { ...s, velocity: v.velocity! } : s)) };
+  }
   // Fast path: a plain atom with no suffix characters.
   if (!token.includes("*") && !token.includes("?")) {
     const step = parseStepToken(token, scale);
