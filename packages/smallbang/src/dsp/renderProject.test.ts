@@ -49,3 +49,29 @@ describe("renderProject clip layers", () => {
     expect(Math.abs(L[100])).toBeGreaterThan(0.1);
   });
 });
+
+describe("renderProject gain/pan + master ceiling", () => {
+  it("a hard-left panned clip has L >> R", async () => {
+    const spec = parseProject('bpm 120\nlayer c = clip "c.wav" at 0 pan -1').spec!;
+    const resolve = async () => new Float32Array(4410).fill(0.5);
+    const [L, R] = await renderProject(spec, resolve, { tailSeconds: 0.2 });
+    let lE = 0, rE = 0; for (let i = 0; i < 4410; i++) { lE = Math.max(lE, Math.abs(L[i])); rE = Math.max(rE, Math.abs(R[i])); }
+    expect(lE).toBeGreaterThan(rE * 5);
+  });
+  it("a -6dB gain clip is ~half a 0dB clip", async () => {
+    const full = parseProject('layer c = clip "c.wav" at 0').spec!;
+    const half = parseProject('layer c = clip "c.wav" at 0 gain -6dB').spec!;
+    const resolve = async () => new Float32Array(4410).fill(0.4);
+    const [fL] = await renderProject(full, resolve, { tailSeconds: 0.1 });
+    const [hL] = await renderProject(half, resolve, { tailSeconds: 0.1 });
+    expect(Math.abs(hL[100]) / Math.abs(fL[100])).toBeCloseTo(0.501, 1);
+  });
+  it("master limit -1dB holds the ceiling even with hot layers", async () => {
+    // Three loud layers that would sum > 1 without limiting.
+    const spec = parseProject('layer a = clip "x" at 0\nlayer b = clip "x" at 0\nlayer c = clip "x" at 0\nmaster limit -1dB').spec!;
+    const resolve = async () => new Float32Array(4410).fill(0.9);
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0.1 });
+    let peak = 0; for (const v of L) peak = Math.max(peak, Math.abs(v));
+    expect(peak).toBeLessThanOrEqual(Math.pow(10, -1/20) + 1e-3); // -1 dBFS
+  });
+});
