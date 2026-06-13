@@ -55,6 +55,15 @@ export interface InstrumentSpec {
   paramLocs?: Record<string, SourceSpan>; // value span per param present in source
 }
 
+// --- Sampled-instrument pack spec (parsed from `pack.track`; no I/O — decoding lands later) ---
+export interface ZoneSpec {
+  noteLow: number; noteHigh: number; velLow: number; velHigh: number;
+  file: string; rootNote: number; loopStart?: number; loopEnd?: number; roundRobin?: number;
+  loc?: SourceSpan;
+}
+export interface ArticulationSpec { name: string; keyswitch?: number; zones: ZoneSpec[]; loc?: SourceSpan; keyswitchLoc?: SourceSpan }
+export interface PackSpec { name: string; articulations: ArticulationSpec[]; releaseFile?: string; amp?: { attack: number; decay: number; sustain: number; release: number }; loc?: SourceSpan }
+
 // Mix-bus FX config (top-level, position-independent like headers; last-wins per bus key).
 // Omitted keys keep the DSP defaults. `delay.sync` (steps ≥ 1) wins over `delay.time` in the DSP.
 export interface FxConfig {
