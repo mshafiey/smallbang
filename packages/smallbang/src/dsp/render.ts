@@ -13,6 +13,7 @@ import { applyMaster } from "./limiter";
 import { Compressor } from "./compressor";
 import { DuckFollower, offlineDuckGain } from "./duck";
 import { TempoMap } from "../engine/tempoMap";
+import { buildTimelineTriggers } from "../engine/timelineTriggers";
 
 export interface RenderOptions {
   sampleRate?: number;                     // default 44100
@@ -46,9 +47,14 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // runs unchanged so existing songs render byte-identically.
   const beatsPerStep = ir.beats / ir.steps;
   const tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
-  const lengthSec = tempoMap
-    ? tempoMap.beatToSeconds(frames.length * beatsPerStep) + tailSeconds
-    : frames.length * stepDur + tailSeconds;
+  // Total length: combined max of the grid length and the last timeline event end, so timeline
+  // events past the grid end aren't truncated. No-timeline songs take the grid-only path.
+  const lastTimelineSec = ir.lanes?.timelines?.length
+    ? Math.max(0, ...buildTimelineTriggers(ir.lanes.timelines, tempoMap ?? new TempoMap(ir.bpm, []), sampleRate)
+        .map((t) => (t.startSample / sampleRate) + t.gateSeconds))
+    : 0;
+  const gridSec = tempoMap ? tempoMap.beatToSeconds(frames.length * beatsPerStep) : frames.length * stepDur;
+  const lengthSec = Math.max(gridSec, lastTimelineSec) + tailSeconds;
   const totalSamples = Math.max(1, Math.ceil(lengthSec * sampleRate));
 
   const masterL = new Float32Array(totalSamples);
@@ -117,6 +123,20 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
         let off = startOf(i, trig);
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
       }
+    }
+  }
+
+  // Timeline pass: render free-time `timeline NAME` events as pitched voices. Resolved via the
+  // tempo map (built even with no tempo lane so events always resolve). Only runs when a timeline
+  // lane exists, so songs without one render byte-identically.
+  if (ir.lanes?.timelines?.length) {
+    const map = tempoMap ?? new TempoMap(ir.bpm, []);
+    for (const tt of buildTimelineTriggers(ir.lanes.timelines, map, sampleRate)) {
+      const spec = resolveInstrument(tt.name, "pitched", ir.instruments);
+      const voice = makeVoice(spec, sampleRate, getSample, noise, tt.freq, tt.velocity, { gateSeconds: tt.gateSeconds });
+      if (!voice) continue;
+      let off = tt.startSample;
+      while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
     }
   }
 

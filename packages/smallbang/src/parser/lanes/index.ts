@@ -3,11 +3,12 @@ import type { RawBlock } from "../blocks";
 import type { ParseError } from "../errors";
 import type { Scale } from "../../engine/notes";
 import { parseTempoLane } from "./tempo";
+import { parseTimelineLane } from "./timeline";
 
 export interface LanesResult { lanes?: Lanes; errors: ParseError[] }
 
 // Per-lane parsers are filled in by later tasks; for now blocks parse to empty lanes.
-export function parseLanes(blocks: RawBlock[], _scale: Scale): LanesResult {
+export function parseLanes(blocks: RawBlock[], scale: Scale): LanesResult {
   const errors: ParseError[] = [];
   const lanes: Lanes = { bends: [], autos: [], timelines: [] };
   for (const b of blocks) {
@@ -15,6 +16,11 @@ export function parseLanes(blocks: RawBlock[], _scale: Scale): LanesResult {
       const r = parseTempoLane(b.body, b.startLine);
       if (r.error) errors.push(r.error);
       else lanes.tempo = r.lane;
+    }
+    if (b.keyword === "timeline") {
+      const r = parseTimelineLane(b.args.trim(), b.body, b.startLine, scale);
+      if (r.error) errors.push(r.error);
+      else if (r.timeline) lanes.timelines.push(r.timeline);
     }
   }
   return { lanes: blocks.length > 0 ? lanes : undefined, errors };

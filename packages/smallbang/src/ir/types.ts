@@ -93,7 +93,14 @@ export interface LanePoint { beat: number; value: number; interp: Interp }
 export interface BendLane { target: string; points: LanePoint[] }
 export interface AutoLane { target: string; cc: number; param?: string; points: LanePoint[] }
 export interface TempoLane { points: { beat: number; bpm: number; interp: Interp }[] }
-export interface TimelineEvent { beat: number; pitch: number; velocity: number; durBeats: number }
+export interface TimelineEvent {
+  beat: number;       // -1 when the source used seconds (see timeSeconds)
+  pitch: number;      // fractional MIDI
+  velocity: number;
+  durBeats: number;   // -1 when the source used seconds (see durSeconds)
+  timeSeconds?: number;
+  durSeconds?: number;
+}
 export interface Timeline { name: string; events: TimelineEvent[] }
 export interface Lanes {
   bends: BendLane[];
