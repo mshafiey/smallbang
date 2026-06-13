@@ -122,6 +122,28 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
     }
   }
 
+  // Auto lanes: build a ParamCurve per (target, param) for lanes that carry a known param (cutoff/
+  // pan/gain/pressure). Same beat→seconds + interp dispatch as the bend curves above (absolute
+  // render seconds). Raw/param-less lanes (raw ccN, cc64 sustain) are left in ir.lanes.autos
+  // untouched — stored losslessly but SILENT this pass. Built only when param-carrying auto lanes
+  // exist, so songs without them allocate nothing and render byte-identically.
+  const autoByTarget = new Map<string, { param: string; curve: ParamCurve }[]>();
+  if (ir.lanes?.autos?.length) {
+    const autoMap = tempoMap ?? new TempoMap(ir.bpm, []);
+    for (const lane of ir.lanes.autos) {
+      if (!lane.param) continue; // raw/unknown: stored, silent
+      const curve = new ParamCurve(0);
+      for (const p of lane.points) {
+        const t = autoMap.beatToSeconds(p.beat);
+        if (p.interp === "step") curve.setValueAtTime(p.value, t);
+        else curve.linearRampToValueAtTime(p.value, t);
+      }
+      const list = autoByTarget.get(lane.target) ?? [];
+      list.push({ param: lane.param, curve });
+      autoByTarget.set(lane.target, list);
+    }
+  }
+
   const specCache = new Map<string, InstrumentSpec>();
   for (let i = 0; i < frames.length; i++) {
     for (const trig of frames[i].triggers) {
@@ -142,12 +164,14 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const glideToFreq = trig.glideTo != null ? midiToFreq(trig.glideTo) : undefined;
       // Bend curve for this row (absolute render seconds); voice converts local→absolute via startTimeSec.
       const bendCurve = bendByTarget.get(trig.name);
+      // Auto curves for this row (param-carrying lanes only); absent ⇒ no auto applied.
+      const autoCurves = autoByTarget.get(trig.name);
       // Per-voice duck gain closure (only when this voice ducks and a kick env exists).
       const duckGain = duckEnv ? offlineDuckGain(duckEnv, spec.duck ?? 0) : undefined;
       const off0 = startOf(i, trig);
       const startTimeSec = off0 / sampleRate;
       for (const freq of freqs) {
-        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, startTimeSec, duckGain, cutoffScale: trig.cutoffScale });
+        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, autoCurves, startTimeSec, duckGain, cutoffScale: trig.cutoffScale });
         if (!voice) continue;
         let off = off0;
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;

@@ -469,3 +469,49 @@ describe("timeline lane renders audio", () => {
     expect(peak).toBeGreaterThan(0.01);
   });
 });
+
+describe("auto lane drives known params", () => {
+  // A bright sustained saw note with the main filter swept LOW by an auto cutoff lane should be
+  // measurably darker (less high-frequency energy) than the same note with no auto lane.
+  it("cutoff auto lane changes the rendered timbre", () => {
+    const base = ["bpm 120", "steps 4", "inst lead = saw cutoff 6000", "lead C4 _ _ _"];
+    const plain = parseTrack(base.join("\n")).ir!;
+    const swept = parseTrack(
+      [...base, "auto lead cutoff", "  0  6000 : step", "  0.5  300"].join("\n"),
+    ).ir!;
+    expect(swept.lanes?.autos?.[0]).toMatchObject({ target: "lead", cc: 74, param: "cutoff" });
+    const [pl] = renderSongToSamples(plain, { tailSeconds: 0.2 });
+    const [sw] = renderSongToSamples(swept, { tailSeconds: 0.2 });
+    // High-frequency content proxy: sum of |first difference| (a crude high-pass energy measure).
+    const hf = (x: Float32Array): number => {
+      let s = 0;
+      for (let i = 1; i < x.length; i++) s += Math.abs(x[i] - x[i - 1]);
+      return s;
+    };
+    expect(hf(sw)).toBeLessThan(hf(pl)); // the low-cutoff sweep removes high-frequency energy
+  });
+
+  it("pan auto lane shifts energy between channels", () => {
+    const ir = parseTrack(
+      ["bpm 120", "steps 4", "inst lead = saw", "lead C4 _ _ _", "auto lead pan", "  0  -1 : step"].join("\n"),
+    ).ir!;
+    const [L, R] = renderSongToSamples(ir, { tailSeconds: 0.2 });
+    const rms = (x: Float32Array): number => {
+      let s = 0;
+      for (const v of x) s += v * v;
+      return Math.sqrt(s / x.length);
+    };
+    expect(rms(L)).toBeGreaterThan(rms(R) * 2); // pan hard-left => left dominates
+  });
+
+  it("raw ccN (param-less) auto lane is stored but SILENT vs no lane", () => {
+    const noLane = parseTrack(["bpm 120", "steps 4", "inst lead = saw", "lead C4 _ _ _"].join("\n")).ir!;
+    const rawLane = parseTrack(
+      ["bpm 120", "steps 4", "inst lead = saw", "lead C4 _ _ _", "auto lead cc20", "  0  40", "  2  120"].join("\n"),
+    ).ir!;
+    expect(rawLane.lanes?.autos?.[0]).toMatchObject({ target: "lead", cc: 20, param: undefined });
+    const [a] = renderSongToSamples(noLane, { tailSeconds: 0.2 });
+    const [b] = renderSongToSamples(rawLane, { tailSeconds: 0.2 });
+    expect(Array.from(b)).toEqual(Array.from(a)); // raw cc produces no audio change
+  });
+});

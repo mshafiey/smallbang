@@ -58,6 +58,7 @@ export function makeVoice(
     glideFromFreq?: number;
     glideToFreq?: number;
     bendCurve?: ParamCurve;
+    autoCurves?: { param: string; curve: ParamCurve }[];
     startTimeSec?: number;
     duckGain?: (absSampleIndex: number) => number;
     cutoffScale?: number;
@@ -296,6 +297,21 @@ export function makeVoice(
   const bendCurve = opts?.bendCurve;
   const startTimeSec = opts?.startTimeSec ?? 0;
 
+  // Auto lanes: known-param ParamCurves (built in ABSOLUTE render seconds, same shape as bend).
+  //  - cutoff: a per-sample MAIN filter cutoff in Hz, the SAME units as static spec.cutoff
+  //            (the value replaces mainCutoff; the filter is retuned each sample, like wobble).
+  //  - pan:    a per-sample equal-power pan in [-1, 1] (replaces the static spec.pan gains).
+  //  - gain:   a per-sample output amplitude in [0, 1] (multiplies every written sample).
+  //  - pressure: channel aftertouch driven onto amplitude in [0, 1] (multiplies, like gain).
+  // Each is evaluated at this voice's absolute render time (startTimeSec + t). Absent ⇒ neutral,
+  // so the no-auto path is byte-identical. Per-sample retune/pan/gain need the extended loop, so
+  // any present auto curve forces plainSynth = false below.
+  const autoCutoff = opts?.autoCurves?.find((a) => a.param === "cutoff")?.curve;
+  const autoPan = opts?.autoCurves?.find((a) => a.param === "pan")?.curve;
+  const autoGain = opts?.autoCurves?.find((a) => a.param === "gain")?.curve;
+  const autoPressure = opts?.autoCurves?.find((a) => a.param === "pressure")?.curve;
+  const hasAuto = !!(autoCutoff || autoPan || autoGain || autoPressure);
+
   // Per-sample base frequency (handles glide, then vibrato). Shared by the plain and extended
   // paths; vibrato only ever runs on the extended path (vibAmt > 0 forces plainSynth = false), so
   // the plain path stays byte-identical.
@@ -326,8 +342,10 @@ export function makeVoice(
     return f;
   };
 
-  // Plain path: byte-identical to the pre-phase-5 single-osc + static-lowpass chain.
-  if (plainSynth) {
+  // Plain path: byte-identical to the pre-phase-5 single-osc + static-lowpass chain. Any active
+  // auto curve (per-sample cutoff/pan/gain/pressure) forces the extended path so the per-sample
+  // retune / pan / gain hooks below can run.
+  if (plainSynth && !hasAuto) {
     const osc = makeOscillator(wave, sr);
     let i = 0;
     return {
@@ -403,6 +421,12 @@ export function makeVoice(
           const fc = Math.max(80, mainCutoff * (1 + 0.5 * Math.sin(2 * Math.PI * wobbleHz * t)));
           mainFilter.setFrequency(fc);
         }
+        // Auto cutoff: drive the MAIN filter cutoff in Hz (same units as static spec.cutoff).
+        // Block-quantized like wobble (coeff recompute is costly); takes precedence over wobble
+        // for the shared filter. Floor at 80 Hz to stay in the biquad's stable range.
+        if (autoCutoff && idx % WOBBLE_BLOCK === 0) {
+          mainFilter.setFrequency(Math.max(80, autoCutoff.valueAt(startTimeSec + t)));
+        }
 
         // Main filter, then series hpf.
         let x = mainFilter.process(stack);
@@ -434,8 +458,19 @@ export function makeVoice(
 
         if (duck) sample *= duck(offset + k);
 
-        add(outL, offset + k, sample * panL);
-        add(outR, offset + k, sample * panR);
+        // Auto gain / pressure: scale amplitude by the curve value in [0, 1] (clamped). gain and
+        // pressure both fold onto output amplitude; when both are present they multiply.
+        if (autoGain) sample *= clamp(autoGain.valueAt(startTimeSec + t), 0, 1);
+        if (autoPressure) sample *= clamp(autoPressure.valueAt(startTimeSec + t), 0, 1);
+
+        // Auto pan: equal-power pan in [-1, 1], recomputed per sample (overrides the static gains).
+        let pl = panL, pr = panR;
+        if (autoPan) {
+          [pl, pr] = panGains(clamp(autoPan.valueAt(startTimeSec + t), -1, 1));
+        }
+
+        add(outL, offset + k, sample * pl);
+        add(outR, offset + k, sample * pr);
         if (send) add(delaySend, offset + k, sample * send);
         if (rvb) add(reverbSend, offset + k, sample * rvb);
       }
