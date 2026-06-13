@@ -34,4 +34,12 @@ describe("single-zone sampled playback", () => {
     const b = renderSongToSamples(ir, { tailSeconds: 0.1 });
     expect(Array.from(a[0])).toEqual(Array.from(b[0]));
   });
+
+  it("a registry sample song is byte-identical with vs without packs supplied (isolation)", () => {
+    // 808clap is the built-in registry one-shot; spec.pack is undefined, so the pack path must NOT engage.
+    const ir = parseTrack(["steps 4", "inst hit = sample 808clap", "hit x . x ."].join("\n")).ir!;
+    const withPacks = renderSongToSamples(ir, { tailSeconds: 0.1, packs: { unused: pack() } });
+    const without = renderSongToSamples(ir, { tailSeconds: 0.1 });
+    expect(Array.from(withPacks[0])).toEqual(Array.from(without[0]));
+  });
 });
