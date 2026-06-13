@@ -1,0 +1,10 @@
+{
+  "name": "@track/studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": { "test": "vitest run", "build": "tsc --noEmit" },
+  "dependencies": { "smallbang": "*" },
+  "devDependencies": { "happy-dom": "^14.0.0" }
+}

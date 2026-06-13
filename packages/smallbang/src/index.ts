@@ -37,5 +37,5 @@ export { midiToTrack, trackToMidi } from "./midi/index";
 
 export type {
   SongIR, Section, Track, Step, TrackKind, InstrumentSpec, VoiceType, Wave,
-  ProjectSpec, LayerSpec,
+  ProjectSpec, LayerSpec, SourceSpan,
 } from "./ir/types";
