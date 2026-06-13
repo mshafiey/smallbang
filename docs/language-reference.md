@@ -918,7 +918,130 @@ arrange verse chorus verse chorus
 
 ---
 
-## 16. One-screen cheat sheet
+## 16. Low-level primitives
+
+Everything above is enough to hand-author a full song. This section documents six **optional,
+low-level** primitives meant for **machine-generated or imported** material (e.g. the MIDI
+converter): explicit velocities, exact Hz pitches, absolute-time event lists, and continuous
+parameter/pitch/tempo curves. They are entirely **invisible to hand-authoring** — if you never
+write one, nothing about the grid language changes, and a song with no lane block renders
+byte-identically to before.
+
+Four of them (`timeline`, `bend`, `auto`, `tempo`) are **indentation-delimited blocks**: a
+keyword line at column 0, followed by body lines indented under it. A body line ends the block
+when the indentation returns to column 0. The other two (`@N`, `Hz`) are token-level additions
+that drop into any row.
+
+### 16a. `@N` — numeric velocity
+
+Any hit (`o`/`x`/`X`) or pitched atom in **token form** may carry a `@N` velocity suffix, where
+`N` is an integer `0`–`127` (MIDI range). It overrides the mark's default velocity, mapping to
+`N / 127` internally. It composes with the roll/maybe suffixes on the same atom.
+
+```
+steps 16
+lead C4@100 . . . E4@30 . . . G4@127 . . . C5@64 . . .
+```
+
+`C4@200` (out of range) and `C4@5.5` (non-integer) are errors.
+
+### 16b. `Hz` — exact-frequency pitch
+
+A pitch atom written as `<float>Hz` plays that exact frequency instead of a named note or
+degree. It resolves to **fractional MIDI**, so microtonal values are exact (`440Hz` is A4).
+
+```
+steps 4
+lead 440Hz _ _ _
+```
+
+A non-positive value (`0Hz`) is an error.
+
+### 16c. `timeline NAME` — absolute-time events
+
+A `timeline` block schedules notes for the instrument `NAME` by **absolute position** rather
+than on the grid. Each body line is `TIME NOTE DURATION`, where `TIME` and `DURATION` are in
+**beats** by default or in **seconds** with an `s` suffix (the two may be mixed freely in one
+block). The note may carry a `@N` velocity. Timeline events render alongside the grid.
+
+```
+steps 4
+lead . . . .
+timeline lead
+  0    C4@100  0.5
+  1.0s G4@90   0.5
+```
+
+This pass wires `timeline` into the **offline / WAV renderer**; live-playback scheduling is a
+planned follow-on.
+
+### 16d. `bend TARGET` + inline `->` — pitch curves & glides
+
+A `bend` block is a per-target **semitone** pitch curve applied to every voice on the row named
+`TARGET`. Each body line is `BEAT SEMITONES`; values are signed (`+2`, `-1.5`). Points
+**ramp** linearly by default; append `: step` for a jump-and-hold.
+
+```
+steps 16
+lead C4 _ _ _ E4->G4 . . . . . . . . . . .
+bend lead
+  0    0
+  1.0  +2 : step
+```
+
+The inline `A->B` token in that example is a **glide**: a single note that starts at `A` and
+slides to `B` across its gate (reusing the portamento path). `bend` is the continuous-curve
+form; `->` is the per-note shorthand.
+
+### 16e. `auto TARGET CC` — parameter automation
+
+An `auto` block is a continuous **control curve** for the row named `TARGET`. The opener is
+`auto NAME CC`, where `CC` is either a raw `ccN` (`cc74`) or one of the aliases below. Each body
+line is `BEAT VALUE`; points **ramp** by default, `: step` jumps.
+
+| Alias | CC | Drives audio? | Effect |
+|---|---|---|---|
+| `cutoff` | 74 | yes | low-pass filter cutoff |
+| `pan` | 10 | yes | stereo position (range `-1`…`+1`) |
+| `gain` | 7 | yes | voice gain (range `0`–`1`) |
+| `pressure` | — (channel aftertouch) | yes | amplitude / expression (range `0`–`1`) |
+| `cc64` (sustain) | 64 | **no** | stored / lane-only, silent this pass |
+| raw `ccN` | N | **no** | stored / lane-only, silent this pass |
+
+The four aliases with a known audio parameter drive the sound directly; **raw `ccN` and `cc64`
+are stored losslessly on the lane but produce no audio** this pass (round-trip targets for the
+MIDI converter).
+
+```
+steps 16
+lead C4 . . . E4 . . . G4 . . . C5 . . .
+auto lead cutoff
+  0  40
+  4  120
+```
+
+### 16f. `tempo` — tempo map
+
+A `tempo` block makes the tempo vary over the song. Each body line is `BEAT BPM`; segments hold
+the BPM constant by default, or append `: ramp` to glide linearly to the next point's BPM. The
+beats↔time integration drives both the offline render and live transport; with **no** `tempo`
+block the song keeps its exact constant-tempo render path.
+
+```
+steps 16
+kick x...x...x...x...
+tempo
+  0  120
+  4  140 : ramp
+  8  140
+```
+
+(Gate length under a tempo ramp uses the constant-step approximation this pass — see the
+project roadmap.)
+
+---
+
+## 17. One-screen cheat sheet
 
 ```text
 # comment            whole line only — NO end-of-line comments
@@ -987,7 +1110,13 @@ presets: pluck reese sub stab softpad brightlead bell organ supersaw wobblebass 
          + kick808 snare808 hat808 clap808
 samples: 808kick 808snare 808hat 808clap
 
-NOT yet in the language: automation rows (per-step parameter curves), end-of-line comments,
-  per-voice compress (only the master compressor exists), per-section fx, named duck sources
-  (the duck always follows the `kick` row), multiple delay taps, look-ahead compression.
+LOW-LEVEL PRIMITIVES (optional, machine-targeted — see §16):
+  C4@100   velocity 0–127        440Hz   exact-frequency pitch (fractional MIDI)
+  timeline NAME / TIME NOTE DUR  (beats or `s`)   bend NAME / BEAT SEMITONES   A->B inline glide
+  auto NAME CC / BEAT VALUE      (cutoff pan gain pressure drive audio; raw ccN & cc64 lane-only/silent)
+  tempo / BEAT BPM [: ramp]      varying tempo (no block = constant, byte-identical)
+
+NOT yet in the language: end-of-line comments, per-voice compress (only the master compressor
+  exists), per-section fx, named duck sources (the duck always follows the `kick` row),
+  multiple delay taps, look-ahead compression, live-playback `timeline` scheduling.
 ```
