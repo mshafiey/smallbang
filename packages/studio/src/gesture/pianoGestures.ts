@@ -14,3 +14,5 @@ export function addNote(restLoc: { line: number; startCol: number; endCol: numbe
   // The view passes the rest cell's loc (a "." with its own span) to convert it to a note.
   return spanToEdit(restLoc, midiToName(midi));
 }
+
+// stretch(note, gateSteps) — tie add/remove — DEFERRED to E2: requires multi-cell loc lookup for the row's `_` tie tokens, which the piano model doesn't yet expose.

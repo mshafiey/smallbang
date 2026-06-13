@@ -16,6 +16,9 @@ function cellOf(step: Step): GridCell {
   if (step.type === "hold") return { value: "other", display: "_", loc: step.loc, editable: false };
   if (step.type === "cycle" || step.type === "choice") return { value: "other", display: "", loc: step.loc, editable: false };
   if (step.type === "hit") {
+    // These thresholds classify the standard o/x/X levels (0.5/0.8/1.0). `@N`-annotated hits may
+    // classify approximately — this is display only and never affects the surgical edit, which
+    // replaces the whole token span.
     const v: CellValue = step.velocity >= 0.95 ? "accent" : step.velocity <= 0.6 ? "ghost" : "hit";
     const editable = !!step.loc && step.roll == null && step.prob == null;
     return { value: v, display: v === "accent" ? "X" : v === "ghost" ? "o" : "x", loc: step.loc, editable };

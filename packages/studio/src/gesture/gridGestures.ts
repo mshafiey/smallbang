@@ -5,6 +5,9 @@ import { spanToEdit, type TextEdit } from "../edit/edits";
 // rest <-> hit. For a note cell, toggle the note off (-> rest); a rest toggles to a default hit "x".
 export function toggleCell(cell: GridCell): TextEdit | null {
   if (!cell.editable || !cell.loc) return null;
+  // Toggling a rest emits a drum `x` glyph. The step grid is for rhythm; pitch entry on pitched
+  // rows is the piano roll's job (addNote), so a drum glyph landing on a pitched row is
+  // acceptable/by-design here.
   if (cell.value === "rest") return spanToEdit(cell.loc, "x");
   // hit/ghost/accent/note -> rest
   return spanToEdit(cell.loc, ".");
