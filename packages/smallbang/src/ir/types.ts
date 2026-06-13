@@ -106,10 +106,10 @@ export interface SongIR {
 
 // --- Lane IR (indentation-delimited blocks: timeline / bend / auto / tempo) ---
 export type Interp = "ramp" | "step";
-export interface LanePoint { beat: number; value: number; interp: Interp }
-export interface BendLane { target: string; points: LanePoint[] }
-export interface AutoLane { target: string; cc: number; param?: string; points: LanePoint[] }
-export interface TempoLane { points: { beat: number; bpm: number; interp: Interp }[] }
+export interface LanePoint { beat: number; value: number; interp: Interp; loc?: SourceSpan; valueLoc?: SourceSpan }
+export interface BendLane { target: string; points: LanePoint[]; loc?: SourceSpan; targetLoc?: SourceSpan }
+export interface AutoLane { target: string; cc: number; param?: string; points: LanePoint[]; loc?: SourceSpan; targetLoc?: SourceSpan }
+export interface TempoLane { points: { beat: number; bpm: number; interp: Interp; loc?: SourceSpan; valueLoc?: SourceSpan }[]; loc?: SourceSpan }
 export interface TimelineEvent {
   beat: number;       // -1 when the source used seconds (see timeSeconds)
   pitch: number;      // fractional MIDI
@@ -117,8 +117,12 @@ export interface TimelineEvent {
   durBeats: number;   // -1 when the source used seconds (see durSeconds)
   timeSeconds?: number;
   durSeconds?: number;
+  loc?: SourceSpan;
+  timeLoc?: SourceSpan;
+  noteLoc?: SourceSpan;
+  durLoc?: SourceSpan;
 }
-export interface Timeline { name: string; events: TimelineEvent[] }
+export interface Timeline { name: string; events: TimelineEvent[]; loc?: SourceSpan; targetLoc?: SourceSpan }
 export interface Lanes {
   bends: BendLane[];
   autos: AutoLane[];

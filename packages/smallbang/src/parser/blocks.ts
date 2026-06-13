@@ -2,6 +2,7 @@ export interface RawBlock {
   keyword: "timeline" | "bend" | "auto" | "tempo";
   args: string;       // text after the keyword on the opener line, trimmed
   body: string[];     // trimmed body lines (comments/blank removed)
+  bodyLines: number[]; // 1-based raw line of each body entry (parallel to body)
   startLine: number;  // 1-based line of the opener
 }
 
@@ -32,6 +33,7 @@ export function readBlocks(text: string): ReadBlocksResult {
       keyword: m[1] as RawBlock["keyword"],
       args: m[2].trim(),
       body: [],
+      bodyLines: [],
       startLine: i + 1,
     };
     consumedLines.add(i); // opener line
@@ -43,6 +45,7 @@ export function readBlocks(text: string): ReadBlocksResult {
       consumedLines.add(j); // body line (incl. skipped blank/comment lines within the span)
       if (bt === "" || bt.startsWith("#")) continue;
       block.body.push(bt);
+      block.bodyLines.push(j + 1); // 1-based raw line of this body entry
     }
     blocks.push(block);
     i = j - 1;

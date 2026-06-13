@@ -1,20 +1,26 @@
 import type { AutoLane, Interp } from "../../ir/types";
 import type { ParseError } from "../errors";
 import { resolveCcTarget } from "../../engine/ccMap";
+import { tokenColumns } from "../source";
+import type { LaneSrc } from "./tempo";
+import { openerSpan } from "./tempo";
+import { targetSpan } from "./bend";
 
 // args = "NAME TARGET" e.g. "lead cc74" or "lead pan". Body lines: `BEAT VALUE [: step]`
 // (ramp is the default interpolation between points).
-export function parseAutoLane(args: string, body: string[], startLine: number): { lane?: AutoLane; error?: ParseError } {
+export function parseAutoLane(
+  args: string, body: string[], bodyLines: number[], openerLine: number, src?: LaneSrc,
+): { lane?: AutoLane; error?: ParseError } {
   const parts = args.split(/\s+/);
   if (parts.length !== 2) {
-    return { error: { line: startLine, message: `auto needs "NAME TARGET", got "${args}"` } };
+    return { error: { line: openerLine, message: `auto needs "NAME TARGET", got "${args}"` } };
   }
   const [name, ccTarget] = parts;
   const cc = resolveCcTarget(ccTarget);
-  if (!cc) return { error: { line: startLine, message: `unknown auto target "${ccTarget}"` } };
+  if (!cc) return { error: { line: openerLine, message: `unknown auto target "${ccTarget}"` } };
   const points: AutoLane["points"] = [];
   for (let k = 0; k < body.length; k++) {
-    const line = startLine + 1 + k;
+    const line = bodyLines[k];
     const [main, mod] = body[k].split(":").map((s) => s.trim());
     const toks = main.split(/\s+/);
     const beat = Number(toks[0]);
@@ -27,7 +33,20 @@ export function parseAutoLane(args: string, body: string[], startLine: number): 
       if (mod !== "step") return { error: { line, message: `auto modifier must be ": step", got ":${mod}"` } };
       interp = "step";
     }
-    points.push({ beat, value, interp });
+    const point: AutoLane["points"][number] = { beat, value, interp };
+    if (src) {
+      const raw = src.lines[line - 1];
+      point.loc = { line, startCol: raw.length - raw.trimStart().length, endCol: raw.length };
+      const cols = tokenColumns(raw);
+      const valTok = cols[1];
+      if (valTok) point.valueLoc = { line, startCol: valTok.startCol, endCol: valTok.endCol };
+    }
+    points.push(point);
   }
-  return { lane: { target: name, cc: cc.cc, param: cc.param, points } };
+  const lane: AutoLane = { target: name, cc: cc.cc, param: cc.param, points };
+  if (src) {
+    lane.loc = openerSpan(src, openerLine);
+    lane.targetLoc = targetSpan(src, openerLine, name);
+  }
+  return { lane };
 }

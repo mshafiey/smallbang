@@ -6,8 +6,14 @@ describe("readBlocks", () => {
     const text = ["tempo", "  0  120", "  4  140", "bpm 120"].join("\n");
     const { blocks } = readBlocks(text);
     expect(blocks).toEqual([
-      { keyword: "tempo", args: "", body: ["0  120", "4  140"], startLine: 1 },
+      { keyword: "tempo", args: "", body: ["0  120", "4  140"], bodyLines: [2, 3], startLine: 1 },
     ]);
+  });
+  it("bodyLines gives the raw 1-based line of each body entry, skipping blanks/comments", () => {
+    const text = ["tempo", "  0 120", "", "  # note", "  4 140"].join("\n");
+    const { blocks } = readBlocks(text);
+    expect(blocks[0].body).toEqual(["0 120", "4 140"]);
+    expect(blocks[0].bodyLines).toEqual([2, 5]); // 1-based raw lines of the two real body entries
   });
   it("handles two adjacent blocks", () => {
     const text = ["bend lead", "  0  0", "auto lead cc74", "  0  40"].join("\n");

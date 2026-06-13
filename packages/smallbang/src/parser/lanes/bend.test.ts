@@ -3,7 +3,7 @@ import { parseBendLane } from "./bend";
 
 describe("parseBendLane", () => {
   it("parses signed semitone points, ramp default", () => {
-    const r = parseBendLane("lead", ["1.50  0", "1.75  +2"], 1);
+    const r = parseBendLane("lead", ["1.50  0", "1.75  +2"], [2, 3], 1);
     expect(r.lane).toEqual({
       target: "lead",
       points: [
@@ -13,7 +13,7 @@ describe("parseBendLane", () => {
     });
   });
   it("honors : step", () => {
-    const r = parseBendLane("lead", ["0  -1.5 : step"], 1);
+    const r = parseBendLane("lead", ["0  -1.5 : step"], [2], 1);
     expect(r.lane?.points[0]).toEqual({ beat: 0, value: -1.5, interp: "step" });
   });
 });

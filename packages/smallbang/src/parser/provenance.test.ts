@@ -133,3 +133,31 @@ describe("instrument + fx provenance", () => {
     expect(ir.fxLocs).toBeUndefined();
   });
 });
+
+describe("lane provenance", () => {
+  it("tempo point line + value span", () => {
+    const text = ["tempo", "  0 120", "  4 140"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    const pts = ir.lanes!.tempo!.points;
+    expect(pts[1].loc!.line).toBe(3);
+    expect(slice(text, pts[1].valueLoc!)).toBe("140");
+  });
+  it("bend lane target + point", () => {
+    const text = ["steps 4", "lead C4 _ _ _", "bend lead", "  1.5 +2"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    const lane = ir.lanes!.bends[0];
+    expect(slice(text, lane.targetLoc!)).toBe("lead");
+    expect(slice(text, lane.points[0].valueLoc!)).toBe("+2");
+  });
+  it("error inside a block with a leading blank reports the correct raw line", () => {
+    const text = ["tempo", "", "  0 120", "  4 fast"].join("\n");
+    const r = parseTrack(text, { source: true });
+    expect(r.errors[0].line).toBe(4);
+  });
+  it("default parse leaves lane locs undefined", () => {
+    const text = ["tempo", "  0 120"].join("\n");
+    const ir = parseTrack(text).ir!;
+    expect(ir.lanes!.tempo!.points[0].loc).toBeUndefined();
+    expect(ir.lanes!.tempo!.points[0].valueLoc).toBeUndefined();
+  });
+});

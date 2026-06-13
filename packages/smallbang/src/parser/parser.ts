@@ -147,7 +147,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
   // fx; the block reader collects each opener at column 0 plus its indented body, and the lane
   // dispatch turns them into ir.lanes (left undefined when no blocks appear).
   const { blocks, consumedLines: consumedByBlocks } = readBlocks(text);
-  const laneResult = parseLanes(blocks, scale);
+  const laneResult = parseLanes(blocks, scale, src);
   errors.push(...laneResult.errors);
 
   // Pass 2: all sections + arrange.
