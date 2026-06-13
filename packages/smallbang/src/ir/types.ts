@@ -66,7 +66,9 @@ export interface Track {
   steps: Step[];
   arp?: "up" | "down";
   loc?: SourceSpan;     // the row-name token
-  bodyLoc?: SourceSpan; // first..last pattern token (whole-row gestures)
+  // first..last pattern token (whole-row gestures). May be undefined even on a successfully parsed
+  // row (e.g. transform/spread rows whose steps carry no individual span).
+  bodyLoc?: SourceSpan;
 }
 
 export interface Section {

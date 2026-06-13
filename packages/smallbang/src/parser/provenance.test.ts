@@ -35,4 +35,25 @@ describe("step + track provenance", () => {
     const ir = parseTrack(["steps 4", "kick x.x."].join("\n")).ir!;
     expect(ir.sections[0].tracks[0].steps[0].loc).toBeUndefined();
   });
+
+  it("count token shares one span across its N steps", () => {
+    const text = ["steps 4", "hat 2x 2."].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    const steps = ir.sections[0].tracks[0].steps;
+    expect(steps[0].loc).toEqual(steps[1].loc);     // both from "2x"
+    expect(slice(text, steps[0].loc!)).toBe("2x");
+    expect(steps[2].loc).toEqual(steps[3].loc);     // both from "2."
+    expect(slice(text, steps[2].loc!)).toBe("2.");
+  });
+
+  it("transform-tail rows: track.loc set, bodyLoc + step.loc undefined (edit-in-code boundary)", () => {
+    // `x.x.` grid strings only get spans on the single-token fast path; with a transform tail the
+    // row uses spaced tokens. Either way the transform tail drops all step/body provenance.
+    const text = ["steps 4", "kick x x x x rev"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    const track = ir.sections[0].tracks[0];
+    expect(slice(text, track.loc!)).toBe("kick");
+    expect(track.bodyLoc).toBeUndefined();
+    expect(track.steps.every((s) => s.loc === undefined)).toBe(true);
+  });
 });

@@ -221,6 +221,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
       if (!current) startSection("main", 1, line);
       let rowSrc: { line: number; nameCol: number; restCol: number } | undefined;
       if (src) {
+        // Language invariant: row lines have no leading indentation, so raw === trimmed here.
         const nameCol = raw.indexOf(row[1], leadingWs(raw));
         const restCol = raw.indexOf(row[2], nameCol + row[1].length);
         rowSrc = { line, nameCol, restCol };

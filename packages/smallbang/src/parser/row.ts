@@ -28,6 +28,10 @@ function assignTokenSpans(
   scale: Scale,
 ): void {
   let stepIdx = 0;
+  // INVARIANT: this re-parse must produce the SAME step count for each token as the real parse in
+  // parseRow did (both call parseRowToken on identical token strings). If the two counts diverge,
+  // `n` here is wrong and spans silently misalign onto the wrong steps. Any new token form added to
+  // parseRowToken MUST preserve this (deterministic, same step count for the same token text).
   for (let t = 0; t < patternTokens.length; t++) {
     const r = parseRowToken(patternTokens[t], scale);
     const n = r && "steps" in r ? r.steps.length : 1;
