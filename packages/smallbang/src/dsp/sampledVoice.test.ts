@@ -111,6 +111,39 @@ describe("velocity layers + round-robin", () => {
     expect(p2).toBeGreaterThan(p1 * 1.5);    // second hit is louder ⇒ a different take (b) ⇒ takes rotate
   });
 
+  it("the release tail inherits the instrument pan (hard-left ⇒ L > R)", () => {
+    const body = new Float32Array(2205).fill(0.3);
+    const rel = new Float32Array(2205).fill(0.6); // distinct, louder release content
+    const inst: SampledInstrument = { articulations:[{name:"default",zones:[{noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[body]}]}], release: rel, amp:{attack:0,decay:0,sustain:1,release:0} };
+    // Hard-left pan on the sampled instrument; gate is one step then rests so the release fires at note-off.
+    const ir = parseTrack(["bpm 120","steps 4", 'inst v = sample "p" pan -1', "v A4 . . ."].join("\n")).ir!;
+    const [L, R] = renderSongToSamples(ir, { tailSeconds: 0.3, packs: { p: inst } });
+    // Release region begins at the gate end (one step at 120bpm/4 = 0.5s ⇒ sample 22050).
+    const gateEnd = Math.round(0.5 * 44100);
+    const peak = (buf: Float32Array, from: number, n: number) => { let m = 0; for (let i = from; i < from + n && i < buf.length; i++) m = Math.max(m, Math.abs(buf[i])); return m; };
+    const relL = peak(L, gateEnd, 2205);
+    const relR = peak(R, gateEnd, 2205);
+    expect(relL).toBeGreaterThan(0.1);     // release tail present
+    expect(relL).toBeGreaterThan(relR * 5); // and panned hard-left like the body (L ≫ R)
+  });
+
+  it("a chord on a pack instrument is one round-robin hit; the next chord rotates take", () => {
+    // 2-take zone; distinct take levels so we can tell which take a chord onset used.
+    const a = new Float32Array(2205).fill(0.3), b = new Float32Array(2205).fill(0.7);
+    const rr: SampledInstrument = { articulations: [{ name: "default", zones: [{ noteLow:0,noteHigh:127,velLow:0,velHigh:127,rootNote:69,takes:[a,b] }] }], amp:{attack:0,decay:0,sustain:1,release:0} };
+    // Two chord steps: [C4+E4] then [C4+E4] again. A chord is ONE trigger ⇒ ONE rrIndex shared by
+    // both pitches ⇒ ONE counter advance, so the second chord uses the OTHER take (a→b).
+    const ir = parseTrack(["steps 4", 'inst v = sample "p"', "v C4+E4 C4+E4 _ _"].join("\n")).ir!;
+    const [L] = renderSongToSamples(ir, { tailSeconds: 0.2, packs: { p: rr } });
+    // Onsets at 0 and 0.5s (default 120bpm/4steps). Chord = two pitches summed, but both share the
+    // same take, so the per-onset level still tracks the take (a≈0.3 vs b≈0.7); compare the two.
+    const onset1 = 0, onset2 = Math.round(0.5 * 44100);
+    const peak = (from: number) => { let m = 0; for (let i = from; i < from + 1500 && i < L.length; i++) m = Math.max(m, Math.abs(L[i])); return m; };
+    const p1 = peak(onset1), p2 = peak(onset2);
+    expect(p1).toBeGreaterThan(0.01);     // first chord rendered (take a)
+    expect(p2).toBeGreaterThan(p1 * 1.5); // second chord is louder ⇒ a different take (b) ⇒ chord = one rr hit, rotates
+  });
+
   it("a keyswitch note switches articulation for following notes and is itself silent", () => {
     const sus = new Float32Array(2205).fill(0.3), piz = new Float32Array(2205).fill(0.8);
     const inst: SampledInstrument = { articulations: [

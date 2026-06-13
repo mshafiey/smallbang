@@ -199,6 +199,9 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const startTimeSec = off0 / sampleRate;
       // Round-robin index for sampled-pack triggers: read this instrument's counter, then advance
       // it so the next hit rotates to the next take. Non-pack triggers leave it undefined.
+      // A chord is one trigger → one rrIndex shared by all its pitches → one counter advance
+      // (chord = one round-robin hit): the index is read/advanced here, once per trigger, then the
+      // per-pitch voice loop below reuses the same rrIndex for every chord note.
       let rrIndex: number | undefined;
       if (spec.voice === "sample" && spec.pack) {
         rrIndex = rrCounters.get(trig.name) ?? 0;
@@ -227,7 +230,9 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
           const relArt = (art && releaseInst!.articulations.find((a) => a.name === art)) || releaseInst!.articulations[0];
           const zone = relArt?.zones.find((z) => note >= z.noteLow && note <= z.noteHigh && vel127 >= z.velLow && vel127 <= z.velHigh);
           if (zone) {
-            const relVoice = makeReleaseVoice(release, sampleRate, freq, zone.rootNote, velocity);
+            const relVoice = makeReleaseVoice(release, sampleRate, freq, zone.rootNote, velocity, {
+              pan: spec.pan, delaySend: spec.delaySend, reverbSend: spec.reverbSend,
+            });
             if (relVoice) {
               let roff = off0 + Math.round(gateSeconds * sampleRate);
               while (relVoice.render(masterL, masterR, delaySend, reverbSend, roff, CHUNK)) roff += CHUNK;
