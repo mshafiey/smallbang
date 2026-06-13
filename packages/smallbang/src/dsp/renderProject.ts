@@ -4,6 +4,9 @@ import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
 import { dbToGain } from "../engine/db";
 import { applyMaster } from "./limiter";
+import { decodeWav } from "../engine/wav";
+import { resampleLinear } from "../engine/resample";
+import { TempoMap } from "../engine/tempoMap";
 
 export type ProjectResolver = (relativePath: string) => Promise<string | ArrayBuffer | Uint8Array | Float32Array>;
 
@@ -15,6 +18,8 @@ function panGains(pan: number): [number, number] {
 }
 
 export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver, opts: RenderOptions = {}): Promise<[Float32Array, Float32Array]> {
+  const sampleRate = opts.sampleRate ?? 44100;
+  const map = new TempoMap(spec.bpm, []);
   type Placed = { L: Float32Array; R: Float32Array; gainL: number; gainR: number; offset: number };
   const placed: Placed[] = [];
 
@@ -28,8 +33,17 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
       const g = dbToGain(layer.gain ?? 0);
       const [pl, pr] = panGains(layer.pan ?? 0);
       placed.push({ L, R, gainL: g * pl, gainR: g * pr, offset: 0 });
+    } else if (layer.kind === "clip") {
+      const raw = await resolve(layer.file);
+      let pcm: Float32Array;
+      if (raw instanceof Float32Array) pcm = raw;
+      else if (typeof raw === "string") throw new Error(`clip layer "${layer.name}" resolver returned text, expected audio`);
+      else { const { samples, sampleRate: r } = decodeWav(raw); pcm = resampleLinear(samples, r, sampleRate); }
+      const offset = layer.atSeconds != null ? Math.round(layer.atSeconds * sampleRate) : map.beatToSample(layer.atBeat, sampleRate);
+      const g = dbToGain(layer.gain ?? 0);
+      const [pl, pr] = panGains(layer.pan ?? 0);
+      placed.push({ L: pcm, R: pcm, gainL: g * pl, gainR: g * pr, offset });
     }
-    // clip layers: Task 3
   }
 
   const totalLen = placed.reduce((m, p) => Math.max(m, p.offset + p.L.length), 1);

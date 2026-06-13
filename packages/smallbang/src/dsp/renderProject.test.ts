@@ -3,6 +3,7 @@ import { renderProject } from "./renderProject";
 import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
 import { parseProject } from "../parser/project";
+import { encodeWav } from "../engine/wav";
 
 const TRACK = ["steps 4", "lead C4 E4 G4 _"].join("\n");
 
@@ -27,5 +28,24 @@ describe("renderProject note layers", () => {
     const [t] = await renderProject(two, resolve, { tailSeconds: 0.2 });
     const rms = (x: Float32Array) => { let s = 0; for (const v of x) s += v*v; return Math.sqrt(s/x.length); };
     expect(rms(t)).toBeGreaterThan(rms(o));
+  });
+});
+
+describe("renderProject clip layers", () => {
+  it("places a wav clip at the right beat (120bpm: beat 2 = 1.0s)", async () => {
+    const clip = new Float32Array(4410).fill(0.5); // 0.1s of DC at 44100
+    const spec = parseProject('bpm 120\nlayer c = clip "c.wav" at 2').spec!;
+    const resolve = async (p: string) => { expect(p).toBe("c.wav"); return encodeWav(clip, 44100); };
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0.5 });
+    // beat 2 at 120bpm = 1.0s = sample 44100. Before it: silence; at it: non-zero.
+    expect(Math.abs(L[1000])).toBeLessThan(1e-6);
+    let near = 0; for (let i = 44100; i < 44100 + 4410; i++) near = Math.max(near, Math.abs(L[i]));
+    expect(near).toBeGreaterThan(0.1);
+  });
+  it("accepts a pre-decoded Float32Array clip (mp3 path)", async () => {
+    const spec = parseProject('bpm 120\nlayer c = clip "c.mp3" at 0').spec!;
+    const resolve = async () => new Float32Array(2205).fill(0.4);
+    const [L] = await renderProject(spec, resolve, { tailSeconds: 0.2 });
+    expect(Math.abs(L[100])).toBeGreaterThan(0.1);
   });
 });
