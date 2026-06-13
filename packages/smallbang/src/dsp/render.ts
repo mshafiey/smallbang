@@ -12,6 +12,7 @@ import { Reverb } from "./reverb";
 import { applyMaster } from "./limiter";
 import { Compressor } from "./compressor";
 import { DuckFollower, offlineDuckGain } from "./duck";
+import { TempoMap } from "../engine/tempoMap";
 
 export interface RenderOptions {
   sampleRate?: number;                     // default 44100
@@ -41,7 +42,13 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
 
   const frames = buildTimeline(ir);
   const stepDur = stepDuration(ir.bpm, ir.steps, ir.beats);
-  const lengthSec = frames.length * stepDur + tailSeconds;
+  // Tempo map is consulted ONLY when a tempo lane exists; otherwise the constant-stepDur path
+  // runs unchanged so existing songs render byte-identically.
+  const beatsPerStep = ir.beats / ir.steps;
+  const tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
+  const lengthSec = tempoMap
+    ? tempoMap.beatToSeconds(frames.length * beatsPerStep) + tailSeconds
+    : frames.length * stepDur + tailSeconds;
   const totalSamples = Math.max(1, Math.ceil(lengthSec * sampleRate));
 
   const masterL = new Float32Array(totalSamples);
@@ -62,7 +69,8 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // The absolute start sample of a trigger (includes swing + roll/arp sub-step offset). Shared by
   // the duck pre-pass (kick onsets) and the main render so both land on identical samples.
   const startOf = (i: number, trig: { sub?: { i: number; n: number }; timeOffset?: number }): number => {
-    const when = i * stepDur + swingDelay(i % ir.steps, stepDur, ir.swing);
+    const baseSec = tempoMap ? tempoMap.beatToSeconds(i * beatsPerStep) : i * stepDur;
+    const when = baseSec + swingDelay(i % ir.steps, stepDur, ir.swing);
     let startSample = Math.round(when * sampleRate);
     // Humanize lay-back: push the onset later by the seeded timeOffset (≥ 0). Absent ⇒ no shift.
     startSample += Math.round((trig.timeOffset ?? 0) * sampleRate);

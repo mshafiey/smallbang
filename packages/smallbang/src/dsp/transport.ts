@@ -1,6 +1,7 @@
 import type { SongIR, Frame } from "../ir/types";
 import { buildTimeline } from "../engine/timeline";
 import { stepDuration, swingDelay } from "../engine/timing";
+import { TempoMap } from "../engine/tempoMap";
 
 // Pure, sample-driven clock. Walks the timeline on an absolute sample position and reports
 // each step fire (its Frame, its step-within-bar, and the sample offset inside the block).
@@ -16,6 +17,7 @@ export class Transport {
   private beats = 4;
   private steps = 16;
   private swing = 0;
+  private tempoMap: TempoMap | null = null;
 
   private cursor = 0;       // index into timeline (wraps)
   private globalStep = 0;   // monotonic step counter for the current song (timing + step-in-bar)
@@ -30,6 +32,7 @@ export class Transport {
     this.beats = ir.beats;
     this.steps = ir.steps;
     this.swing = ir.swing;
+    this.tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
     this.timeline = buildTimeline(ir);
     this.pending = null;
     this.reset();
@@ -50,7 +53,9 @@ export class Transport {
 
   private fireSampleFor(globalStep: number): number {
     const stepDur = stepDuration(this.bpm, this.steps, this.beats);
-    const t = globalStep * stepDur + swingDelay(globalStep % this.steps, stepDur, this.swing);
+    const beatsPerStep = this.beats / this.steps;
+    const baseSec = this.tempoMap ? this.tempoMap.beatToSeconds(globalStep * beatsPerStep) : globalStep * stepDur;
+    const t = baseSec + swingDelay(globalStep % this.steps, stepDur, this.swing);
     return this.origin + Math.round(t * this.sampleRate);
   }
 
@@ -59,6 +64,7 @@ export class Transport {
     this.beats = ir.beats;
     this.steps = ir.steps;
     this.swing = ir.swing;
+    this.tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
     this.timeline = buildTimeline(ir);
     this.pending = null;
     this.origin = boundarySample; // new song's step 0 lands exactly on the bar boundary

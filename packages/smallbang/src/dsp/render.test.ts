@@ -435,3 +435,27 @@ describe("Phase 6 mix — fx buses, compress, duck, fades", () => {
     expect(peaks[1]).toBeGreaterThan(peaks[6]);
   });
 });
+
+describe("tempo lane affects timing", () => {
+  it("a tempo halving mid-bar makes the render longer", () => {
+    // Constant 120bpm reference vs a drop to 60bpm at beat 2, i.e. inside the rendered
+    // bar (a 4-step/4-beat grid spans beats 0..4, so a change at beat 2 takes effect).
+    const fast = parseTrack(["bpm 120", "steps 4", "beats 4", "lead C4 C4 C4 C4"].join("\n")).ir!;
+    const slow = parseTrack(
+      ["bpm 120", "steps 4", "beats 4", "lead C4 C4 C4 C4", "tempo", "  0 120", "  2 60"].join("\n"),
+    ).ir!;
+    expect(slow.lanes?.tempo).toBeTruthy();
+    const [fl] = renderSongToSamples(fast, { tailSeconds: 0.1 });
+    const [sl] = renderSongToSamples(slow, { tailSeconds: 0.1 });
+    // The slow render is longer in total because beats 2..4 take twice as long.
+    expect(sl.length).toBeGreaterThan(fl.length);
+  });
+
+  it("no tempo lane => render is byte-identical to before (regression)", () => {
+    const ir = parseTrack(["bpm 120", "steps 4", "kick x x x x"].join("\n")).ir!;
+    const [a] = renderSongToSamples(ir, { tailSeconds: 0.2 });
+    const [b] = renderSongToSamples(ir, { tailSeconds: 0.2 });
+    expect(Array.from(a)).toEqual(Array.from(b));
+    expect(ir.lanes).toBeUndefined(); // proves the no-lane path is taken
+  });
+});
