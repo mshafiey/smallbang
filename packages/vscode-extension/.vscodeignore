@@ -1,0 +1,10 @@
+# Everything is bundled into dist/ by esbuild; ship only dist + the static contributions.
+src/**
+**/*.ts
+**/*.map
+node_modules/**
+esbuild.mjs
+tsconfig.json
+vitest.config.ts
+.gitignore
+.vscodeignore

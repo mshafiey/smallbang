@@ -1,0 +1,50 @@
+name: Release VS Code Extension
+
+# Build the `smallbang-track` VS Code extension into a .vsix and publish it as a GitHub Release.
+# Trigger by pushing a tag like `vscode-v0.1.0` (the release uses that tag). `workflow_dispatch`
+# builds + uploads the .vsix as a run artifact without creating a release (handy for a dry run).
+on:
+  push:
+    tags:
+      - "vscode-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write # required to create the GitHub Release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install (monorepo)
+        run: npm ci
+
+      - name: Build bundles (server + extension)
+        run: npm run build -w smallbang-track
+
+      - name: Package VSIX
+        working-directory: packages/vscode-extension
+        run: npx --yes @vscode/vsce package --no-dependencies
+
+      - name: Upload VSIX as run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smallbang-track-vsix
+          path: packages/vscode-extension/*.vsix
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: packages/vscode-extension/*.vsix
+          generate_release_notes: true

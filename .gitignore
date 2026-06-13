@@ -13,3 +13,6 @@
 
 # Astro build output
 apps/website/.astro/
+
+# VS Code extension package artifacts
+*.vsix

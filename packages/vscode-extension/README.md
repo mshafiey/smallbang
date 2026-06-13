@@ -11,9 +11,9 @@ via `vscode-languageclient`. No Docker, no separate install step.
 ## Run it (F5)
 
 1. Open the monorepo (`smallbang/`) in VS Code.
-2. Build this package: `npm run build -w @track/vscode-extension`
-   (esbuild bundles the server into `dist/server.js`, `tsc` compiles the extension
-   into `dist/extension.js`).
+2. Build this package: `npm run build -w smallbang-track`
+   (esbuild bundles the server into `dist/server.js` and the extension into
+   `dist/extension.js` — both self-contained).
 3. Press **F5** to launch an Extension Development Host window.
 4. In that window, open a `.track` file. You should see:
    - syntax highlighting from the TextMate grammar, and
@@ -22,11 +22,21 @@ via `vscode-languageclient`. No Docker, no separate install step.
 ## Package as a `.vsix`
 
 ```bash
-npx vsce package        # produces @track-vscode-extension-<version>.vsix
+npm run package -w smallbang-track   # build + vsce package -> smallbang-track-<version>.vsix
 ```
 
 Then in VS Code: **Extensions** view → **…** menu → **Install from VSIX…** and pick the
 generated file.
+
+## Release on GitHub (CI)
+
+`.github/workflows/vscode-extension-release.yml` builds and publishes the `.vsix`:
+
+- **Release:** push a tag matching `vscode-v*` (e.g. `git tag vscode-v0.1.0 && git push origin vscode-v0.1.0`).
+  The workflow builds the bundles, runs `vsce package`, and attaches the `.vsix` to a GitHub
+  Release for that tag (with auto-generated release notes).
+- **Dry run:** trigger the workflow manually (**Actions → Release VS Code Extension → Run workflow**)
+  to build + upload the `.vsix` as a run artifact without creating a release.
 
 ## Notes
 

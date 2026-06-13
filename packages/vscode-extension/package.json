@@ -1,8 +1,14 @@
 {
-  "name": "@track/vscode-extension",
+  "name": "smallbang-track",
+  "displayName": "smallBANG track",
+  "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
   "version": "0.1.0",
   "type": "commonjs",
+  "publisher": "fastprompt",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/fastprompt/smallbang.git", "directory": "packages/vscode-extension" },
+  "categories": ["Programming Languages"],
   "engines": { "vscode": "^1.85.0" },
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:track"],
@@ -11,11 +17,11 @@
     "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }]
   },
   "scripts": {
-    "bundle:server": "node esbuild.mjs",
-    "compile": "tsc -p ./",
-    "build": "node esbuild.mjs && tsc -p ./",
+    "compile": "tsc -p ./ --noEmit",
+    "build": "node esbuild.mjs",
+    "package": "npm run build && vsce package --no-dependencies",
     "test": "vitest run"
   },
   "dependencies": { "vscode-languageclient": "^9.0.1", "@track/language-server": "*" },
-  "devDependencies": { "esbuild": "^0.20.0", "@types/vscode": "^1.85.0", "@types/node": "^18.19.0", "typescript": "^5.4.0" }
+  "devDependencies": { "esbuild": "^0.20.0", "@vscode/vsce": "^3.9.0", "@types/vscode": "^1.85.0", "@types/node": "^18.19.0", "typescript": "^5.4.0" }
 }
