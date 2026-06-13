@@ -1,0 +1,9 @@
+{
+  "name": "@track/language-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": { "test": "vitest run", "build": "tsc --noEmit" },
+  "dependencies": { "smallbang": "*", "vscode-languageserver": "^9.0.1", "vscode-languageserver-textdocument": "^1.0.11" }
+}
