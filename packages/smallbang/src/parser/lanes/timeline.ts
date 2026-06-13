@@ -17,7 +17,7 @@ export function parseTimelineLane(
   const events: TimelineEvent[] = [];
   for (let k = 0; k < body.length; k++) {
     const line = startLine + 1 + k;
-    const toks = body[k].split(/\s+/);
+    const toks = body[k].trim().split(/\s+/);
     if (toks.length !== 3) {
       return { error: { line, message: `timeline line needs "TIME NOTE DURATION", got "${body[k]}"` } };
     }

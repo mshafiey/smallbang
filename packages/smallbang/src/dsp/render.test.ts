@@ -459,3 +459,13 @@ describe("tempo lane affects timing", () => {
     expect(ir.lanes).toBeUndefined(); // proves the no-lane path is taken
   });
 });
+
+describe("timeline lane renders audio", () => {
+  it("a single timeline note produces a non-silent buffer", () => {
+    const ir = parseTrack(["bpm 120", "steps 4", "lead . . . .", "timeline lead", "  0  C4  0.5"].join("\n")).ir!;
+    const [L] = renderSongToSamples(ir, { tailSeconds: 0.5 });
+    let peak = 0;
+    for (const s of L) peak = Math.max(peak, Math.abs(s));
+    expect(peak).toBeGreaterThan(0.01);
+  });
+});

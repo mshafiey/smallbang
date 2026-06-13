@@ -47,10 +47,13 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // runs unchanged so existing songs render byte-identically.
   const beatsPerStep = ir.beats / ir.steps;
   const tempoMap = ir.lanes?.tempo ? new TempoMap(ir.bpm, ir.lanes.tempo.points) : null;
+  // Timeline events resolve through a tempo map; build a constant fallback ONLY when a timeline
+  // lane exists (no-timeline songs allocate nothing here and keep the byte-identical grid path).
+  const timelineMap = ir.lanes?.timelines?.length ? (tempoMap ?? new TempoMap(ir.bpm, [])) : null;
   // Total length: combined max of the grid length and the last timeline event end, so timeline
   // events past the grid end aren't truncated. No-timeline songs take the grid-only path.
-  const lastTimelineSec = ir.lanes?.timelines?.length
-    ? Math.max(0, ...buildTimelineTriggers(ir.lanes.timelines, tempoMap ?? new TempoMap(ir.bpm, []), sampleRate)
+  const lastTimelineSec = timelineMap
+    ? Math.max(0, ...buildTimelineTriggers(ir.lanes!.timelines!, timelineMap, sampleRate)
         .map((t) => (t.startSample / sampleRate) + t.gateSeconds))
     : 0;
   const gridSec = tempoMap ? tempoMap.beatToSeconds(frames.length * beatsPerStep) : frames.length * stepDur;
@@ -129,9 +132,8 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
   // Timeline pass: render free-time `timeline NAME` events as pitched voices. Resolved via the
   // tempo map (built even with no tempo lane so events always resolve). Only runs when a timeline
   // lane exists, so songs without one render byte-identically.
-  if (ir.lanes?.timelines?.length) {
-    const map = tempoMap ?? new TempoMap(ir.bpm, []);
-    for (const tt of buildTimelineTriggers(ir.lanes.timelines, map, sampleRate)) {
+  if (timelineMap) {
+    for (const tt of buildTimelineTriggers(ir.lanes!.timelines!, timelineMap, sampleRate)) {
       const spec = resolveInstrument(tt.name, "pitched", ir.instruments);
       const voice = makeVoice(spec, sampleRate, getSample, noise, tt.freq, tt.velocity, { gateSeconds: tt.gateSeconds });
       if (!voice) continue;
