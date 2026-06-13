@@ -242,4 +242,13 @@ describe("Hz literal", () => {
   it("rejects non-positive Hz", () => {
     expect(parseRowToken("0Hz", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("Hz") });
   });
+  it("261.6Hz parses through parseRowToken to a fractional pitch", () => {
+    const r = parseRowToken("261.6Hz", DEFAULT_SCALE);
+    if (r && "steps" in r && r.steps[0].type === "note") {
+      expect(r.steps[0].pitches[0]).toBeCloseTo(60, 1); // ~middle C
+    } else { throw new Error("expected a note step"); }
+  });
+  it("rejects 0Hz inside a group with the Hz error", () => {
+    expect(parseRowToken("<0Hz>", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("Hz value must be positive") });
+  });
 });

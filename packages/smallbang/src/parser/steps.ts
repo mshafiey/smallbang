@@ -47,12 +47,12 @@ export type StepParse =
   | null;
 
 // Resolve one atom (a note token or a scale degree) to a MIDI number, or null if it is neither.
-// Returns NaN for a malformed Hz literal (f <= 0); the caller turns NaN into an error.
-function atomToMidi(atom: string, scale: Scale): number | null {
+// Returns { error } for a malformed Hz literal (f <= 0); the caller surfaces the friendly message.
+function atomToMidi(atom: string, scale: Scale): number | null | { error: string } {
   const hz = HZ_RE.exec(atom);
   if (hz) {
     const f = Number(hz[1]);
-    if (f <= 0) return NaN; // signal malformed; caller turns NaN into an error
+    if (f <= 0) return { error: `Hz value must be positive: "${atom}"` };
     return freqToMidi(f);
   }
   if (NOTE_RE.test(atom)) return noteToMidi(atom);
@@ -77,7 +77,7 @@ export function parseStepToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
   for (const part of parts) {
     const midi = atomToMidi(part, scale);
     if (midi === null) return null;
-    if (Number.isNaN(midi)) return null; // malformed Hz -> not a valid atom (caller reports)
+    if (typeof midi === "object") return null; // error object — not a valid atom (caller re-checks)
     pitches.push(midi);
   }
   return { type: "note", pitches, velocity: HIT };
@@ -145,7 +145,7 @@ export function parseAtomToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
   if (hzm && Number(hzm[1]) <= 0) return { error: `Hz value must be positive: "${token}"` };
   // Fast path: a plain atom with no suffix characters.
   if (!token.includes("*") && !token.includes("?")) {
-    const step = parseStepToken(token, scale);
+    const step = parseStepToken(v.base, scale);
     return step ? { steps: [step] } : null;
   }
   const m = SUFFIXED_RE.exec(token);
@@ -237,6 +237,9 @@ export function parseGroupToken(token: string, scale: Scale = DEFAULT_SCALE): St
     }
     const step = parseStepToken(p, scale);
     if (!step) {
+      // Check if it failed due to a recognisable error (e.g. non-positive Hz).
+      const midi = atomToMidi(p, scale);
+      if (midi !== null && typeof midi === "object") return { error: midi.error };
       return { error: `unknown group element "${p}" in "${token}"` };
     }
     options.push(step);
