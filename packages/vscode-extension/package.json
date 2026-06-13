@@ -2,7 +2,7 @@
   "name": "@track/vscode-extension",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
+  "type": "commonjs",
   "engines": { "vscode": "^1.85.0" },
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:track"],
