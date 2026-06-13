@@ -57,3 +57,34 @@ describe("step + track provenance", () => {
     expect(track.steps.every((s) => s.loc === undefined)).toBe(true);
   });
 });
+
+describe("header/scale/section/arrange provenance", () => {
+  it("header value spans slice to the value", () => {
+    const text = ["bpm 120", "steps 8", "kick x x x x x x x x"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    expect(slice(text, ir.headerLocs!.bpm)).toBe("120");
+    expect(slice(text, ir.headerLocs!.steps)).toBe("8");
+  });
+  it("scale loc slices to the whole scale line", () => {
+    const text = ["scale C minor", "steps 4", "kick x x x x"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    expect(slice(text, ir.scaleLoc!)).toBe("scale C minor");
+  });
+  it("section header + arrange tokens", () => {
+    const text = ["steps 4", "[verse x2]", "kick x x x x", "[chorus]", "kick x x x x", "arrange verse chorus"].join("\n");
+    const ir = parseTrack(text, { source: true }).ir!;
+    expect(slice(text, ir.sections[0].loc!)).toBe("[verse x2]");
+    expect(slice(text, ir.arrangeLoc!)).toBe("arrange verse chorus");
+    expect(slice(text, ir.arrangeTokenLocs![0])).toBe("verse");
+    expect(slice(text, ir.arrangeTokenLocs![1])).toBe("chorus");
+  });
+  it("default parse leaves header/scale/section/arrange locs undefined", () => {
+    const text = ["bpm 120", "steps 4", "scale C minor", "[verse]", "kick x x x x", "arrange verse"].join("\n");
+    const ir = parseTrack(text).ir!;
+    expect(ir.headerLocs).toBeUndefined();
+    expect(ir.scaleLoc).toBeUndefined();
+    expect(ir.sections[0].loc).toBeUndefined();
+    expect(ir.arrangeLoc).toBeUndefined();
+    expect(ir.arrangeTokenLocs).toBeUndefined();
+  });
+});

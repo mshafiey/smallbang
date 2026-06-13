@@ -76,6 +76,7 @@ export interface Section {
   repeat: number;
   tracks: Track[];
   fade?: "in" | "out"; // section-level velocity fade across the whole instance (per-trigger ramp)
+  loc?: SourceSpan;    // the full `[...]` section header
 }
 
 export interface SongIR {
@@ -92,6 +93,11 @@ export interface SongIR {
   scale?: { root: string; flavour: string; baseOctave: number };
   fx?: FxConfig; // merged mix-bus config from `fx` lines; undefined when none present
   lanes?: Lanes; // parsed timeline/bend/auto/tempo blocks; undefined when no blocks present
+  // --- Source provenance (populated only under parseTrack(text, { source: true })) ---
+  headerLocs?: Record<string, SourceSpan>; // value span per header keyword present in source
+  scaleLoc?: SourceSpan;                    // whole `scale ...` line content
+  arrangeLoc?: SourceSpan;                  // whole `arrange ...` line content
+  arrangeTokenLocs?: SourceSpan[];          // one span per section name (drops `arrange` keyword)
 }
 
 // --- Lane IR (indentation-delimited blocks: timeline / bend / auto / tempo) ---

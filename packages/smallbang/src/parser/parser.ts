@@ -8,7 +8,8 @@ import type { ParseError, ParseResult } from "./errors";
 import { type Scale, DEFAULT_SCALE, SCALE_FLAVOURS, makeScale } from "../engine/notes";
 import { readBlocks } from "./blocks";
 import { parseLanes } from "./lanes";
-import { leadingWs } from "./source";
+import { leadingWs, tokenColumns } from "./source";
+import type { SourceSpan } from "./source";
 
 export type { ParseError, ParseResult } from "./errors";
 
@@ -45,6 +46,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
   const header = { ...DEFAULTS } as {
     bpm: number; beats: number; steps: number; swing: number; master: number; seed: number; humanize: number;
   };
+  const headerLocs: Record<string, SourceSpan> | undefined = src ? {} : undefined;
   lines.forEach((raw, i) => {
     if (isComment(raw) || raw.trim() === "") return;
     const m = HEADER_RE.exec(raw.trim());
@@ -55,11 +57,17 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
       return;
     }
     (header as Record<string, number>)[m[1]] = value;
+    if (headerLocs) {
+      // Value = second token on the raw line (headers sit at column 0 in valid songs).
+      const valTok = tokenColumns(raw)[1];
+      if (valTok) headerLocs[m[1]] = { line: i + 1, startCol: valTok.startCol, endCol: valTok.endCol };
+    }
   });
 
   // Scale resolution (last-wins, validated here so errors are collected before the early return).
   let scale: Scale = DEFAULT_SCALE;
   let scaleDesc: { root: string; flavour: string; baseOctave: number } | undefined;
+  let scaleLoc: SourceSpan | undefined;
   lines.forEach((raw, i) => {
     const trimmed = raw.trim();
     if (!SCALE_LINE_RE.test(trimmed)) return;
@@ -79,6 +87,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
     }
     scale = makeScale(root, flavour, baseOctave);
     scaleDesc = { root, flavour, baseOctave };
+    if (src) scaleLoc = { line: i + 1, startCol: leadingWs(raw), endCol: raw.length };
   });
 
   // fx pass: top-level mix-bus config, position-independent like headers. Lines deep-merge over
@@ -142,12 +151,20 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
   let current: Section | null = null;
   let arrange: string[] = [];
   let arrangeLine = 0;
+  let arrangeLoc: SourceSpan | undefined;
+  let arrangeTokenLocs: SourceSpan[] | undefined;
 
-  const startSection = (name: string, repeat: number, line: number, fade?: "in" | "out"): void => {
+  const startSection = (name: string, repeat: number, line: number, fade?: "in" | "out", raw?: string): void => {
     if (sections.some((s) => s.name === name)) {
       errors.push({ line, message: `Duplicate section name "${name}"` });
     }
-    current = { name, repeat, tracks: [], ...(fade ? { fade } : {}) };
+    let loc: SourceSpan | undefined;
+    if (src && raw) {
+      const open = raw.indexOf("[");
+      const close = raw.indexOf("]");
+      if (open >= 0 && close >= 0) loc = { line, startCol: open, endCol: close + 1 };
+    }
+    current = { name, repeat, tracks: [], ...(fade ? { fade } : {}), ...(loc ? { loc } : {}) };
     sections.push(current);
   };
 
@@ -199,7 +216,7 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
 
     const sec = SECTION_RE.exec(trimmed);
     if (sec) {
-      startSection(sec[1], sec[2] ? Number(sec[2]) : 1, line, sec[3] as "in" | "out" | undefined);
+      startSection(sec[1], sec[2] ? Number(sec[2]) : 1, line, sec[3] as "in" | "out" | undefined, raw);
       continue;
     }
     // A line that opens like a section header but didn't match → a specific, friendly error rather
@@ -213,6 +230,11 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
     if (arr) {
       arrange = arr[1].trim().split(/\s+/).filter((n) => n.length > 0);
       arrangeLine = line;
+      if (src) {
+        // Arrange sits at column 0; whole-line span + one span per section name (drop `arrange`).
+        arrangeLoc = { line, startCol: leadingWs(raw), endCol: raw.length };
+        arrangeTokenLocs = tokenColumns(raw).slice(1).map((t) => ({ line, startCol: t.startCol, endCol: t.endCol }));
+      }
       continue;
     }
 
@@ -251,6 +273,14 @@ export function parseTrack(text: string, opts?: { source?: boolean }): ParseResu
     scale: scaleDesc,
     fx,
     lanes: laneResult.lanes,
+    ...(src
+      ? {
+          ...(headerLocs && Object.keys(headerLocs).length > 0 ? { headerLocs } : {}),
+          ...(scaleLoc ? { scaleLoc } : {}),
+          ...(arrangeLoc ? { arrangeLoc } : {}),
+          ...(arrangeTokenLocs ? { arrangeTokenLocs } : {}),
+        }
+      : {}),
   };
   return { ir, errors: [], imports, arrangeLine };
 }
