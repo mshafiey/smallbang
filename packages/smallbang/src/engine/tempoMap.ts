@@ -23,12 +23,25 @@ function partialSeconds(a: TempoPoint, b: TempoPoint, x: number): number {
   return (60 * dBeat * Math.log(bpmAtX / a.bpm)) / (b.bpm - a.bpm);
 }
 
+// Returns the index of the last entry in `keys` whose value is <= `target`.
+// Assumes keys is sorted ascending and has at least one element.
+function lastIndexLE(keys: number[], target: number): number {
+  let i = 0;
+  for (let k = 0; k < keys.length; k++) {
+    if (keys[k] <= target) i = k;
+    else break;
+  }
+  return i;
+}
+
 export class TempoMap {
   private points: TempoPoint[];
   private secAt: number[]; // cumulative seconds at each point's beat
 
   constructor(baseBpm: number, points: TempoPoint[] = []) {
     const pts = [...points].sort((p, q) => p.beat - q.beat);
+    // Seed beat-0 with the first user-supplied point's BPM (or baseBpm if none)
+    // so that any pre-downbeat time is consistent with the opening tempo.
     if (pts.length === 0 || pts[0].beat > 0) {
       pts.unshift({ beat: 0, bpm: pts[0]?.bpm ?? baseBpm, interp: "step" });
     }
@@ -40,19 +53,14 @@ export class TempoMap {
   }
 
   private segmentFor(beat: number): number {
-    const pts = this.points;
-    let i = 0;
-    for (let k = 0; k < pts.length; k++) {
-      if (pts[k].beat <= beat) i = k;
-      else break;
-    }
-    return i;
+    return lastIndexLE(this.points.map(p => p.beat), beat);
   }
 
   beatToSeconds(beat: number): number {
     const i = this.segmentFor(beat);
     const from = this.points[i];
     const next = this.points[i + 1];
+    // The last (open-ended) segment is always treated as constant BPM; a ramp requires a following point.
     if (!next) return this.secAt[i] + ((beat - from.beat) * 60) / from.bpm;
     return this.secAt[i] + partialSeconds(from, next, beat);
   }
@@ -62,16 +70,11 @@ export class TempoMap {
   }
 
   secondsToBeat(sec: number): number {
-    const pts = this.points;
-    // Find the last point whose cumulative seconds <= sec.
-    let i = 0;
-    for (let k = 0; k < pts.length; k++) {
-      if (this.secAt[k] <= sec) i = k;
-      else break;
-    }
-    const from = pts[i];
-    const next = pts[i + 1];
+    const i = lastIndexLE(this.secAt, sec);
+    const from = this.points[i];
+    const next = this.points[i + 1];
     const into = sec - this.secAt[i];
+    // The last (open-ended) segment is always treated as constant BPM; a ramp requires a following point.
     if (!next || from.interp !== "ramp" || Math.abs(next.bpm - from.bpm) < 1e-9) {
       return from.beat + (into * from.bpm) / 60;
     }

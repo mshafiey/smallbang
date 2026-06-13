@@ -33,6 +33,16 @@ describe("TempoMap", () => {
     expect(map.beatToSeconds(1)).toBeCloseTo(Math.log(2), 9);
   });
 
+  it("secondsToBeat ramp inverse: closed-form check at ln(2) seconds", () => {
+    // For a ramp 60->120bpm over 1 beat, the forward integral gives beat 1 at ln(2) seconds.
+    // Inverting at exactly ln(2) must independently recover beat 1.0.
+    const map = new TempoMap(120, [
+      { beat: 0, bpm: 60, interp: "ramp" },
+      { beat: 1, bpm: 120, interp: "step" },
+    ]);
+    expect(map.secondsToBeat(Math.log(2))).toBeCloseTo(1.0, 9);
+  });
+
   it("secondsToBeat inverts beatToSeconds", () => {
     const map = new TempoMap(90, [
       { beat: 0, bpm: 90, interp: "step" },
