@@ -993,7 +993,7 @@ The inline `A->B` token in that example is a **glide**: a single note that start
 slides to `B` across its gate (reusing the portamento path). `bend` is the continuous-curve
 form; `->` is the per-note shorthand.
 
-### 16e. `auto TARGET CC` — parameter automation
+### 16e. `auto NAME CC` — parameter automation
 
 An `auto` block is a continuous **control curve** for the row named `TARGET`. The opener is
 `auto NAME CC`, where `CC` is either a raw `ccN` (`cc74`) or one of the aliases below. Each body
@@ -1037,7 +1037,9 @@ tempo
 ```
 
 (Gate length under a tempo ramp uses the constant-step approximation this pass — see the
-project roadmap.)
+project roadmap. Likewise, swing and sub-step roll/arp offsets are computed from the initial
+constant step duration, so they aren't rescaled under a tempo change — a minor, accepted
+approximation, consistent between offline render and live transport.)
 
 ---
 

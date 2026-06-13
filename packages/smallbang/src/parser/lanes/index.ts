@@ -35,5 +35,10 @@ export function parseLanes(blocks: RawBlock[], scale: Scale): LanesResult {
       else if (r.lane) lanes.autos.push(r.lane);
     }
   }
-  return { lanes: blocks.length > 0 ? lanes : undefined, errors };
+  const populated =
+    lanes.tempo !== undefined ||
+    lanes.bends.length > 0 ||
+    lanes.autos.length > 0 ||
+    lanes.timelines.length > 0;
+  return { lanes: populated ? lanes : undefined, errors };
 }

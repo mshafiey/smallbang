@@ -148,9 +148,13 @@ export function parseAtomToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
     }
     return { steps: applied };
   }
-  // Non-positive Hz check: produce a friendly error before hitting the silent null path.
-  const hzm = HZ_RE.exec(v.base);
-  if (hzm && Number(hzm[1]) <= 0) return { error: `Hz value must be positive: "${token}"` };
+  // Non-positive Hz check: produce a friendly error before hitting the silent null path. Also
+  // covers either side of an inline glide `A->B`, which parseStepToken would otherwise silently
+  // reject as an unknown token.
+  for (const atom of v.base.split("->")) {
+    const hzm = HZ_RE.exec(atom);
+    if (hzm && Number(hzm[1]) <= 0) return { error: `Hz value must be positive: "${token}"` };
+  }
   // Fast path: a plain atom with no suffix characters.
   if (!token.includes("*") && !token.includes("?")) {
     const step = parseStepToken(v.base, scale);

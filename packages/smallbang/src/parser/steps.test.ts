@@ -261,4 +261,7 @@ describe("inline glide ->", () => {
       expect(r.steps[0].glideTo).toBe(67);        // G4
     } else { throw new Error("expected a note step"); }
   });
+  it("rejects a non-positive Hz on either side of a glide with the Hz error", () => {
+    expect(parseRowToken("0Hz->C4", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("Hz value must be positive") });
+  });
 });

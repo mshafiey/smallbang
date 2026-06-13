@@ -112,7 +112,7 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
     const bendMap = tempoMap ?? new TempoMap(ir.bpm, []);
     for (const lane of ir.lanes.bends) {
       const curve = new ParamCurve(0);
-      // NOTE: Task 8 (auto lanes) builds ParamCurves with this same beat->seconds + interp dispatch shape.
+      // Bend and auto lanes build ParamCurves with the same beat->seconds + interp dispatch shape.
       for (const p of lane.points) {
         const t = bendMap.beatToSeconds(p.beat);
         if (p.interp === "step") curve.setValueAtTime(p.value, t);
