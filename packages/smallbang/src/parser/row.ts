@@ -23,7 +23,10 @@ export function splitRowTokens(rest: string): string[] | null {
     cur = "";
   };
   for (const ch of rest) {
-    if (ch === "<" || ch === "[") {
+    // `->` is the inline-glide arrow, not a group close: a `>` immediately after `-` is literal.
+    if (ch === ">" && cur.endsWith("-")) {
+      cur += ch;
+    } else if (ch === "<" || ch === "[") {
       depth++;
       cur += ch;
     } else if (ch === ">" || ch === "]") {

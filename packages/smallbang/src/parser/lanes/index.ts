@@ -4,6 +4,7 @@ import type { ParseError } from "../errors";
 import type { Scale } from "../../engine/notes";
 import { parseTempoLane } from "./tempo";
 import { parseTimelineLane } from "./timeline";
+import { parseBendLane } from "./bend";
 
 export interface LanesResult { lanes?: Lanes; errors: ParseError[] }
 
@@ -21,6 +22,11 @@ export function parseLanes(blocks: RawBlock[], scale: Scale): LanesResult {
       const r = parseTimelineLane(b.args.trim(), b.body, b.startLine, scale);
       if (r.error) errors.push(r.error);
       else if (r.timeline) lanes.timelines.push(r.timeline);
+    }
+    if (b.keyword === "bend") {
+      const r = parseBendLane(b.args.trim(), b.body, b.startLine);
+      if (r.error) errors.push(r.error);
+      else if (r.lane) lanes.bends.push(r.lane);
     }
   }
   return { lanes: blocks.length > 0 ? lanes : undefined, errors };

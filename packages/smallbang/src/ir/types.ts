@@ -2,7 +2,7 @@ export type Step =
   | { type: "rest" }
   | { type: "hold" }
   | { type: "hit"; velocity: number; roll?: number; prob?: number }
-  | { type: "note"; pitches: number[]; velocity: number; roll?: number; prob?: number }
+  | { type: "note"; pitches: number[]; velocity: number; roll?: number; prob?: number; glideTo?: number }
   | { type: "cycle"; options: Step[] }
   | { type: "choice"; options: Step[] };
 
@@ -120,6 +120,9 @@ export interface Trigger {
   // Glide source (portamento): for note triggers only, the first pitch (MIDI) of the most recent
   // earlier note trigger on the same row within the same section instance. Absent = no slide.
   glideFrom?: number;
+  // Inline glide target (note triggers only): MIDI to slide TO across the gate, from the `A->B`
+  // token. Mirrors glideFrom but ramps the playback frequency forward to this pitch. Absent = none.
+  glideTo?: number;
   // Sub-step expansion (roll/arp): this trigger is sub-hit `i` of `n` within its step.
   // Offset within the step is the fraction i/n of one step duration. Absent = on the beat.
   sub?: { i: number; n: number };

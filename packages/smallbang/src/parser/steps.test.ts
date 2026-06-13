@@ -252,3 +252,13 @@ describe("Hz literal", () => {
     expect(parseRowToken("<0Hz>", DEFAULT_SCALE)).toMatchObject({ error: expect.stringContaining("Hz value must be positive") });
   });
 });
+
+describe("inline glide ->", () => {
+  it("E4->G4 is a note with a glide target", () => {
+    const r = parseRowToken("E4->G4", DEFAULT_SCALE);
+    if (r && "steps" in r && r.steps[0].type === "note") {
+      expect(r.steps[0].pitches[0]).toBe(64);     // E4
+      expect(r.steps[0].glideTo).toBe(67);        // G4
+    } else { throw new Error("expected a note step"); }
+  });
+});

@@ -71,6 +71,14 @@ export function parseStepToken(token: string, scale: Scale = DEFAULT_SCALE): Ste
   if (token === "o") return { type: "hit", velocity: GHOST };
   if (token === "x") return { type: "hit", velocity: HIT };
   if (token === "X") return { type: "hit", velocity: ACCENT };
+  // Inline glide `A->B`: a note on the FROM pitch that slides toward the TO pitch over its gate.
+  const glide = token.split("->");
+  if (glide.length === 2) {
+    const from = atomToMidi(glide[0], scale);
+    const to = atomToMidi(glide[1], scale);
+    if (from === null || to === null || typeof from === "object" || typeof to === "object") return null;
+    return { type: "note", pitches: [from], velocity: HIT, glideTo: to };
+  }
   // note / degree / chord (parts joined by "+")
   const parts = token.split("+");
   const pitches: number[] = [];

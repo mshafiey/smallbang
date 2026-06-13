@@ -114,6 +114,7 @@ function expandStep(
   const mk = (s: Step, sub?: { i: number; n: number }): Trigger => {
     const t: Trigger = { name: track.name, kind: track.kind, step: s, gateSteps };
     if (glideFrom !== undefined) t.glideFrom = glideFrom;
+    if (s.type === "note" && s.glideTo !== undefined) t.glideTo = s.glideTo;
     if (sub) t.sub = sub;
     return t;
   };

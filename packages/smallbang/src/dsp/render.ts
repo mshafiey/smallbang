@@ -14,6 +14,7 @@ import { Compressor } from "./compressor";
 import { DuckFollower, offlineDuckGain } from "./duck";
 import { TempoMap } from "../engine/tempoMap";
 import { buildTimelineTriggers } from "../engine/timelineTriggers";
+import { ParamCurve } from "./param";
 
 export interface RenderOptions {
   sampleRate?: number;                     // default 44100
@@ -102,6 +103,24 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
     duckEnv = follower.precompute(totalSamples);
   }
 
+  // Bend lanes: build a per-target semitone ParamCurve in ABSOLUTE render seconds (beats → seconds
+  // via the active tempo map, constant fallback when no tempo lane). Voices matching lane.target
+  // multiply their frequency by 2^(value/12). Built only when bend lanes exist, so songs without
+  // them allocate nothing and render byte-identically.
+  const bendByTarget = new Map<string, ParamCurve>();
+  if (ir.lanes?.bends?.length) {
+    const bendMap = tempoMap ?? new TempoMap(ir.bpm, []);
+    for (const lane of ir.lanes.bends) {
+      const curve = new ParamCurve(0);
+      for (const p of lane.points) {
+        const t = bendMap.beatToSeconds(p.beat);
+        if (p.interp === "step") curve.setValueAtTime(p.value, t);
+        else curve.linearRampToValueAtTime(p.value, t);
+      }
+      bendByTarget.set(lane.target, curve);
+    }
+  }
+
   const specCache = new Map<string, InstrumentSpec>();
   for (let i = 0; i < frames.length; i++) {
     for (const trig of frames[i].triggers) {
@@ -118,12 +137,18 @@ export function renderSongToSamples(ir: SongIR, opts: RenderOptions = {}): [Floa
       const freqs = step.type === "note" ? step.pitches.map((p) => midiToFreq(p) * freqScale) : [undefined];
       const gateSeconds = trig.gateSteps * stepDur;
       const glideFromFreq = trig.glideFrom != null ? midiToFreq(trig.glideFrom) : undefined;
+      // Inline `->` glide target: slide this note's frequency forward to glideTo across the gate.
+      const glideToFreq = trig.glideTo != null ? midiToFreq(trig.glideTo) : undefined;
+      // Bend curve for this row (absolute render seconds); voice converts local→absolute via startTimeSec.
+      const bendCurve = bendByTarget.get(trig.name);
       // Per-voice duck gain closure (only when this voice ducks and a kick env exists).
       const duckGain = duckEnv ? offlineDuckGain(duckEnv, spec.duck ?? 0) : undefined;
+      const off0 = startOf(i, trig);
+      const startTimeSec = off0 / sampleRate;
       for (const freq of freqs) {
-        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, duckGain, cutoffScale: trig.cutoffScale });
+        const voice = makeVoice(spec, sampleRate, getSample, noise, freq, velocity, { gateSeconds, glideFromFreq, glideToFreq, bendCurve, startTimeSec, duckGain, cutoffScale: trig.cutoffScale });
         if (!voice) continue;
-        let off = startOf(i, trig);
+        let off = off0;
         while (voice.render(masterL, masterR, delaySend, reverbSend, off, CHUNK)) off += CHUNK;
       }
     }

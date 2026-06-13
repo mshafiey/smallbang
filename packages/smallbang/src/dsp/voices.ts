@@ -53,7 +53,15 @@ export function makeVoice(
   noise: Float32Array,
   freq?: number,
   velocity = 1,
-  opts?: { gateSeconds?: number; glideFromFreq?: number; duckGain?: (absSampleIndex: number) => number; cutoffScale?: number },
+  opts?: {
+    gateSeconds?: number;
+    glideFromFreq?: number;
+    glideToFreq?: number;
+    bendCurve?: ParamCurve;
+    startTimeSec?: number;
+    duckGain?: (absSampleIndex: number) => number;
+    cutoffScale?: number;
+  },
 ): Voice | null {
   const sr = sampleRate;
   const vel = velocity;
@@ -270,6 +278,20 @@ export function makeVoice(
   const gliding = glideTime > 0 && fromFreq != null;
   const glideSpan = gliding ? Math.min(glideTime, gate) : 0;
 
+  // Inline glide target (`A->B` token): ramp the playback frequency FORWARD from this note's base
+  // (oscFreq) to glideToFreq, mirroring the glideFrom ramp above. octaveShift applies to the target
+  // endpoint too. When spec.glide is set, honor it (min with gate); otherwise slide across the whole
+  // gate so the inline `->` is audible by default. Absent glideToFreq leaves the path unchanged.
+  const toFreq = opts?.glideToFreq != null ? opts.glideToFreq * octaveMul : undefined;
+  const glidingTo = toFreq != null;
+  const glideToSpan = glidingTo ? (glideTime > 0 ? Math.min(glideTime, gate) : gate) : 0;
+
+  // Bend lane: a per-target semitone curve (built in ABSOLUTE render seconds). The voice converts
+  // its local time `t` to absolute time via startTimeSec, evaluates the curve, and multiplies the
+  // frequency by 2^(semitones/12). Absent curve leaves the path byte-identical.
+  const bendCurve = opts?.bendCurve;
+  const startTimeSec = opts?.startTimeSec ?? 0;
+
   // Per-sample base frequency (handles glide, then vibrato). Shared by the plain and extended
   // paths; vibrato only ever runs on the extended path (vibAmt > 0 forces plainSynth = false), so
   // the plain path stays byte-identical.
@@ -279,10 +301,20 @@ export function makeVoice(
     else f = glideSpan <= 0 || t >= glideSpan
       ? oscFreq
       : fromFreq! + (oscFreq - fromFreq!) * (t / glideSpan);
+    // Inline forward glide: oscFreq -> toFreq across glideToSpan, then hold at toFreq.
+    if (glidingTo) {
+      f = glideToSpan <= 0 || t >= glideToSpan
+        ? toFreq!
+        : oscFreq + (toFreq! - oscFreq) * (t / glideToSpan);
+    }
     if (vibAmt > 0) {
       const fade = Math.min(1, t / 0.3);
       const cents = 40 * vibAmt * Math.sin(2 * Math.PI * 5.5 * t) * fade;
       f *= Math.pow(2, cents / 1200);
+    }
+    // Bend: multiply by 2^(semitones/12) at this voice's absolute render time.
+    if (bendCurve) {
+      f *= Math.pow(2, bendCurve.valueAt(startTimeSec + t) / 12);
     }
     return f;
   };
