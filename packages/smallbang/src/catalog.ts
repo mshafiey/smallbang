@@ -6,6 +6,7 @@ import { PRESETS, KITS } from "./sounds/presets";
 import { SAMPLES } from "./sounds/samples";
 import { LANE_KEYWORDS } from "./parser/blocks";
 import { PACK_KEYWORDS } from "./parser/pack";
+import { PROJECT_KEYWORDS } from "./parser/project";
 import { CC_ALIASES } from "./engine/ccMap";
 
 export interface LanguageCatalog {
@@ -18,6 +19,7 @@ export interface LanguageCatalog {
   samples: string[];
   lanes: { keyword: string; syntax: string }[];
   samplePack: { keyword: string; syntax: string }[];
+  projectKeywords: { keyword: string; syntax: string }[];
   autoAliases: { name: string; cc: number; param?: string }[];
   tokenModifiers: { token: string; meaning: string }[];
 }
@@ -73,6 +75,22 @@ const PACK_SYNTAX: Record<string, string> = {
   amp: "amp adsr ATTACK DECAY SUSTAIN RELEASE (seconds, sustain 0-1)",
 };
 
+// Per-keyword one-line syntax sketch for the multi-layer project grammar (catalog-only metadata,
+// keyed by the project keyword). Drift-guarded against PROJECT_KEYWORDS in catalog.test.ts.
+const PROJECT_SYNTAX: Record<string, string> = {
+  layer: 'layer NAME = "song.track"  |  layer NAME = clip "audio.wav" at TIME [options]',
+  clip: 'clip "file.wav|mp3" at TIME (audio-clip layer; placed at natural length, no time-stretch)',
+  mix: "mix (block; indented lines: NAME gain DB pan -1..1)",
+  master: "master limit DB (master-bus ceiling, e.g. -1dB)",
+  at: "at BEAT  |  at SECONDSs (clip placement time; bare number = beats, `s` suffix = seconds)",
+  gain: "gain DB (per-layer level in decibels; 0 = unity, -6dB ≈ half)",
+  pan: "pan -1..1 (equal-power; -1 hard left, 0 center, +1 hard right)",
+  fade: "fade in|out SECONDSs (linear clip fade at the start/end)",
+  trim: "trim STARTBEAT ENDBEAT (keep only this beat window of the clip)",
+  loop: "loop (repeat the trimmed clip to fill its trim window)",
+  limit: "limit DB (master ceiling value; used as `master limit DB`)",
+};
+
 // Machine-readable vocabulary of the `.track` language, derived from the same tables the
 // parser executes (HEADER_KEYWORDS, WAVES, PARAM_KEYS, LANE_KEYWORDS, CC_ALIASES) and the real
 // sound registries, so the catalog cannot drift from what the engine actually supports.
@@ -86,6 +104,7 @@ export const LANGUAGE_CATALOG: LanguageCatalog = {
   samples: Object.keys(SAMPLES),
   lanes: LANE_KEYWORDS.map((k) => ({ keyword: k, syntax: LANE_SYNTAX[k] })),
   samplePack: PACK_KEYWORDS.map((k) => ({ keyword: k, syntax: PACK_SYNTAX[k] })),
+  projectKeywords: PROJECT_KEYWORDS.map((k) => ({ keyword: k, syntax: PROJECT_SYNTAX[k] })),
   autoAliases: Object.entries(CC_ALIASES).map(([name, t]) => ({ name, cc: t.cc, param: t.param })),
   tokenModifiers: [
     { token: "@N", meaning: "numeric velocity 0-127 suffix on a hit/note" },

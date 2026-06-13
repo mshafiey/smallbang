@@ -1091,7 +1091,65 @@ approximation, consistent between offline render and live transport.)
 
 ---
 
-## 17. One-screen cheat sheet
+## 17. Multi-layer projects
+
+A **project** stacks several pieces of audio into one mix: any number of **note layers** (each a
+reference to a `.track` song) and **audio-clip layers** (a placed `.wav`/`.mp3`). Each layer gets a
+per-layer level (in decibels) and an equal-power pan, and the whole mix passes through a master
+limiter. A project file is its own little grammar — it is **not** a song, so you parse it with
+`parseProject(text)` (and render it with `renderProject(spec, resolve, opts)`), not `parseTrack`.
+
+```text
+# song.track  (a project file)
+bpm 120
+
+layer drums  = "drums.track"            # note layer: render this song
+layer bass   = "bass.track"
+layer vocal  = clip "vocal.wav" at 0    # clip layer: place this audio at beat 0
+layer riser  = clip "riser.mp3" at 28 gain -6dB
+
+mix
+  drums gain 0     pan 0
+  bass  gain -2dB  pan 0
+  vocal gain -3dB  pan 0.2
+
+master limit -1dB
+```
+
+**`layer NAME = "file.track"`** — a *note layer*. The host resolves `file.track` to its source, it
+is parsed + rendered like any standalone song, then mixed in.
+
+**`layer NAME = clip "file.wav|mp3" at TIME [options]`** — a *clip layer*. The host resolves the file
+to decoded audio (WAV is decoded by the engine; mp3/other arrive pre-decoded). The clip is placed at
+`TIME` and **played at its natural length — clips are never time-stretched** to fit the tempo. `TIME`
+is **beats** by default (`at 28`) or **seconds** with an `s` suffix (`at 1.5s`).
+
+Clip `options` (all optional, in any order):
+
+| option        | meaning                                                              |
+|---------------|----------------------------------------------------------------------|
+| `gain DB`     | level in decibels (see below)                                        |
+| `pan P`       | equal-power pan, `-1`..`1`                                            |
+| `fade in S`   | linear fade-in over `S` seconds (e.g. `fade in 0.5s`)                |
+| `fade out S`  | linear fade-out over the last `S` seconds                            |
+| `trim A B`    | keep only beats `A`..`B` of the clip (silences the rest)             |
+| `loop`        | repeat the trimmed clip to fill its trim window (no-op without `trim`)|
+
+**`mix`** — an indented block of per-layer overrides: `NAME gain DB pan P`. This is the same
+`gain`/`pan` you can write inline on a clip; the `mix` block is the convenient place to set them for
+note layers (and to override clip layers).
+
+**`gain` is in decibels.** `gain 0` is unity, `gain -6dB` is ~half the amplitude, very negative is
+near-silent. The `dB` suffix is optional in the mix context — a bare number is read as dB
+(`gain -2` == `gain -2dB`).
+
+**`pan` is equal-power.** `pan 0` is centered, `pan -1` is hard left, `pan 1` is hard right;
+intermediate values keep perceived loudness roughly constant across the stereo field.
+
+**`master limit DB`** — a master-bus limiter that holds the output below a ceiling of `DB` dBFS
+(e.g. `master limit -1dB`), so a hot stack of layers won't clip.
+
+## 18. One-screen cheat sheet
 
 ```text
 # comment            whole line only — NO end-of-line comments

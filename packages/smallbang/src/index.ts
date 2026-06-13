@@ -5,6 +5,10 @@
 export { parseTrack } from "./parser/parser";
 export type { ParseError, ParseResult } from "./parser/errors";
 
+export { parseProject, isProject } from "./parser/project";
+export { renderProject } from "./dsp/renderProject";
+export type { ProjectResolver } from "./dsp/renderProject";
+
 export { resolveSong } from "./engine/resolveSong";
 export type { Resolver, ResolveResult } from "./engine/resolveSong";
 
@@ -31,4 +35,5 @@ export type { LanguageCatalog } from "./catalog";
 
 export type {
   SongIR, Section, Track, Step, TrackKind, InstrumentSpec, VoiceType, Wave,
+  ProjectSpec, LayerSpec,
 } from "./ir/types";

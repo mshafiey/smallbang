@@ -7,6 +7,7 @@ import { SAMPLES } from "./sounds/samples";
 import { SCALE_FLAVOURS } from "./engine/notes";
 import { LANE_KEYWORDS } from "./parser/blocks";
 import { PACK_KEYWORDS } from "./parser/pack";
+import { PROJECT_KEYWORDS } from "./parser/project";
 import { CC_ALIASES } from "./engine/ccMap";
 
 // A minimal playable body so header-only sources still parse.
@@ -96,5 +97,19 @@ describe("catalog covers sample-pack keywords", () => {
   });
   it("pack keywords cannot drift from the parser's PACK_KEYWORDS", () => {
     expect(LANGUAGE_CATALOG.samplePack.map((k) => k.keyword).sort()).toEqual([...PACK_KEYWORDS].sort());
+  });
+});
+
+describe("catalog covers multi-layer project keywords", () => {
+  it("lists the project keywords in source order, each with a syntax sketch", () => {
+    expect(LANGUAGE_CATALOG.projectKeywords.map((k) => k.keyword)).toEqual([
+      "layer", "clip", "mix", "master", "at", "gain", "pan", "fade", "trim", "loop", "limit",
+    ]);
+    for (const k of LANGUAGE_CATALOG.projectKeywords) {
+      expect(k.syntax, `project keyword "${k.keyword}" needs a syntax sketch`).not.toBe("");
+    }
+  });
+  it("project keywords cannot drift from the parser's PROJECT_KEYWORDS", () => {
+    expect(LANGUAGE_CATALOG.projectKeywords.map((k) => k.keyword).sort()).toEqual([...PROJECT_KEYWORDS].sort());
   });
 });
