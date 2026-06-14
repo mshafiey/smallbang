@@ -1,9 +1,11 @@
 import type { ProjectStudio } from "@track/studio";
 import { referencedPacks } from "@track/studio";
+import type { PackStatus } from "smallbang";
 
 interface PanelBridge {
   pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null>;
   readProjectFile(rel: string): Promise<string | null>;
+  checkPacks(text: string): Promise<PackStatus[]>;
 }
 
 export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge): { render(): void } {
@@ -27,9 +29,15 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
       `<button data-add="clip">+ clip layer <small>.wav</small></button></div>` +
       `<div class="master">master limit <input type="range" min="-24" max="0" step="0.5" value="${m.master ?? 0}" data-master> <b>${m.master ?? "off"}${m.master != null ? " dB" : ""}</b></div>` +
       `<div class="ph" style="margin-top:16px"><span class="dot"></span>Assets</div>` +
-      `<div class="assethint">sample packs — accepted: a folder of <b>.wav</b> samples · loading arrives in the next update</div>` +
+      `<div class="assethint">sample packs — each lives in <b>packs/&lt;id&gt;/pack.track</b> with its <b>.wav</b> samples</div>` +
       `<div id="assetlist"><div class="assethint">scanning…</div></div>`;
     void renderAssets(token, m.layers.filter((l) => l.kind === "note"));
+  }
+  function packBadge(s: PackStatus | undefined): string {
+    if (!s) return `<span class="tag notloaded" title="save the project (.sb) to resolve packs">unsaved</span>`;
+    if (s.ok) return `<span class="tag loaded">loaded</span>`;
+    const label = s.reason === "missing" ? "not found" : s.reason === "parse-error" ? "manifest error" : "samples missing";
+    return `<span class="tag notloaded" title="${esc(s.detail ?? label)}">${label}</span>`;
   }
   async function renderAssets(token: number, noteLayers: { name: string; file: string }[]): Promise<void> {
     const byPack = new Map<string, string[]>();
@@ -40,11 +48,13 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
     }
     const list = el.querySelector("#assetlist");
     if (!list || token !== renderToken) return; // superseded by a newer render
-    list.innerHTML = byPack.size === 0
-      ? `<div class="assethint">No sample packs referenced.</div>`
-      : [...byPack.entries()].map(([pack, refs]) =>
-          `<div class="lrow"><div class="lname">${esc(pack)} <span class="tag">pack</span><small>needed by ${esc(refs.join(", "))}</small></div>` +
-          `<span class="tag notloaded">not loaded</span></div>`).join("");
+    if (byPack.size === 0) { list.innerHTML = `<div class="assethint">No sample packs referenced.</div>`; return; }
+    const status = await bridge.checkPacks(studio.text());
+    if (token !== renderToken) return; // superseded during the checkPacks await
+    const byId = new Map(status.map((s) => [s.id, s]));
+    list.innerHTML = [...byPack.entries()].map(([pack, refs]) =>
+      `<div class="lrow"><div class="lname">${esc(pack)} <span class="tag">pack</span><small>needed by ${esc(refs.join(", "))}</small></div>` +
+      packBadge(byId.get(pack)) + `</div>`).join("");
   }
   // Commit on "change" (pointer release), not "input": each edit re-renders the panel, so reacting
   // per drag-tick would destroy the slider mid-drag. The native thumb still moves live during the drag.

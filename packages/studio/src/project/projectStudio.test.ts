@@ -56,4 +56,10 @@ describe("createProjectStudio", () => {
     expect(s.hasError()).toBe(true);
     expect(s.model().layers.length).toBe(2);
   });
+  it("text() returns the last text passed to setText", () => {
+    const { s } = studio();
+    expect(s.text()).toBe(SB);
+    s.setText("bpm 90\n");
+    expect(s.text()).toBe("bpm 90\n");
+  });
 });

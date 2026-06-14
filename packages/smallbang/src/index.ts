@@ -38,6 +38,13 @@ export type { LanguageCatalog } from "./catalog";
 
 export { midiToTrack, trackToMidi } from "./midi/index";
 
+export { referencedSamplePacks } from "./ir/referencedSamplePacks";
+
+export { parsePack } from "./parser/pack";
+export { loadPack, loadPacks } from "./loader/pack";
+export type { FileResolver, PackStatus, LoadPacksResult } from "./loader/pack";
+export type { PackSpec, SampledInstrument } from "./ir/types";
+
 export type {
   SongIR, Section, Track, Step, TrackKind, InstrumentSpec, VoiceType, Wave,
   ProjectSpec, LayerSpec, SourceSpan,

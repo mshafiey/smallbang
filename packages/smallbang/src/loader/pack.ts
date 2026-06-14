@@ -1,6 +1,7 @@
 import type { PackSpec, SampledInstrument, DecodedZone } from "../ir/types";
 import { decodeWav } from "../engine/wav";
 import { resampleLinear } from "../engine/resample";
+import { parsePack } from "../parser/pack";
 
 // A FileResolver is injected by the host (fs in Node, fetch in the browser). The engine
 // itself stays I/O-free: it never imports fs/fetch and only calls this resolver.
@@ -44,4 +45,42 @@ export async function loadPack(spec: PackSpec, resolve: FileResolver, sampleRate
   })));
   const release = spec.releaseFile ? await load(spec.releaseFile) : undefined;
   return { articulations, release, amp: spec.amp ?? DEFAULT_AMP };
+}
+
+export type PackStatus =
+  | { id: string; ok: true }
+  | { id: string; ok: false; reason: "missing" | "parse-error" | "missing-samples"; detail?: string };
+export interface LoadPacksResult { packs: Record<string, SampledInstrument>; status: PackStatus[] }
+
+// Resolve a set of pack ids to decoded SampledInstruments using injected resolvers (the engine
+// stays I/O-free). `readManifest` returns the pack.track text, or null when the pack folder/manifest
+// is absent. `resolveWav(id, file)` reads a sample (relative to that pack's folder); a throw means
+// the file is missing/unreadable. A pack that fails to resolve, parse, or whose samples are missing
+// is OMITTED from `packs` (so the engine renders it silent) and recorded in `status`. The `status`
+// order follows the input `ids`.
+export async function loadPacks(
+  ids: string[],
+  readManifest: (id: string) => Promise<string | null>,
+  resolveWav: (id: string, file: string) => Promise<ArrayBuffer | Uint8Array | Float32Array>,
+  sampleRate: number,
+): Promise<LoadPacksResult> {
+  const packs: Record<string, SampledInstrument> = {};
+  const status: PackStatus[] = [];
+  for (const id of ids) {
+    let manifest: string | null;
+    try { manifest = await readManifest(id); } catch { manifest = null; }
+    if (manifest == null) { status.push({ id, ok: false, reason: "missing" }); continue; }
+    const { spec, errors } = parsePack(manifest);
+    if (!spec || errors.length > 0) {
+      status.push({ id, ok: false, reason: "parse-error", detail: errors[0]?.message });
+      continue;
+    }
+    try {
+      packs[id] = await loadPack(spec, (f) => resolveWav(id, f), sampleRate);
+      status.push({ id, ok: true });
+    } catch (e) {
+      status.push({ id, ok: false, reason: "missing-samples", detail: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { packs, status };
 }

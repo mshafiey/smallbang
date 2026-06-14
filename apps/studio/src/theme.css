@@ -88,3 +88,4 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .block{padding:14px 22px;border-radius:8px;background:var(--cell);border:1px solid var(--line);font-size:13px;cursor:grab;user-select:none}
 .block .g{color:var(--dim);font-size:11px}
 .block:hover{border-color:var(--green)}
+.tag.loaded{border-color:#2f6a32;color:#7bd07e}

@@ -5,6 +5,7 @@ import { deriveProjectModel, serializeProject, serializeLayerLine, dbStr, type P
 export interface ProjectStudioOptions { onEdit: (edit: Edit) => void }
 export interface ProjectStudio {
   setText(text: string): void;
+  text(): string;
   model(): ProjectModel;
   hasError(): boolean;
   setGain(name: string, db: number): void;
@@ -18,12 +19,14 @@ export interface ProjectStudio {
 export function createProjectStudio(opts: ProjectStudioOptions): ProjectStudio {
   let model = deriveProjectModel("");
   let valid = false;
+  let raw = "";
   const reserialize = (m: ProjectModel): void => opts.onEdit({ replaceAll: serializeProject(m) });
   const patch = (name: string, f: (l: ProjectLayerRow) => ProjectLayerRow): ProjectModel =>
     ({ ...model, layers: model.layers.map((l) => (l.name === name ? f(l) : l)) });
   return {
-    setText(text) { const m = deriveProjectModel(text); valid = m.valid; if (m.valid) model = m; },
+    setText(text) { raw = text; const m = deriveProjectModel(text); valid = m.valid; if (m.valid) model = m; },
     model: () => model,
+    text: () => raw,
     hasError: () => !valid,
     setGain(name, db) {
       const l = model.layers.find((x) => x.name === name); if (!l) return;

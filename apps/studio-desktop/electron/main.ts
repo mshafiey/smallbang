@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 import { resolve as resolvePath, relative, isAbsolute } from "node:path";
-import { parseProject, renderProject, encodeWav, type ProjectResolver } from "smallbang";
+import { parseProject, parseTrack, renderProject, encodeWav, loadPacks, referencedSamplePacks, type ProjectResolver, type PackStatus } from "smallbang";
 import { addRecent } from "./recentFiles";
 
 // esbuild bundles this to CommonJS (.cjs); __dirname is the dist-electron/ folder at runtime.
@@ -41,6 +41,32 @@ function resolveSafe(baseDir: string, rel: string): string {
   const r = relative(base, full);
   if (r === "" || r.startsWith("..") || isAbsolute(r)) throw new Error(`layer path escapes project folder: ${rel}`);
   return full;
+}
+
+// Discover the sample packs referenced across a project's note layers and load them from disk.
+// Convention: a pack `id` lives at <baseDir>/packs/<id>/pack.track with its .wav files relative to
+// that folder. All reads go through resolveSafe (no path-escape). Returns the decoded packs (to feed
+// renderProject) plus per-pack status (for the Assets panel). Unresolved packs are simply omitted.
+async function resolveProjectPacks(projectText: string, baseDir: string, sampleRate: number) {
+  const { spec } = parseProject(projectText);
+  const ids = new Set<string>();
+  if (spec) {
+    for (const layer of spec.layers) {
+      if (layer.kind !== "note") continue;
+      try {
+        const text = await readFile(resolveSafe(baseDir, layer.file), "utf8");
+        const ir = parseTrack(text).ir;
+        if (ir) for (const id of referencedSamplePacks(ir)) ids.add(id);
+      } catch { /* unreadable note layer → skip; its packs just won't be discovered here */ }
+    }
+  }
+  const readManifest = async (id: string): Promise<string | null> => {
+    try { return await readFile(resolveSafe(baseDir, `packs/${id}/pack.track`), "utf8"); }
+    catch { return null; }
+  };
+  const resolveWav = async (id: string, file: string) =>
+    new Uint8Array(await readFile(resolveSafe(baseDir, `packs/${id}/${file}`)));
+  return loadPacks([...ids], readManifest, resolveWav, sampleRate);
 }
 
 async function doOpenPath(p: string): Promise<void> {
@@ -126,13 +152,20 @@ ipcMain.handle("studio:exportProject", async (_e, text: string) => {
     if (rel.toLowerCase().endsWith(".wav")) return new Uint8Array(await readFile(p));
     throw new Error(`Unsupported clip format (only .wav): ${rel}`);
   };
-  const [L, R] = await renderProject(spec, resolve);
+  const { packs } = await resolveProjectPacks(text, baseDir, 44100);
+  const [L, R] = await renderProject(spec, resolve, { packs });
   const wav = new Uint8Array(encodeWav([L, R], 44100));
   const def = basename(currentPath).replace(/\.sb$/i, "") + ".wav";
   const r = await dialog.showSaveDialog(win!, { defaultPath: def, filters: [{ name: "wav", extensions: ["wav"] }] });
   if (r.canceled || !r.filePath) return null;
   await writeFile(r.filePath, wav);
   return r.filePath;
+});
+
+ipcMain.handle("studio:checkPacks", async (_e, text: string): Promise<PackStatus[]> => {
+  if (!currentPath) return []; // unsaved project — no folder to resolve packs against
+  const { status } = await resolveProjectPacks(text, dirname(currentPath), 44100);
+  return status;
 });
 
 ipcMain.handle("studio:pickLayerFile", async (_e, kind: "note" | "clip") => {

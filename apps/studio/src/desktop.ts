@@ -1,6 +1,8 @@
 // The desktop file-glue. Active only when the Electron preload has injected window.studioBridge;
 // in the browser getBridge() returns undefined and the web localStorage workspace is used instead.
 
+import type { PackStatus } from "smallbang";
+
 export type MenuAction = "new" | "open" | "save" | "saveAs";
 
 export interface StudioBridge {
@@ -11,6 +13,7 @@ export interface StudioBridge {
   exportProject(text: string): Promise<string | null>;
   pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null>;
   readProjectFile(rel: string): Promise<string | null>;
+  checkPacks(text: string): Promise<PackStatus[]>;
   setDirty(dirty: boolean): void;
   onMenu(cb: (action: MenuAction, data?: { text: string; path: string }) => void): void;
 }
