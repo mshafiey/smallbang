@@ -9,7 +9,7 @@ export interface StudioBridge {
   save(text: string): Promise<string>;
   saveAs(text: string): Promise<string | null>;
   setDirty(dirty: boolean): void;
-  onMenu(cb: (action: string, data?: { text: string; path: string }) => void): void;
+  onMenu(cb: (action: MenuAction, data?: { text: string; path: string }) => void): void;
 }
 
 // Minimal editor surface wireDesktop needs — main.ts adapts the CodeMirror view to this.
