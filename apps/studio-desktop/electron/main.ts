@@ -135,6 +135,24 @@ ipcMain.handle("studio:exportProject", async (_e, text: string) => {
   return r.filePath;
 });
 
+ipcMain.handle("studio:pickLayerFile", async (_e, kind: "note" | "clip") => {
+  if (!currentPath) return null; // need the .sb folder to make a relative path
+  const ext = kind === "note" ? "track" : "wav";
+  const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: ext, extensions: [ext] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const baseDir = dirname(currentPath);
+  let rel: string;
+  try { rel = relative(baseDir, r.filePaths[0]); } catch { return null; }
+  if (rel.startsWith("..") || rel === "" || isAbsolute(rel)) return null; // must live under the project folder
+  rel = rel.split(/[\\/]/).join("/"); // forward slashes in the .sb
+  const name = basename(rel).replace(/\.(track|wav)$/i, "").replace(/[^A-Za-z0-9_]/g, "_");
+  return { name, rel };
+});
+ipcMain.handle("studio:readProjectFile", async (_e, rel: string) => {
+  if (!currentPath) return null;
+  try { return await readFile(resolveSafe(dirname(currentPath), rel), "utf8"); } catch { return null; }
+});
+
 app.whenReady().then(async () => {
   await loadRecent();
   buildMenu();

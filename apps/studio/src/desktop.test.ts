@@ -9,6 +9,8 @@ function stubBridge(over: Partial<StudioBridge> = {}): StudioBridge {
     save: vi.fn(async () => "/x/song.track"),
     saveAs: vi.fn(async () => "/x/new.track"),
     exportProject: vi.fn(async () => null),
+    pickLayerFile: vi.fn(async () => null),
+    readProjectFile: vi.fn(async () => null),
     setDirty: vi.fn(),
     onMenu: vi.fn(),
     ...over,
