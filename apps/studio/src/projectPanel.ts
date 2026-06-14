@@ -42,7 +42,9 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
           `<div class="lrow"><div class="lname">${pack} <span class="tag">pack</span><small>needed by ${refs.join(", ")}</small></div>` +
           `<span class="tag notloaded">not loaded</span></div>`).join("");
   }
-  el.addEventListener("input", (e) => {
+  // Commit on "change" (pointer release), not "input": each edit re-renders the panel, so reacting
+  // per drag-tick would destroy the slider mid-drag. The native thumb still moves live during the drag.
+  el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.gain) studio.setGain(t.dataset.gain, Number(t.value));
     else if (t.dataset.pan) studio.setPan(t.dataset.pan, Number(t.value));

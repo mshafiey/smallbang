@@ -29,7 +29,7 @@ describe("mountProjectPanel", () => {
     const s = fakeStudio();
     mountProjectPanel(el, s, { pickLayerFile: vi.fn(), readProjectFile: vi.fn(async () => null) } as any).render();
     const slider = el.querySelector('input[data-gain="vox"]') as HTMLInputElement;
-    slider.value = "-6"; slider.dispatchEvent(new Event("input", { bubbles: true }));
+    slider.value = "-6"; slider.dispatchEvent(new Event("change", { bubbles: true }));
     expect(s.setGain).toHaveBeenCalledWith("vox", -6);
   });
 });
