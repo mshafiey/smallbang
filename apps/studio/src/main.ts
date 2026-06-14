@@ -6,6 +6,7 @@ import { createStudio, applyEdit } from "@track/studio";
 import { loadWorkspace, saveWorkspace, setContent, type Workspace } from "./workspace";
 import { createTransport } from "./transport";
 import { mountGrid } from "./panels/grid";
+import { mountPiano } from "./panels/piano";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -45,6 +46,7 @@ const view = new EditorView({
 });
 
 renderers.push(mountGrid(document.getElementById("p-grid")!, studio).render);
+renderers.push(mountPiano(document.getElementById("p-piano")!, studio).render);
 
 refresh(ws.files[ws.active] ?? "");
 
