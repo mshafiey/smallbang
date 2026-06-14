@@ -16,6 +16,9 @@
     "dist": "npm run build && electron-builder",
     "test": "vitest run"
   },
+  "dependencies": {
+    "smallbang": "*"
+  },
   "devDependencies": {
     "electron": "^31.0.0",
     "electron-builder": "^24.13.3",

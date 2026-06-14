@@ -2,6 +2,8 @@ import { app, BrowserWindow, Menu, dialog, ipcMain } from "electron";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
+import { resolve as resolvePath, relative, isAbsolute } from "node:path";
+import { parseProject, renderProject, encodeWav, type ProjectResolver } from "smallbang";
 import { addRecent } from "./recentFiles";
 
 // esbuild bundles this to CommonJS (.cjs); __dirname is the dist-electron/ folder at runtime.
@@ -32,6 +34,15 @@ function setTitle(): void {
 
 function sendMenu(action: string, data?: unknown): void { win?.webContents.send("studio:menu", action, data); }
 
+// Resolve `rel` under baseDir, refusing absolute paths or any that escape the project folder.
+function resolveSafe(baseDir: string, rel: string): string {
+  const base = resolvePath(baseDir);
+  const full = resolvePath(base, rel);
+  const r = relative(base, full);
+  if (r === "" || r.startsWith("..") || isAbsolute(r)) throw new Error(`layer path escapes project folder: ${rel}`);
+  return full;
+}
+
 async function doOpenPath(p: string): Promise<void> {
   const text = await readFile(p, "utf8");
   currentPath = p; dirty = false;
@@ -41,7 +52,7 @@ async function doOpenPath(p: string): Promise<void> {
 }
 
 async function openDialog(): Promise<void> {
-  const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "track", extensions: ["track"] }] });
+  const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "smallBANG files", extensions: ["track", "sb"] }] });
   if (!r.canceled && r.filePaths[0]) await doOpenPath(r.filePaths[0]);
 }
 
@@ -85,7 +96,7 @@ ipcMain.handle("studio:resolveImport", async (_e, name: string) => {
 });
 ipcMain.handle("studio:save", async (_e, text: string) => {
   if (!currentPath) {
-    const r = await dialog.showSaveDialog(win!, { filters: [{ name: "track", extensions: ["track"] }] });
+    const r = await dialog.showSaveDialog(win!, { filters: [{ name: "smallBANG files", extensions: ["track", "sb"] }] });
     if (r.canceled || !r.filePath) return null;
     currentPath = r.filePath;
   }
@@ -94,13 +105,35 @@ ipcMain.handle("studio:save", async (_e, text: string) => {
   return currentPath;
 });
 ipcMain.handle("studio:saveAs", async (_e, text: string) => {
-  const r = await dialog.showSaveDialog(win!, { filters: [{ name: "track", extensions: ["track"] }] });
+  const r = await dialog.showSaveDialog(win!, { defaultPath: currentPath ?? undefined, filters: [{ name: "smallBANG files", extensions: ["track", "sb"] }] });
   if (r.canceled || !r.filePath) return null;
   currentPath = r.filePath; await writeFile(currentPath, text, "utf8");
   dirty = false; recent = addRecent(recent, currentPath); await persistRecent(); buildMenu(); setTitle();
   return currentPath;
 });
 ipcMain.on("studio:setDirty", (_e, d: boolean) => { dirty = d; setTitle(); });
+ipcMain.handle("studio:exportProject", async (_e, text: string) => {
+  if (!currentPath) throw new Error("Save the project (.sb) before exporting.");
+  const { spec, errors } = parseProject(text);
+  if (!spec || errors.length > 0) {
+    const f = errors[0];
+    throw new Error(f ? `Project error — line ${f.line}: ${f.message}` : "Invalid project file.");
+  }
+  const baseDir = dirname(currentPath);
+  const resolve: ProjectResolver = async (rel) => {
+    const p = resolveSafe(baseDir, rel);
+    if (rel.toLowerCase().endsWith(".track")) return await readFile(p, "utf8");
+    if (rel.toLowerCase().endsWith(".wav")) return new Uint8Array(await readFile(p));
+    throw new Error(`Unsupported clip format (only .wav): ${rel}`);
+  };
+  const [L, R] = await renderProject(spec, resolve);
+  const wav = new Uint8Array(encodeWav([L, R], 44100));
+  const def = basename(currentPath).replace(/\.sb$/i, "") + ".wav";
+  const r = await dialog.showSaveDialog(win!, { defaultPath: def, filters: [{ name: "wav", extensions: ["wav"] }] });
+  if (r.canceled || !r.filePath) return null;
+  await writeFile(r.filePath, wav);
+  return r.filePath;
+});
 
 app.whenReady().then(async () => {
   await loadRecent();
