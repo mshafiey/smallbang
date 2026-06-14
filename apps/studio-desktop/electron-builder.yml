@@ -1,0 +1,14 @@
+appId: ai.fastprompt.smallbang.studio
+productName: smallBANG Studio
+electronVersion: "31.7.7"
+directories:
+  output: release
+files:
+  - dist-electron/**
+  - renderer/**
+win:
+  target: nsis
+mac:
+  target: dmg
+linux:
+  target: AppImage

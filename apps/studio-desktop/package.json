@@ -2,6 +2,8 @@
   "name": "@track/studio-desktop",
   "private": true,
   "version": "1.0.0",
+  "description": "smallBANG Studio desktop app",
+  "author": "fastprompt",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
