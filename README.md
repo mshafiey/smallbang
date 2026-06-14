@@ -42,6 +42,7 @@ That's a real song. Paste it into the playground and press ▶.
 | [`apps/website`](apps/website) | The project website (English / فارسی) |
 | [`docs/language-tutorial.md`](docs/language-tutorial.md) | Learn the language from zero — kid-friendly |
 | [`docs/language-reference.md`](docs/language-reference.md) | The exhaustive spec, verified against the parser by tests |
+| [`docs/engine.md`](docs/engine.md) | The smallBANG engine: install, the headless API, live playback, projects, MIDI |
 | [`docs/learn/`](docs/learn) | A 15-lesson sound & music curriculum for beginners |
 | [`ai-skills/`](ai-skills) | Skills that teach AI assistants (Claude, Cursor) to write `.track` |
 

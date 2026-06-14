@@ -1,0 +1,56 @@
+---
+// One nav, used by every page (landing + docs) so the menu is identical everywhere.
+const base = import.meta.env.BASE_URL;
+const { active, lang = "en" } = Astro.props;
+const REPO = "https://github.com/fastprompt/smallbang";
+
+const labels = {
+  en: { home: "Home", tutorial: "Tutorial", reference: "Reference", engine: "Engine",
+        learn: "Learn", play: "Play", github: "GitHub" },
+  fa: { home: "خانه", tutorial: "آموزش", reference: "مرجع", engine: "موتور",
+        learn: "یادگیری", play: "پلی‌گراند", github: "گیت‌هاب" },
+};
+const t = labels[lang] ?? labels.en;
+
+const nav = [
+  { href: base, key: "home", label: t.home },
+  { href: `${base}tutorial/`, key: "tutorial", label: t.tutorial },
+  { href: `${base}reference/`, key: "reference", label: t.reference },
+  { href: `${base}engine/`, key: "engine", label: t.engine },
+  { href: `${base}learn/`, key: "learn", label: t.learn },
+  { href: `${base}play/`, key: "play", label: t.play },
+  { href: REPO, key: "github", label: t.github, external: true },
+];
+---
+<header class="site-header">
+  <a class="brand" href={base} title="smallBANG">
+    <img src={`${base}smallbang-logo.png`} alt="smallBANG" />
+  </a>
+  <nav class="nav" aria-label="Primary">
+    {nav.map((n) => (
+      <a
+        href={n.href}
+        class={active === n.key ? "on" : undefined}
+        aria-current={active === n.key ? "page" : undefined}
+        {...(n.external ? { target: "_blank", rel: "noopener" } : {})}
+      >{n.label}</a>
+    ))}
+  </nav>
+</header>
+
+<style>
+  .site-header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+    padding: 12px 24px; background: rgba(255,255,255,.92);
+    backdrop-filter: blur(6px); border-bottom: 1px solid #eee;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { height: 26px; width: auto; display: block; }
+  /* margin-inline-start keeps the nav on the trailing edge in both LTR and RTL */
+  .nav { display: flex; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
+  .nav a { text-decoration: none; color: #555; font-weight: 600; font-size: 14px;
+           padding: 6px 12px; border-radius: 7px; transition: color .15s, background .15s; }
+  .nav a:hover { color: #0b0a0a; background: #f4f4f4; }
+  .nav a.on { color: #fc7f2d; }
+</style>

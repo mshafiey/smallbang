@@ -1,14 +1,7 @@
 ---
 import Analytics from "../components/Analytics.astro";
-const base = import.meta.env.BASE_URL;
+import SiteHeader from "../components/SiteHeader.astro";
 const { title, description, active } = Astro.props;
-const nav = [
-  { href: base, label: "Home", key: "home" },
-  { href: `${base}tutorial/`, label: "Tutorial", key: "tutorial" },
-  { href: `${base}reference/`, label: "Reference", key: "reference" },
-  { href: `${base}learn/`, label: "Learn", key: "learn" },
-  { href: `${base}play/`, label: "Play", key: "play" },
-];
 ---
 <html lang="en">
   <head>
@@ -22,21 +15,6 @@ const nav = [
       * { box-sizing: border-box; }
       body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
              color: var(--ink); background: #fff; line-height: 1.65; }
-
-      /* ---- header / nav ---- */
-      .site-header {
-        position: sticky; top: 0; z-index: 10;
-        display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
-        padding: 14px 24px; background: rgba(255,255,255,.92);
-        backdrop-filter: blur(6px); border-bottom: 1px solid #eee;
-      }
-      .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
-      .brand img { height: 26px; width: auto; display: block; }
-      .nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
-      .nav a { text-decoration: none; color: #555; font-weight: 600; font-size: 14px;
-               padding: 6px 12px; border-radius: 7px; transition: color .15s, background .15s; }
-      .nav a:hover { color: var(--ink); background: #f4f4f4; }
-      .nav a.on { color: var(--orange); }
 
       /* ---- article / long-form typography ---- */
       .doc { max-width: 72ch; margin: 0 auto; padding: 40px 24px 80px; }
@@ -90,16 +68,7 @@ const nav = [
     </style>
   </head>
   <body>
-    <header class="site-header">
-      <a class="brand" href={base}>
-        <img src={`${base}smallbang-logo.png`} alt="smallBANG" />
-      </a>
-      <nav class="nav">
-        {nav.map((n) => (
-          <a href={n.href} class={active === n.key ? "on" : undefined}>{n.label}</a>
-        ))}
-      </nav>
-    </header>
+    <SiteHeader active={active} />
 
     <main class="doc">
       <slot />
