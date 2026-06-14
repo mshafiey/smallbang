@@ -1,0 +1,104 @@
+import "./theme.css";
+import { basicSetup } from "codemirror";
+import { EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
+import { createStudio, applyEdit } from "@track/studio";
+import { loadWorkspace, saveWorkspace, setContent, type Workspace } from "./workspace";
+import { createTransport } from "./transport";
+import { mountGrid } from "./panels/grid";
+import { mountPiano } from "./panels/piano";
+import { mountInspector } from "./panels/inspector";
+import { mountMixer } from "./panels/mixer";
+import { mountArrangement } from "./panels/arrangement";
+import { highlightGrid, clearGrid } from "./playhead";
+
+let ws: Workspace = loadWorkspace();
+let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
+let lastStep: { section: string; posInSection: number } | undefined;
+
+// Studio brain: a gesture's Edit is written straight back into the document (one undo step).
+const studio = createStudio({
+  onEdit: (edit) => {
+    const next = applyEdit(view.state.doc.toString(), edit);
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } });
+  },
+});
+
+const renderers: Array<() => void> = []; // panels register here (later tasks)
+function refresh(text: string): void {
+  studio.setText(text);
+  document.getElementById("badge")!.toggleAttribute("hidden", !studio.hasError());
+  for (const r of renderers) r();
+  void transport?.reparse(text);
+  if (lastStep) highlightGrid(studio, gridEl, lastStep.section, lastStep.posInSection);
+}
+
+const view = new EditorView({
+  parent: document.getElementById("editor")!,
+  state: EditorState.create({
+    doc: ws.files[ws.active] ?? "",
+    extensions: [
+      basicSetup,
+      EditorView.theme({ "&": { fontSize: "13px" }, ".cm-content": { fontFamily: "var(--mono)" } }, { dark: true }),
+      EditorView.updateListener.of((u) => {
+        if (!u.docChanged) return;
+        const text = u.state.doc.toString();
+        ws = setContent(ws, ws.active, text);
+        saveWorkspace(ws);
+        refresh(text);
+      }),
+    ],
+  }),
+});
+
+renderers.push(mountGrid(document.getElementById("p-grid")!, studio).render);
+renderers.push(mountPiano(document.getElementById("p-piano")!, studio).render);
+renderers.push(mountInspector(document.getElementById("p-inspector")!, studio).render);
+renderers.push(mountMixer(document.getElementById("p-mixer")!, studio).render);
+renderers.push(mountArrangement(document.getElementById("p-arrangement")!, studio).render);
+
+const gridEl = document.getElementById("p-grid")!;
+refresh(ws.files[ws.active] ?? "");
+
+createTransport(() => ws).then((t) => {
+  transport = t;
+  void t.reparse(view.state.doc.toString());
+  document.getElementById("play")!.addEventListener("click", () => void t.play());
+  document.getElementById("export")!.addEventListener("click", () => void t.exportWav());
+  t.onStep((s) => {
+    lastStep = { section: s.section, posInSection: s.posInSection };
+    highlightGrid(studio, gridEl, s.section, s.posInSection);
+    document.getElementById("step")!.textContent = `${s.section} · step ${s.step + 1}`;
+  });
+  document.getElementById("stop")!.addEventListener("click", () => { t.stop(); clearGrid(gridEl); lastStep = undefined; });
+});
+
+// Exposed for panels + tests.
+export { studio, view, renderers, refresh };
+
+document.querySelectorAll<HTMLElement>(".panel header").forEach((h) =>
+  h.addEventListener("click", () => h.parentElement!.classList.toggle("collapsed")));
+
+const gutter = document.getElementById("gutter")!, splitEl = document.getElementById("split")!;
+gutter.addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  const move = (ev: MouseEvent) => {
+    const pct = Math.min(70, Math.max(20, (ev.clientX / splitEl.clientWidth) * 100));
+    splitEl.style.gridTemplateColumns = `${pct}% 6px 1fr`;
+  };
+  const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
+  window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+});
+
+const exampleModules = import.meta.glob("../../../packages/smallbang/examples/*.track", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const sel = document.getElementById("examples") as HTMLSelectElement;
+for (const [path, src] of Object.entries(exampleModules)) {
+  const key = path.split("/").pop()!.replace(/\.track$/, "");
+  const o = document.createElement("option"); o.value = key; o.textContent = key; sel.appendChild(o);
+  (sel as any)["_" + key] = src;
+}
+sel.addEventListener("change", () => {
+  const src = (sel as any)["_" + sel.value];
+  if (src) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: src } });
+  sel.value = "";
+});

@@ -1,0 +1,45 @@
+:root{
+  --green:#2ee66e;--bg:#070a07;--panel:#0d120d;--panel2:#101810;--line:#1c281c;
+  --ink:#bfe6bf;--dim:#5f7d5f;--cell:#162216;--soft:#14401f;
+  --mono:ui-monospace,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body,#app{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
+#app{display:flex;flex-direction:column}
+#bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.logo{font-weight:800;text-shadow:0 0 8px rgba(46,230,110,.45)}.logo span{color:var(--green)}
+#bar button,#bar select{background:var(--cell);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 12px;font-family:var(--mono);cursor:pointer}
+#play{background:var(--green);color:#04140a;font-weight:700;border-color:var(--green);box-shadow:0 0 12px rgba(46,230,110,.5)}
+.pill{margin-left:auto;color:var(--dim);font-size:12px}
+.badge{color:#ffb86b;font-size:12px}
+#tabs{display:flex;gap:6px}.tab{font-size:12px;padding:4px 8px;border-radius:6px;background:var(--cell);border:1px solid var(--line);cursor:pointer}.tab.on{background:var(--green);color:#04140a}
+#split{flex:1;display:grid;grid-template-columns:40% 6px 1fr;min-height:0}
+#editor{overflow:auto;border-right:1px solid var(--line)}
+#editor .cm-editor{height:100%}
+#gutter{cursor:col-resize;background:var(--line)}
+#panels{overflow:auto;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-height:0}
+.panel.wide{grid-column:1 / -1}
+.panel header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;cursor:pointer;user-select:none}
+.panel .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.panel.collapsed .body{display:none}
+.body{padding:10px;overflow:auto}
+.row{display:grid;grid-template-columns:60px 1fr;align-items:center;gap:8px;margin-bottom:6px}
+.rname{font-size:12px;color:var(--dim)}
+.cells{display:grid;gap:3px}
+.cells button{height:22px;border:none;border-radius:4px;background:var(--cell);cursor:pointer;color:var(--dim);font-size:11px}
+.cells button.hit{background:var(--green)}.cells button.accent{background:var(--green);box-shadow:0 0 7px rgba(46,230,110,.6)}
+.cells button.ghost{background:var(--soft)}.cells button.locked{cursor:not-allowed;color:var(--dim)}
+.cells button.now{outline:2px solid #eaffea}
+.insts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{font-size:12px;padding:5px 10px;border-radius:7px;background:var(--cell);border:1px solid var(--line);color:var(--ink);cursor:pointer}.chip.sel{background:var(--green);color:#04140a}
+.params,.strips{display:flex;flex-wrap:wrap;gap:12px}
+.param{width:120px}.param label{font-size:11px;color:var(--dim);display:flex;justify-content:space-between}
+.param input{width:100%}
+.strip{width:80px;text-align:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px}
+.strip .nm{font-size:12px}.strip .ms{display:flex;gap:4px;justify-content:center;margin-top:6px}
+.strip .ms b{font-size:10px;padding:2px 6px;border-radius:4px;background:var(--cell);color:var(--dim);cursor:pointer}
+.strip .ms b.on{background:var(--green);color:#04140a}
+.blocks{display:flex;gap:8px;flex-wrap:wrap}
+.block{padding:12px 18px;border-radius:8px;background:var(--cell);border:1px solid var(--line);font-size:13px;cursor:grab}
