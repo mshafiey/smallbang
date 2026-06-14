@@ -1115,8 +1115,16 @@ per-layer level (in decibels) and an equal-power pan, and the whole mix passes t
 limiter. A project file is its own little grammar — it is **not** a song, so you parse it with
 `parseProject(text)` (and render it with `renderProject(spec, resolve, opts)`), not `parseTrack`.
 
+### Project files (`.sb`)
+
+A project is saved as a **`.sb`** file (the grammar shown below). The smallBANG Studio desktop app
+opens a `.sb` in *project mode* — edit/validate/save the project text and **Export Project WAV** (an
+offline mix via `renderProject`). v1 limits: clip layers must be **`.wav`** (mp3 is not yet decoded
+by the desktop exporter), live project playback is not supported (export only), and a note layer that
+uses a `sample "pack"` instrument renders that instrument silent until sample-pack assets ship.
+
 ```text
-# song.track  (a project file)
+# song.sb  (a project file)
 bpm 120
 
 layer drums  = "drums.track"            # note layer: render this song
