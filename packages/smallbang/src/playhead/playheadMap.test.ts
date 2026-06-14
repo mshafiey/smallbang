@@ -22,6 +22,7 @@ describe("buildPlayheadMap", () => {
     expect(cells[1].firing).toBe(false);
     expect(text.slice(cells[2].from, cells[2].to)).toBe("C2");
     expect(cells[2].firing).toBe(true);
+    expect(cells[3].firing).toBe(false);
   });
 
   it("gives a 32-token row 32 cells", () => {
@@ -65,9 +66,17 @@ describe("selectActiveCells", () => {
   });
 
   it("wraps posInSection per row length", () => {
-    const map = buildPlayheadMap("[a x1]\nkick  x..x\n"); // 4 cells
+    const map = buildPlayheadMap("[a x1]\nkick  x.x.\n"); // cells: x(0) .(1) x(2) .(3)
     const at5 = selectActiveCells(map, "a", 5)!;          // 5 % 4 = 1
     expect(at5.cells[0].firing).toBe(false);
+    expect(at5.cells[0].from).toBe(selectActiveCells(map, "a", 1)!.cells[0].from);
+  });
+
+  it("returns the section block range in sectionFrom/sectionTo", () => {
+    const text = "[a x1]\nkick  x..x\n";
+    const result = selectActiveCells(buildPlayheadMap(text), "a", 0)!;
+    expect(text.slice(result.sectionFrom, result.sectionFrom + 1)).toBe("[");
+    expect(result.sectionTo).toBeGreaterThan(result.sectionFrom);
   });
 
   it("returns null for an unknown section", () => {
