@@ -39,6 +39,7 @@ That's a real song. Paste it into the playground and press ▶.
 | [`packages/language-server`](packages/language-server) | The `.track` LSP — diagnostics, completions, hover, outline |
 | [`packages/vscode-extension`](packages/vscode-extension) | The VS Code extension (`smallbang-track`): `.track` syntax highlighting + the LSP |
 | [`apps/playground`](apps/playground) | The browser playground — live editing, multi-file workspace, WAV export |
+| [`apps/studio`](apps/studio) | The visual Studio web app — CodeMirror + the five sync'd panels, playback, WAV export |
 | [`apps/website`](apps/website) | The project website (English / فارسی) |
 | [`docs/language-tutorial.md`](docs/language-tutorial.md) | Learn the language from zero — kid-friendly |
 | [`docs/language-reference.md`](docs/language-reference.md) | The exhaustive spec, verified against the parser by tests |
