@@ -2,10 +2,10 @@ import { app, BrowserWindow, Menu, dialog, ipcMain } from "electron";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
-import { fileURLToPath } from "node:url";
 import { addRecent } from "./recentFiles";
 
-const here = dirname(fileURLToPath(import.meta.url));
+// esbuild bundles this to CommonJS (.cjs); __dirname is the dist-electron/ folder at runtime.
+const here = __dirname;
 const isDev = process.env.STUDIO_DEV === "1";
 
 let win: BrowserWindow | null = null;
@@ -70,7 +70,7 @@ function buildMenu(): void {
 async function createWindow(): Promise<void> {
   win = new BrowserWindow({
     width: 1440, height: 900, backgroundColor: "#070a07",
-    webPreferences: { preload: join(here, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   if (isDev) await win.loadURL("http://localhost:5173/");
   else await win.loadFile(join(here, "..", "renderer", "index.html"));

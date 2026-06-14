@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "main": "dist-electron/main.js",
+  "main": "dist-electron/main.cjs",
   "scripts": {
     "build:renderer": "npm run build -w @track/studio-app && node scripts/copy-renderer.mjs",
     "build:electron": "node esbuild.mjs",
