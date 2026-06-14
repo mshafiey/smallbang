@@ -69,7 +69,7 @@ const panelRenders: Record<string, () => void> = {
   mixer: mountMixer(document.getElementById("p-mixer")!, studio).render,
   arrangement: mountArrangement(document.getElementById("p-arrangement")!, studio).render,
 };
-let activeTab = "grid";
+let activeTab = document.querySelector("#ptabs .ptab.on")?.getAttribute("data-tab") ?? "grid";
 function renderActive(): void { panelRenders[activeTab]?.(); }
 document.querySelectorAll<HTMLElement>("#ptabs .ptab").forEach((btn) =>
   btn.addEventListener("click", () => {
@@ -77,7 +77,11 @@ document.querySelectorAll<HTMLElement>("#ptabs .ptab").forEach((btn) =>
     document.querySelectorAll("#ptabs .ptab").forEach((b) => b.classList.toggle("on", b === btn));
     document.querySelectorAll<HTMLElement>("#ptab-body .pane").forEach((p) => { p.hidden = p.dataset.pane !== activeTab; });
     renderActive();
-    if (activeTab !== "grid") clearGrid(gridEl);
+    if (activeTab === "grid") {
+      if (lastStep) highlightGrid(studio, gridEl, lastStep.section, lastStep.posInSection);
+    } else {
+      clearGrid(gridEl);
+    }
   }));
 
 const gridEl = document.getElementById("p-grid")!;
@@ -98,9 +102,6 @@ createTransport(() => ws).then((t) => {
 
 // Exposed for panels + tests.
 export { studio, view, refresh };
-
-document.querySelectorAll<HTMLElement>(".panel header").forEach((h) =>
-  h.addEventListener("click", () => h.parentElement!.classList.toggle("collapsed")));
 
 const gutter = document.getElementById("gutter")!, splitEl = document.getElementById("split")!;
 gutter.addEventListener("mousedown", (e) => {
