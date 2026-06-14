@@ -14,7 +14,12 @@
   "activationEvents": ["onLanguage:track"],
   "contributes": {
     "languages": [{ "id": "track", "extensions": [".track"], "aliases": ["smallBANG track", "track"], "configuration": "./language-configuration.json" }],
-    "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }]
+    "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }],
+    "commands": [{ "command": "smallbang-track.renderAndPlay", "title": "Render & Play current file", "category": "smallBANG", "icon": "$(play)" }],
+    "menus": {
+      "commandPalette": [{ "command": "smallbang-track.renderAndPlay", "when": "editorLangId == track" }],
+      "editor/title": [{ "command": "smallbang-track.renderAndPlay", "when": "editorLangId == track", "group": "navigation" }]
+    }
   },
   "scripts": {
     "compile": "tsc -p ./ --noEmit",
