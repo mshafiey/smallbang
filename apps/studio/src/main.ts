@@ -1,2 +1,46 @@
 import "./theme.css";
-console.log("smallBANG Studio booting…");
+import { basicSetup } from "codemirror";
+import { EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
+import { createStudio, applyEdit } from "@track/studio";
+import { loadWorkspace, saveWorkspace, setContent, type Workspace } from "./workspace";
+
+let ws: Workspace = loadWorkspace();
+
+// Studio brain: a gesture's Edit is written straight back into the document (one undo step).
+const studio = createStudio({
+  onEdit: (edit) => {
+    const next = applyEdit(view.state.doc.toString(), edit);
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } });
+  },
+});
+
+const renderers: Array<() => void> = []; // panels register here (later tasks)
+function refresh(text: string): void {
+  studio.setText(text);
+  document.getElementById("badge")!.toggleAttribute("hidden", !studio.hasError());
+  for (const r of renderers) r();
+}
+
+const view = new EditorView({
+  parent: document.getElementById("editor")!,
+  state: EditorState.create({
+    doc: ws.files[ws.active] ?? "",
+    extensions: [
+      basicSetup,
+      EditorView.theme({ "&": { fontSize: "13px" }, ".cm-content": { fontFamily: "var(--mono)" } }, { dark: true }),
+      EditorView.updateListener.of((u) => {
+        if (!u.docChanged) return;
+        const text = u.state.doc.toString();
+        ws = setContent(ws, ws.active, text);
+        saveWorkspace(ws);
+        refresh(text);
+      }),
+    ],
+  }),
+});
+
+refresh(ws.files[ws.active] ?? "");
+
+// Exposed for panels + tests.
+export { studio, view, renderers, refresh };
