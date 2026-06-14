@@ -143,7 +143,7 @@ ipcMain.handle("studio:pickLayerFile", async (_e, kind: "note" | "clip") => {
   const baseDir = dirname(currentPath);
   let rel: string;
   try { rel = relative(baseDir, r.filePaths[0]); } catch { return null; }
-  if (rel.startsWith("..") || rel === "") return null; // must live under the project folder
+  if (rel.startsWith("..") || rel === "" || isAbsolute(rel)) return null; // must live under the project folder
   rel = rel.split(/[\\/]/).join("/"); // forward slashes in the .sb
   const name = basename(rel).replace(/\.(track|wav)$/i, "").replace(/[^A-Za-z0-9_]/g, "_");
   return { name, rel };
