@@ -53,3 +53,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .rctl{display:flex;gap:4px}
 .rctl button{background:var(--cell);border:1px solid var(--line);color:var(--dim);border-radius:5px;width:26px;height:26px;cursor:pointer;font-family:var(--mono)}
 .tag{font-size:10px;padding:1px 6px;border-radius:10px;border:1px solid var(--line);color:var(--dim)}
+#panels{overflow:hidden;display:flex;flex-direction:column;padding:0}
+#ptabs{display:flex;gap:4px;padding:8px 10px 0;background:var(--panel2);border-bottom:1px solid var(--line);flex:0 0 auto}
+#ptabs .ptab{background:transparent;border:none;border-bottom:2px solid transparent;color:var(--dim);font-family:var(--mono);font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer}
+#ptabs .ptab.on{color:var(--green);border-bottom-color:var(--green)}
+#ptab-body{flex:1;min-height:0;overflow:auto;padding:12px}
+#ptab-body .pane[hidden]{display:none}

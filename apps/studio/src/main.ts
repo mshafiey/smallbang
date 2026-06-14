@@ -27,7 +27,6 @@ const studio = createStudio({
   },
 });
 
-const renderers: Array<() => void> = []; // panels register here (later tasks)
 let projectMode = false;
 let projectStudio: ProjectStudio | undefined;
 let projectPanelView: { render(): void } | undefined;
@@ -40,9 +39,9 @@ function refresh(text: string): void {
   }
   studio.setText(text);
   document.getElementById("badge")!.toggleAttribute("hidden", !studio.hasError());
-  for (const r of renderers) r();
+  renderActive();
   void transport?.reparse(text);
-  if (lastStep) highlightGrid(studio, gridEl, lastStep.section, lastStep.posInSection);
+  if (lastStep && activeTab === "grid") highlightGrid(studio, gridEl, lastStep.section, lastStep.posInSection);
 }
 
 const view = new EditorView({
@@ -63,11 +62,23 @@ const view = new EditorView({
   }),
 });
 
-renderers.push(mountGrid(document.getElementById("p-grid")!, studio).render);
-renderers.push(mountPiano(document.getElementById("p-piano")!, studio).render);
-renderers.push(mountInspector(document.getElementById("p-inspector")!, studio).render);
-renderers.push(mountMixer(document.getElementById("p-mixer")!, studio).render);
-renderers.push(mountArrangement(document.getElementById("p-arrangement")!, studio).render);
+const panelRenders: Record<string, () => void> = {
+  grid: mountGrid(document.getElementById("p-grid")!, studio).render,
+  piano: mountPiano(document.getElementById("p-piano")!, studio).render,
+  inspector: mountInspector(document.getElementById("p-inspector")!, studio).render,
+  mixer: mountMixer(document.getElementById("p-mixer")!, studio).render,
+  arrangement: mountArrangement(document.getElementById("p-arrangement")!, studio).render,
+};
+let activeTab = "grid";
+function renderActive(): void { panelRenders[activeTab]?.(); }
+document.querySelectorAll<HTMLElement>("#ptabs .ptab").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    activeTab = btn.dataset.tab!;
+    document.querySelectorAll("#ptabs .ptab").forEach((b) => b.classList.toggle("on", b === btn));
+    document.querySelectorAll<HTMLElement>("#ptab-body .pane").forEach((p) => { p.hidden = p.dataset.pane !== activeTab; });
+    renderActive();
+    if (activeTab !== "grid") clearGrid(gridEl);
+  }));
 
 const gridEl = document.getElementById("p-grid")!;
 refresh(ws.files[ws.active] ?? "");
@@ -79,14 +90,14 @@ createTransport(() => ws).then((t) => {
   document.getElementById("export")!.addEventListener("click", () => void t.exportWav());
   t.onStep((s) => {
     lastStep = { section: s.section, posInSection: s.posInSection };
-    highlightGrid(studio, gridEl, s.section, s.posInSection);
+    if (activeTab === "grid") highlightGrid(studio, gridEl, s.section, s.posInSection);
     document.getElementById("step")!.textContent = `${s.section} · step ${s.step + 1}`;
   });
   document.getElementById("stop")!.addEventListener("click", () => { t.stop(); clearGrid(gridEl); lastStep = undefined; });
 });
 
 // Exposed for panels + tests.
-export { studio, view, renderers, refresh };
+export { studio, view, refresh };
 
 document.querySelectorAll<HTMLElement>(".panel header").forEach((h) =>
   h.addEventListener("click", () => h.parentElement!.classList.toggle("collapsed")));

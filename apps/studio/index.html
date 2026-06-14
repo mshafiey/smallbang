@@ -23,11 +23,20 @@
       <div id="editor"></div>
       <div id="gutter"></div>
       <div id="panels">
-        <section class="panel" data-k="grid"><header><span class="dot"></span>Step grid</header><div class="body" id="p-grid"></div></section>
-        <section class="panel" data-k="piano"><header><span class="dot"></span>Piano roll</header><div class="body" id="p-piano"></div></section>
-        <section class="panel" data-k="inspector"><header><span class="dot"></span>Inspector</header><div class="body" id="p-inspector"></div></section>
-        <section class="panel" data-k="mixer"><header><span class="dot"></span>Mixer</header><div class="body" id="p-mixer"></div></section>
-        <section class="panel wide" data-k="arrangement"><header><span class="dot"></span>Arrangement</header><div class="body" id="p-arrangement"></div></section>
+        <div id="ptabs">
+          <button class="ptab on" data-tab="grid">Step grid</button>
+          <button class="ptab" data-tab="piano">Piano roll</button>
+          <button class="ptab" data-tab="inspector">Inspector</button>
+          <button class="ptab" data-tab="mixer">Mixer</button>
+          <button class="ptab" data-tab="arrangement">Arrangement</button>
+        </div>
+        <div id="ptab-body">
+          <div class="pane" data-pane="grid" id="p-grid"></div>
+          <div class="pane" data-pane="piano" id="p-piano" hidden></div>
+          <div class="pane" data-pane="inspector" id="p-inspector" hidden></div>
+          <div class="pane" data-pane="mixer" id="p-mixer" hidden></div>
+          <div class="pane" data-pane="arrangement" id="p-arrangement" hidden></div>
+        </div>
       </div>
       <div id="project-panel" hidden></div>
     </div>
