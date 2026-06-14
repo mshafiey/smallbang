@@ -4,7 +4,10 @@ import type { SourceSpan } from "smallbang";
 export interface TextEdit { line: number; startCol: number; endCol: number; text: string }
 // Insert `text` as a NEW line after `afterLine` (1-based; 0 = before the first line).
 export interface LineInsert { afterLine: number; text: string }
-export type Edit = TextEdit | LineInsert;
+export type Edit = TextEdit | LineInsert | ReplaceAll;
+// Replace the ENTIRE document (used by structural project edits that re-serialize a block).
+export interface ReplaceAll { replaceAll: string }
+export function isReplaceAll(e: Edit): e is ReplaceAll { return (e as ReplaceAll).replaceAll !== undefined; }
 
 export function isLineInsert(e: Edit): e is LineInsert {
   return (e as LineInsert).afterLine !== undefined;
@@ -15,6 +18,7 @@ export function spanToEdit(loc: SourceSpan, text: string): TextEdit {
 
 // Apply one edit (replacement or line-insert), preserving the document's existing line separators.
 export function applyEdit(text: string, edit: Edit): string {
+  if (isReplaceAll(edit)) return edit.replaceAll;
   const sep = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
   if (isLineInsert(edit)) {
