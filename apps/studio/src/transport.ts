@@ -9,11 +9,14 @@ export async function createTransport(getWs: () => Workspace): Promise<Transport
   const engine = await WorkletEngine.create(`${import.meta.env.BASE_URL}track-synth.js`);
   const resolve = makeResolver(getWs, fetchModule);
   let last: SongIR | undefined;
+  let reparseToken = 0;
   let stepCb: (s: { section: string; posInSection: number; step: number }) => void = () => {};
   engine.setOnStep((i) => stepCb({ section: i.section, posInSection: i.posInSection, step: i.step }));
   return {
     async reparse(text) {
+      const token = ++reparseToken;
       const { ir, errors } = await resolveSong(text, resolve);
+      if (token !== reparseToken) return; // a newer reparse superseded this one
       if (ir && errors.length === 0) { last = ir; engine.update(ir); }
     },
     async play() { if (last) { engine.load(last); await engine.play(); } },
