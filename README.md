@@ -6,6 +6,9 @@
 
 **Write music as plain text. Press play.**
 
+> **Beta · v1.0.0** — the language and engine are feature-complete and stable; we're
+> gathering feedback before the final 1.0 stamp.
+
 `.track` is a tiny, human-readable language for making music — simple enough for a
 10-year-old, expressive enough to rival live-coding systems. smallBANG is its engine:
 a zero-dependency TypeScript library that parses `.track` text and renders it to audio,

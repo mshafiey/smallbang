@@ -32,7 +32,7 @@ generated file.
 
 `.github/workflows/vscode-extension-release.yml` builds and publishes the `.vsix`:
 
-- **Release:** push a tag matching `vscode-v*` (e.g. `git tag vscode-v0.1.0 && git push origin vscode-v0.1.0`).
+- **Release:** push a tag matching `vscode-v*` (e.g. `git tag vscode-v1.0.0 && git push origin vscode-v1.0.0`).
   The workflow builds the bundles, runs `vsce package`, and attaches the `.vsix` to a GitHub
   Release for that tag (with auto-generated release notes).
 - **Dry run:** trigger the workflow manually (**Actions → Release VS Code Extension → Run workflow**)
