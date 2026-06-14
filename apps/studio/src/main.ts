@@ -10,6 +10,7 @@ import { mountPiano } from "./panels/piano";
 import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
+import { highlightGrid, clearGrid } from "./playhead";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -62,7 +63,41 @@ createTransport(() => ws).then((t) => {
   document.getElementById("play")!.addEventListener("click", () => void t.play());
   document.getElementById("stop")!.addEventListener("click", () => t.stop());
   document.getElementById("export")!.addEventListener("click", () => void t.exportWav());
+
+  const gridEl = document.getElementById("p-grid")!;
+  t.onStep((s) => {
+    highlightGrid(studio, gridEl, s.section, s.posInSection);
+    document.getElementById("step")!.textContent = `${s.section} · step ${s.step + 1}`;
+  });
+  document.getElementById("stop")!.addEventListener("click", () => clearGrid(gridEl));
 });
 
 // Exposed for panels + tests.
 export { studio, view, renderers, refresh };
+
+document.querySelectorAll<HTMLElement>(".panel header").forEach((h) =>
+  h.addEventListener("click", () => h.parentElement!.classList.toggle("collapsed")));
+
+const gutter = document.getElementById("gutter")!, splitEl = document.getElementById("split")!;
+gutter.addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  const move = (ev: MouseEvent) => {
+    const pct = Math.min(70, Math.max(20, (ev.clientX / splitEl.clientWidth) * 100));
+    splitEl.style.gridTemplateColumns = `${pct}% 6px 1fr`;
+  };
+  const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
+  window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+});
+
+const exampleModules = import.meta.glob("../../../packages/smallbang/examples/*.track", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const sel = document.getElementById("examples") as HTMLSelectElement;
+for (const [path, src] of Object.entries(exampleModules)) {
+  const key = path.split("/").pop()!.replace(/\.track$/, "");
+  const o = document.createElement("option"); o.value = key; o.textContent = key; sel.appendChild(o);
+  (sel as any)["_" + key] = src;
+}
+sel.addEventListener("change", () => {
+  const src = (sel as any)["_" + sel.value];
+  if (src) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: src } });
+  sel.value = "";
+});
