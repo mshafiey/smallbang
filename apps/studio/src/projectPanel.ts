@@ -1,0 +1,74 @@
+import type { ProjectStudio } from "@track/studio";
+import { referencedPacks } from "@track/studio";
+
+interface PanelBridge {
+  pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null>;
+  readProjectFile(rel: string): Promise<string | null>;
+}
+
+export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge): { render(): void } {
+  function rowHTML(l: { name: string; kind: string; file: string; gain: number; pan: number }, i: number, n: number): string {
+    return `<div class="lrow"><div class="lname">${l.name} <span class="tag">${l.kind}</span><small>${l.file}</small></div>` +
+      `<input type="range" min="-24" max="6" step="0.5" value="${l.gain}" data-gain="${l.name}" title="gain ${l.gain}dB">` +
+      `<input type="range" class="panr" min="-1" max="1" step="0.05" value="${l.pan}" data-pan="${l.name}" title="pan ${l.pan}">` +
+      `<div class="rctl"><button data-up="${l.name}" ${i === 0 ? "disabled" : ""}>↑</button>` +
+      `<button data-down="${l.name}" ${i === n - 1 ? "disabled" : ""}>↓</button>` +
+      `<button data-rm="${l.name}">✕</button></div></div>`;
+  }
+  function render(): void {
+    const m = studio.model();
+    el.innerHTML =
+      `<div class="ph"><span class="dot"></span>Layers</div>` +
+      m.layers.map((l, i) => rowHTML(l, i, m.layers.length)).join("") +
+      `<div class="add"><button data-add="note">+ note layer <small>.track</small></button>` +
+      `<button data-add="clip">+ clip layer <small>.wav</small></button></div>` +
+      `<div class="master">master limit <input type="range" min="-24" max="0" step="0.5" value="${m.master ?? 0}" data-master> <b>${m.master ?? "off"}${m.master != null ? " dB" : ""}</b></div>` +
+      `<div class="ph" style="margin-top:16px"><span class="dot"></span>Assets</div>` +
+      `<div class="assethint">sample packs — accepted: a folder of <b>.wav</b> samples · loading arrives in the next update</div>` +
+      `<div id="assetlist"><div class="assethint">scanning…</div></div>`;
+    void renderAssets(m.layers.filter((l) => l.kind === "note"));
+  }
+  async function renderAssets(noteLayers: { name: string; file: string }[]): Promise<void> {
+    const byPack = new Map<string, string[]>();
+    for (const l of noteLayers) {
+      const text = await bridge.readProjectFile(l.file);
+      if (!text) continue;
+      for (const p of referencedPacks(text)) { byPack.set(p, [...(byPack.get(p) ?? []), l.name]); }
+    }
+    const list = el.querySelector("#assetlist"); if (!list) return;
+    list.innerHTML = byPack.size === 0
+      ? `<div class="assethint">No sample packs referenced.</div>`
+      : [...byPack.entries()].map(([pack, refs]) =>
+          `<div class="lrow"><div class="lname">${pack} <span class="tag">pack</span><small>needed by ${refs.join(", ")}</small></div>` +
+          `<span class="tag notloaded">not loaded</span></div>`).join("");
+  }
+  el.addEventListener("input", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.gain) studio.setGain(t.dataset.gain, Number(t.value));
+    else if (t.dataset.pan) studio.setPan(t.dataset.pan, Number(t.value));
+    else if (t.hasAttribute("data-master")) studio.setMaster(Number(t.value));
+  });
+  el.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
+    if (!b) return;
+    const m = studio.model();
+    if (b.dataset.rm) studio.removeLayer(b.dataset.rm);
+    else if (b.dataset.up || b.dataset.down) {
+      const name = (b.dataset.up ?? b.dataset.down)!;
+      const order = m.layers.map((l) => l.name);
+      const i = order.indexOf(name); const j = b.dataset.up ? i - 1 : i + 1;
+      if (j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      studio.reorderLayers(order);
+    } else if (b.dataset.add) {
+      const kind = b.dataset.add as "note" | "clip";
+      void bridge.pickLayerFile(kind).then((r) => {
+        if (!r) return;
+        const taken = new Set(m.layers.map((l) => l.name));
+        let name = r.name || kind; let k = 2; while (taken.has(name)) name = `${r.name}_${k++}`;
+        studio.addLayer(kind, name, r.rel);
+      });
+    }
+  });
+  return { render };
+}

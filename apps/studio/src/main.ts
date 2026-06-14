@@ -2,7 +2,8 @@ import "./theme.css";
 import { basicSetup } from "codemirror";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { createStudio, applyEdit } from "@track/studio";
+import { createStudio, applyEdit, createProjectStudio } from "@track/studio";
+import type { ProjectStudio } from "@track/studio";
 import { loadWorkspace, saveWorkspace, setContent, type Workspace } from "./workspace";
 import { createTransport } from "./transport";
 import { mountGrid } from "./panels/grid";
@@ -11,8 +12,8 @@ import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
 import { highlightGrid, clearGrid } from "./playhead";
-import { parseProject } from "smallbang";
 import { getBridge, wireDesktop, isProjectPath, type EditorPort } from "./desktop";
+import { mountProjectPanel } from "./projectPanel";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -28,11 +29,14 @@ const studio = createStudio({
 
 const renderers: Array<() => void> = []; // panels register here (later tasks)
 let projectMode = false;
+let projectStudio: ProjectStudio | undefined;
+let projectPanelView: { render(): void } | undefined;
 function refresh(text: string): void {
   if (projectMode) {
-    const { errors } = parseProject(text);
-    document.getElementById("badge")!.toggleAttribute("hidden", errors.length === 0);
-    return; // project mode: validate as a project, skip the song studio + playback
+    projectStudio?.setText(text);
+    document.getElementById("badge")!.toggleAttribute("hidden", !projectStudio || !projectStudio.hasError());
+    projectPanelView?.render();
+    return;
   }
   studio.setText(text);
   document.getElementById("badge")!.toggleAttribute("hidden", !studio.hasError());
@@ -120,10 +124,17 @@ if (desktopBridge) {
   const tabsEl = document.getElementById("tabs");
   if (tabsEl) tabsEl.style.display = "none"; // native files, not in-app tabs
 
+  const projectPanelEl = document.getElementById("project-panel")!;
+  projectStudio = createProjectStudio({
+    onEdit: (edit) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: applyEdit(view.state.doc.toString(), edit) } }),
+  });
+  projectPanelView = mountProjectPanel(projectPanelEl, projectStudio, desktopBridge);
+
   function setMode(path: string): void {
     projectMode = !!path && isProjectPath(path);
     for (const el of songOnly) el.style.display = projectMode ? "none" : "";
     panelsEl.style.display = projectMode ? "none" : "";
+    projectPanelEl.hidden = !projectMode;
     exportProjectBtn.hidden = !projectMode;
     refresh(view.state.doc.toString());
   }
