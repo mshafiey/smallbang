@@ -16,7 +16,9 @@ export class AudioHost {
   private panel: vscode.WebviewPanel | undefined;
   constructor(private readonly ctx: vscode.ExtensionContext, private readonly cb: AudioHostCallbacks) {}
 
-  post(message: unknown): void { this.ensure().webview.postMessage(message); }
+  // Send to the panel only if it exists. Must NOT create one — otherwise stop()/onClose, which
+  // post a "stop", would resurrect a panel the moment the user closed it.
+  post(message: unknown): void { this.panel?.webview.postMessage(message); }
   reveal(): void { this.ensure().reveal(vscode.ViewColumn.Beside, true); }
   dispose(): void { this.panel?.dispose(); this.panel = undefined; }
 

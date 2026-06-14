@@ -77,10 +77,10 @@ function play(context: vscode.ExtensionContext): void {
     onError: (message) => { vscode.window.showErrorMessage(`smallBANG: ${message}`); stop(); },
     onClose: () => stop(),
   });
-  // Load the song into the panel and bring it forward; the user presses Play there (the in-panel
-  // click is the gesture Web Audio needs). Edits stream to the panel via onEdit.
-  host.post({ type: "load", ir, title: path.basename(doc.fileName) });
+  // Create + reveal the panel first, THEN post (post() no-ops without a panel), so the user can
+  // press Play there (the in-panel click is the gesture Web Audio needs). Edits stream via onEdit.
   host.reveal();
+  host.post({ type: "load", ir, title: path.basename(doc.fileName) });
   changeSub?.dispose();
   changeSub = vscode.workspace.onDidChangeTextDocument(onEdit);
 }
