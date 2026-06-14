@@ -1,0 +1,12 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+// The only surface the renderer gets. Mirrors apps/studio's StudioBridge interface.
+contextBridge.exposeInMainWorld("studioBridge", {
+  openInitial: () => ipcRenderer.invoke("studio:openInitial"),
+  resolveImport: (name: string) => ipcRenderer.invoke("studio:resolveImport", name),
+  save: (text: string) => ipcRenderer.invoke("studio:save", text),
+  saveAs: (text: string) => ipcRenderer.invoke("studio:saveAs", text),
+  setDirty: (dirty: boolean) => ipcRenderer.send("studio:setDirty", dirty),
+  onMenu: (cb: (action: string, data?: unknown) => void) =>
+    ipcRenderer.on("studio:menu", (_e, action, data) => cb(action, data)),
+});
