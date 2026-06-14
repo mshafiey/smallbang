@@ -11,18 +11,22 @@ alwaysApply: false
 One statement per line. `#` starts a comment (whole line only — no end-of-line comments).
 
 ```
-bpm N · steps N · swing 0–1 · master 0–1     header keywords (global, any order)
+bpm N · beats N · steps N · swing 0–1 · master 0–1 · seed N · humanize 0–1   header keywords (global, any order)
 
-name x...x...x...x...    drum row — x/X=hit  .=rest  _=hold  length = multiple of steps
+name x...x...x...x...    drum row — o ghost · x hit · X accent · .=rest · _=hold; length = multiple of steps
 name A1 . C4 . G4 .      note row — note|.|_|x per step, space-separated
                          note: letter A–G, optional #/b, 1-digit octave (A4=440Hz, range C-9…B9)
+                         chords join with + (no spaces): C4+E4+G4 or degrees 1+3+5
+                         inline glide A->B: one note that slides A→B over its step (e.g. E4->G4)
 
-[name]  [name xN]        section (unique names; xN = N-bar repeat)
+[name]  [name xN]  [name xN fade in|out]    section (unique names; xN = N-bar repeat)
 arrange a b a …          play order (omit = file order)
 
 inst NAME = saw|square|sine|triangle [k v …]   synth voice
 inst NAME = preset P [k v …]                   built-in preset + optional overrides
-inst NAME = sample S [k v …]                   recorded sample
+inst NAME = sample S [k v …]                   single recorded clip (e.g. 808kick)
+inst NAME = sample "pack" [k v …]              sampled instrument: quoted multi-note pack
+                                               (multi-velocity + round-robin, e.g. sample "violin")
 
 use kit NAME    — synthwave · house · chip · 808
 use "file"      — import instruments + sections (local wins)
@@ -30,14 +34,20 @@ use "file"      — import instruments + sections (local wins)
 
 ## Instrument parameters
 
-cutoff (Hz) · resonance · attack (s) · decay (s) · sustain (0–1) · release (s)
-octave (integer) · delay (0–1) · reverb (0–1) · pan (-1 to +1, default 0)
+All voices: cutoff (Hz) · resonance · attack (s) · decay (s) · sustain (0–1) · release (s)
+octave (int) · delay (0–1) · reverb (0–1) · pan (-1..+1) · glide (s) · vibrato (0–1) · duck (0–1)
+Synth-shaping: unison (1–7) · detune (cents) · sub · fm · hp · bp · hpf · wobble · drive · crush · chorus
+Sample-only: reverse · start · speed
 
 ## Built-ins
 
-**Presets:** pluck · reese · sub · stab · softpad · brightlead · bell · organ
-**Samples:** 808kick · 808snare · 808hat · 808clap
+**Presets:** pluck · reese · sub · stab · softpad · brightlead · bell · organ · supersaw · wobblebass · epiano · choir
+**Samples:** 808kick · 808snare · 808hat · 808clap (single clips; quoted packs like `sample "violin"` are host-resolved)
 **Kits:** 808 · synthwave · house · chip
+
+## FX mix buses (top-level, last value per key wins)
+
+`fx delay time S | sync N | feedback 0–1 | wet 0–1` · `fx reverb room 0–1 | damp 0–1 | wet 0–1` · `fx master compress 0–1`
 
 ## Critical rules
 
@@ -69,7 +79,19 @@ const [L, R]: [Float32Array, Float32Array] = renderSongToSamples(ir!);
 
 // Enumerate valid vocabulary (waves, presets, kits, samples, header, instrumentParams)
 const { presets, kits } = LANGUAGE_CATALOG;
+
+// Multi-layer projects (project file, not a song): parse with parseProject, render with renderProject
+import { parseProject, renderProject } from "smallbang";
+// MIDI import/export (pure converters, not language syntax):
+import { midiToTrack, trackToMidi } from "smallbang";
+const trackText = midiToTrack(midiBytes); // SMF -> .track
+const midiBytes = trackToMidi(trackText); // .track -> SMF
 ```
+
+A **project** file stacks songs + audio clips: `layer NAME = "song.track"`,
+`layer NAME = clip "x.wav" at BEAT [gain DB] [pan P]`, a `mix` block of `NAME gain DB pan P`
+overrides, and `master limit DB`. See reference §17. Authoring `.track` in VS Code? The
+`smallbang-track` extension adds highlighting + LSP (completions/hover/diagnostics).
 
 ## Minimal valid .track file
 

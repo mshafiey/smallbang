@@ -286,6 +286,27 @@ clap  ....x.......x...
 
 Kits: `synthwave`, `house`, `chip`, and `808` (real sampled drums).
 
+### Real recorded instruments (sample packs)
+
+A single `sample 808kick` plays one recorded clip. A **sample pack** is a whole recorded
+instrument — say a real violin, with a separate recording for each note, soft and loud takes,
+and a few slightly different versions of each so repeated notes don't sound like a robot. Put
+the pack name in **quotes** and you can play it like any other instrument:
+
+```track
+steps 4
+
+inst vln = sample "violin"
+vln  A4 C5 E5 _
+```
+
+The quoted name (`"violin"`) tells the app to load that pack. Play softly and you hear the
+soft recordings; play harder (with accents) and the loud ones kick in — that's a **velocity
+layer**. Hit the same note twice and it quietly rotates between takes — that's **round-robin**,
+and it's why it sounds alive instead of copy-pasted. Some packs even let you switch playing
+styles (plucked vs. bowed) by hitting a special **keyswitch** note. You don't have to build
+packs to use them — just `sample "name"` and play.
+
 ### Slides (glide)
 
 Add `glide` to an instrument and its notes **slide** into each other instead of jumping —
@@ -304,6 +325,15 @@ bass  1 _ _ _ 5 _ _ _ 4 _ _ _ 8 _ _ _
 
 Each new note glides from the one before it. Turn `glide` up to `0.2` for a slow, drunken
 swoop, or down to `0` to switch the slide off and hear the notes snap.
+
+Want a slide on **one** note only? Write it inline with `->`: `E4->G4` is a single note that
+starts on `E4` and swoops up to `G4` across its own step — no `glide` parameter needed.
+
+```track
+steps 16
+
+lead  C4 _ _ _ E4->G4 . . . A4 _ _ _ E4->C4 . . .
+```
 
 ### Fatter, weirder, wilder
 
@@ -697,6 +727,14 @@ You now know the heart of the language. A few directions:
 - **The why behind the words.** The lessons in [`docs/learn/`](./learn/) explain the musical
   ideas — what a scale *is*, why a chord sounds like it does — for when you want to understand,
   not just type.
+- **Stack whole songs together.** A *project* file (see reference §17) layers several `.track`
+  songs and audio clips into one mix — `layer drums = "drums.track"`, `layer vocal = clip
+  "vocal.wav" at 0`, each with its own `gain`/`pan`, all under a `master limit`.
+- **Bring music in and out as MIDI.** The engine can turn a `.mid` file into `.track` text and
+  back again (reference §16g) — handy for importing something you played on a keyboard.
+- **Write `.track` in your editor.** There's a VS Code extension (`smallbang-track`) that gives
+  `.track` files color highlighting plus live help — completions, hover, and red squiggles when
+  something won't parse.
 
 Now go make something. The fastest way to learn is to change one number and listen.
 

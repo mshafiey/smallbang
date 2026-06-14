@@ -32,6 +32,9 @@ That's a real song. Paste it into the playground and press ▶.
 | Path | What it is |
 |---|---|
 | [`packages/smallbang`](packages/smallbang) | The engine: parser → IR → timeline → pure-TS DSP → WAV/worklet |
+| [`packages/studio`](packages/studio) | The visual editor core — sync engine + step-grid / piano-roll / inspector / mixer / arrangement panel logic (framework-free TS) |
+| [`packages/language-server`](packages/language-server) | The `.track` LSP — diagnostics, completions, hover, outline |
+| [`packages/vscode-extension`](packages/vscode-extension) | The VS Code extension (`smallbang-track`): `.track` syntax highlighting + the LSP |
 | [`apps/playground`](apps/playground) | The browser playground — live editing, multi-file workspace, WAV export |
 | [`apps/website`](apps/website) | The project website (English / فارسی) |
 | [`docs/language-tutorial.md`](docs/language-tutorial.md) | Learn the language from zero — kid-friendly |
@@ -48,14 +51,25 @@ npm test         # full test suite
 npm run build    # build everything
 ```
 
+Working on the **VS Code extension**? Build it and press <kbd>F5</kbd> to launch an Extension
+Development Host, or package a `.vsix`:
+
+```bash
+npm run build -w smallbang-track     # bundle the extension, then F5 to debug
+npm run package -w smallbang-track   # produce an installable .vsix
+```
+
 ## The language in one screen
 
 Rows say *when*; names pick the *sound*: `kick x...x...x...x...` is a four-on-the-floor.
 Notes (`C4`), scale degrees (`1 3 5`), chords (`1+3+5`), velocities (`o x X`), holds that
 really sustain (`_`), Euclidean rhythms (`spread 5`), rolls (`x*3`), seeded randomness
-(`[1|5]`, `x?`), slides (`glide`), 27 instrument parameters from `unison` to `crush`, mix
-buses (`fx delay sync 3`), sidechain (`duck 0.7`), and section fades — all plain text, all
-deterministic under a `seed`. See the [tutorial](docs/language-tutorial.md).
+(`[1|5]`, `x?`), slides (`glide`, or per-note `E4->G4`), 27 instrument parameters from
+`unison` to `crush`, mix buses (`fx delay sync 3`), sidechain (`duck 0.7`), and section
+fades — all plain text, all deterministic under a `seed`. Beyond synths you can play
+**sampled instruments** (`inst vln = sample "violin"` — multi-velocity, round-robin packs),
+and stack whole songs and audio clips into **multi-layer projects** (`layer`/`mix`/`master`).
+See the [tutorial](docs/language-tutorial.md).
 
 ## Contributing
 
