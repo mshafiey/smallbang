@@ -1,6 +1,6 @@
 import { spanToEdit, type Edit } from "../edit/edits";
 import { fmt } from "../gesture/inspectorGestures";
-import { deriveProjectModel, serializeProject, serializeLayerLine, type ProjectModel, type ProjectLayerRow } from "./projectModel";
+import { deriveProjectModel, serializeProject, serializeLayerLine, dbStr, type ProjectModel, type ProjectLayerRow } from "./projectModel";
 
 export interface ProjectStudioOptions { onEdit: (edit: Edit) => void }
 export interface ProjectStudio {
@@ -14,8 +14,6 @@ export interface ProjectStudio {
   removeLayer(name: string): void;
   reorderLayers(order: string[]): void;
 }
-
-const dbStr = (n: number): string => `${fmt(n)}dB`;
 
 export function createProjectStudio(opts: ProjectStudioOptions): ProjectStudio {
   let model = deriveProjectModel("");

@@ -15,7 +15,7 @@ export interface ProjectModel {
   valid: boolean;
 }
 
-const dbStr = (n: number): string => `${fmt(n)}dB`;
+export const dbStr = (n: number): string => `${fmt(n)}dB`;
 
 // Verbatim line for a layer that has no source loc yet (freshly added).
 export function serializeLayerLine(row: { kind: "note" | "clip"; name: string; file: string }): string {

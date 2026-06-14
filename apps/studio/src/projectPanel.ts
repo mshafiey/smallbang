@@ -7,8 +7,10 @@ interface PanelBridge {
 }
 
 export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge): { render(): void } {
+  const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let renderToken = 0;
   function rowHTML(l: { name: string; kind: string; file: string; gain: number; pan: number }, i: number, n: number): string {
-    return `<div class="lrow"><div class="lname">${l.name} <span class="tag">${l.kind}</span><small>${l.file}</small></div>` +
+    return `<div class="lrow"><div class="lname">${l.name} <span class="tag">${l.kind}</span><small>${esc(l.file)}</small></div>` +
       `<input type="range" min="-24" max="6" step="0.5" value="${l.gain}" data-gain="${l.name}" title="gain ${l.gain}dB">` +
       `<input type="range" class="panr" min="-1" max="1" step="0.05" value="${l.pan}" data-pan="${l.name}" title="pan ${l.pan}">` +
       `<div class="rctl"><button data-up="${l.name}" ${i === 0 ? "disabled" : ""}>↑</button>` +
@@ -17,6 +19,7 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
   }
   function render(): void {
     const m = studio.model();
+    const token = ++renderToken;
     el.innerHTML =
       `<div class="ph"><span class="dot"></span>Layers</div>` +
       m.layers.map((l, i) => rowHTML(l, i, m.layers.length)).join("") +
@@ -26,20 +29,21 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
       `<div class="ph" style="margin-top:16px"><span class="dot"></span>Assets</div>` +
       `<div class="assethint">sample packs — accepted: a folder of <b>.wav</b> samples · loading arrives in the next update</div>` +
       `<div id="assetlist"><div class="assethint">scanning…</div></div>`;
-    void renderAssets(m.layers.filter((l) => l.kind === "note"));
+    void renderAssets(token, m.layers.filter((l) => l.kind === "note"));
   }
-  async function renderAssets(noteLayers: { name: string; file: string }[]): Promise<void> {
+  async function renderAssets(token: number, noteLayers: { name: string; file: string }[]): Promise<void> {
     const byPack = new Map<string, string[]>();
     for (const l of noteLayers) {
       const text = await bridge.readProjectFile(l.file);
       if (!text) continue;
       for (const p of referencedPacks(text)) { byPack.set(p, [...(byPack.get(p) ?? []), l.name]); }
     }
-    const list = el.querySelector("#assetlist"); if (!list) return;
+    const list = el.querySelector("#assetlist");
+    if (!list || token !== renderToken) return; // superseded by a newer render
     list.innerHTML = byPack.size === 0
       ? `<div class="assethint">No sample packs referenced.</div>`
       : [...byPack.entries()].map(([pack, refs]) =>
-          `<div class="lrow"><div class="lname">${pack} <span class="tag">pack</span><small>needed by ${refs.join(", ")}</small></div>` +
+          `<div class="lrow"><div class="lname">${esc(pack)} <span class="tag">pack</span><small>needed by ${esc(refs.join(", "))}</small></div>` +
           `<span class="tag notloaded">not loaded</span></div>`).join("");
   }
   // Commit on "change" (pointer release), not "input": each edit re-renders the panel, so reacting
