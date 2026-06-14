@@ -52,7 +52,7 @@ async function doOpenPath(p: string): Promise<void> {
 }
 
 async function openDialog(): Promise<void> {
-  const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "track", extensions: ["track"] }] });
+  const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "smallBANG files", extensions: ["track", "sb"] }] });
   if (!r.canceled && r.filePaths[0]) await doOpenPath(r.filePaths[0]);
 }
 
@@ -96,7 +96,7 @@ ipcMain.handle("studio:resolveImport", async (_e, name: string) => {
 });
 ipcMain.handle("studio:save", async (_e, text: string) => {
   if (!currentPath) {
-    const r = await dialog.showSaveDialog(win!, { filters: [{ name: "track", extensions: ["track"] }] });
+    const r = await dialog.showSaveDialog(win!, { filters: [{ name: "smallBANG files", extensions: ["track", "sb"] }] });
     if (r.canceled || !r.filePath) return null;
     currentPath = r.filePath;
   }
@@ -105,7 +105,7 @@ ipcMain.handle("studio:save", async (_e, text: string) => {
   return currentPath;
 });
 ipcMain.handle("studio:saveAs", async (_e, text: string) => {
-  const r = await dialog.showSaveDialog(win!, { filters: [{ name: "track", extensions: ["track"] }] });
+  const r = await dialog.showSaveDialog(win!, { defaultPath: currentPath ?? undefined, filters: [{ name: "smallBANG files", extensions: ["track", "sb"] }] });
   if (r.canceled || !r.filePath) return null;
   currentPath = r.filePath; await writeFile(currentPath, text, "utf8");
   dirty = false; recent = addRecent(recent, currentPath); await persistRecent(); buildMenu(); setTitle();

@@ -60,4 +60,11 @@ describe("wireDesktop", () => {
     fire("saveAs");
     expect(bridge.saveAs).toHaveBeenCalledWith("start");
   });
+  it("saveAs fires onOpen with the returned path so mode can update", async () => {
+    const { bridge, opened, fire } = setup();
+    (bridge.saveAs as ReturnType<typeof vi.fn>).mockResolvedValue("/x/p.sb");
+    fire("saveAs");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(opened).toContain("/x/p.sb");
+  });
 });

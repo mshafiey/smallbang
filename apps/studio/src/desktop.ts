@@ -31,7 +31,7 @@ export function wireDesktop(editor: EditorPort, bridge: StudioBridge, onOpen?: (
   bridge.onMenu((action, data) => {
     if (action === "open" && data) { editor.setText(data.text); bridge.setDirty(false); onOpen?.(data.path); }
     else if (action === "new") { editor.setText(""); bridge.setDirty(false); onOpen?.(""); }
-    else if (action === "save") { void bridge.save(editor.getText()).then((p) => { if (p) bridge.setDirty(false); }); }
-    else if (action === "saveAs") { void bridge.saveAs(editor.getText()).then((p) => { if (p) bridge.setDirty(false); }); }
+    else if (action === "save") { void bridge.save(editor.getText()).then((p) => { if (p) { bridge.setDirty(false); onOpen?.(p); } }); }
+    else if (action === "saveAs") { void bridge.saveAs(editor.getText()).then((p) => { if (p) { bridge.setDirty(false); onOpen?.(p); } }); }
   });
 }

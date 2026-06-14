@@ -115,8 +115,8 @@ own little grammar, so you parse it with `parseProject` (not `parseTrack`) and r
 ```ts
 import { parseProject, renderProject } from "smallbang";
 
-const { project, errors } = parseProject(projectSource);
-const [left, right] = await renderProject(project!, resolve, { sampleRate: 44100 });
+const { spec, errors } = parseProject(projectSource);
+const [left, right] = await renderProject(spec!, resolve, { sampleRate: 44100 });
 ```
 
 See [§17 of the reference](./language-reference.md) for the project file syntax
