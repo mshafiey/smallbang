@@ -11,7 +11,8 @@ import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
 import { highlightGrid, clearGrid } from "./playhead";
-import { getBridge, wireDesktop, type EditorPort } from "./desktop";
+import { parseProject } from "smallbang";
+import { getBridge, wireDesktop, isProjectPath, type EditorPort } from "./desktop";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -26,7 +27,13 @@ const studio = createStudio({
 });
 
 const renderers: Array<() => void> = []; // panels register here (later tasks)
+let projectMode = false;
 function refresh(text: string): void {
+  if (projectMode) {
+    const { errors } = parseProject(text);
+    document.getElementById("badge")!.toggleAttribute("hidden", errors.length === 0);
+    return; // project mode: validate as a project, skip the song studio + playback
+  }
   studio.setText(text);
   document.getElementById("badge")!.toggleAttribute("hidden", !studio.hasError());
   for (const r of renderers) r();
@@ -107,13 +114,28 @@ sel.addEventListener("change", () => {
 // Desktop host: when running inside Electron, drive files natively instead of the localStorage tabs.
 const desktopBridge = getBridge();
 if (desktopBridge) {
+  const songOnly = ["play", "stop", "export", "examples"].map((id) => document.getElementById(id)!);
+  const exportProjectBtn = document.getElementById("export-project") as HTMLButtonElement;
+  const panelsEl = document.getElementById("panels")!;
   const tabsEl = document.getElementById("tabs");
   if (tabsEl) tabsEl.style.display = "none"; // native files, not in-app tabs
+
+  function setMode(path: string): void {
+    projectMode = !!path && isProjectPath(path);
+    for (const el of songOnly) el.style.display = projectMode ? "none" : "";
+    panelsEl.style.display = projectMode ? "none" : "";
+    exportProjectBtn.hidden = !projectMode;
+    refresh(view.state.doc.toString());
+  }
+
   const port: EditorPort = {
     getText: () => view.state.doc.toString(),
     setText: (t) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } }),
   };
-  wireDesktop(port, desktopBridge);
+  wireDesktop(port, desktopBridge, setMode);
   view.dom.addEventListener("input", () => desktopBridge.setDirty(true));
-  void desktopBridge.openInitial().then((r) => { if (r) port.setText(r.text); });
+  exportProjectBtn.addEventListener("click", () => {
+    void desktopBridge.exportProject(view.state.doc.toString());
+  });
+  void desktopBridge.openInitial().then((r) => { if (r) { port.setText(r.text); setMode(r.path); } });
 }
