@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="smallBANG">
+  <rect width="32" height="32" rx="7" fill="#fc7f2d"/>
+  <text x="16" y="22" text-anchor="middle" fill="#fff"
+        font-family="ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="700">sb</text>
+</svg>

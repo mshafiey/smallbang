@@ -1,15 +1,14 @@
 ---
-import Analytics from "../components/Analytics.astro";
+import SiteHead from "../components/SiteHead.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 const base = import.meta.env.BASE_URL;
 ---
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <Analytics />
-    <title>smallBANG — Make music by writing text</title>
-    <meta name="description" content=".track is a tiny text language for making music. smallBANG is the pure-TypeScript engine that renders it — in the browser, on a server, or inside your own app." />
+    <SiteHead
+      title="smallBANG — Make music by writing text"
+      description=".track is a tiny text language for making music. smallBANG is the pure-TypeScript engine that renders it — in the browser, on a server, or inside your own app."
+    />
     <style>
       :root { --orange: #fc7f2d; --ink: #0b0a0a; }
       * { box-sizing: border-box; }
