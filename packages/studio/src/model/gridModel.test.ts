@@ -28,6 +28,17 @@ describe("deriveGridModel", () => {
     expect(shared.slice(0, 3).every((c) => c.editable)).toBe(false); // shared-loc run
     expect(shared[3].editable).toBe(true); // the lone trailing hit
   });
+  it("populates the verbatim source token per cell when text is supplied", () => {
+    const text = "steps 4\nhat <x o> x*2 . .";
+    const cells = deriveGridModel(parseTrack(text, { source: true }).ir!, text).sections[0].rows[0].cells;
+    expect(cells[0].source).toBe("<x o>"); // read-only cycle shows its source token
+    expect(cells[1].source).toBe("x*2");   // read-only roll shows its source token
+    expect(cells[2].source).toBe(".");
+  });
+  it("leaves source undefined when no text is supplied", () => {
+    const cells = deriveGridModel(parseTrack("steps 2\nkick x .", { source: true }).ir!).sections[0].rows[0].cells;
+    expect(cells[0].source).toBeUndefined();
+  });
   it("derives a model from valid IR (steps reflects the parsed grid length)", () => {
     const ir = parseTrack("steps 4\nkick x x x x", { source: true }).ir!;
     expect(deriveGridModel(ir).steps).toBe(4);
