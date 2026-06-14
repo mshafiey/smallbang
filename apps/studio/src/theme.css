@@ -30,7 +30,8 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .cells{display:grid;gap:3px}
 .cells button{height:22px;border:none;border-radius:4px;background:var(--cell);cursor:pointer;color:var(--dim);font-size:11px}
 .cells button.hit{background:var(--green)}.cells button.accent{background:var(--green);box-shadow:0 0 7px rgba(46,230,110,.6)}
-.cells button.ghost{background:var(--soft)}.cells button.locked{cursor:not-allowed;color:var(--dim)}
+.cells button.ghost{background:var(--soft)}
+.cells button.locked{cursor:default;color:var(--dim);background:transparent;border:1px dashed var(--line);font-size:9px;padding:0 1px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .cells button.now{outline:2px solid #eaffea}
 .insts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .chip{font-size:12px;padding:5px 10px;border-radius:7px;background:var(--cell);border:1px solid var(--line);color:var(--ink);cursor:pointer}.chip.sel{background:var(--green);color:#04140a}

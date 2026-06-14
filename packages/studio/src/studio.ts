@@ -56,7 +56,7 @@ export function createStudio(opts: StudioOptions): Studio {
     setText(text) {
       const { ir, errors } = parseTrack(text, { source: true });
       if (ir && errors.length === 0) {
-        grid = deriveGridModel(ir); piano = derivePianoModel(ir);
+        grid = deriveGridModel(ir, text); piano = derivePianoModel(ir);
         inspector = deriveInspectorModel(ir); mixer = deriveMixerModel(ir); arrangement = deriveArrangementModel(ir);
         error = false;
       } else { error = true; } // keep last valid models
