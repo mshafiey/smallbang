@@ -1,0 +1,29 @@
+{
+  "name": "@track/studio-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "smallBANG Studio desktop app",
+  "author": "fastprompt",
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "build:renderer": "npm run build -w @track/studio-app && node scripts/copy-renderer.mjs",
+    "build:electron": "node esbuild.mjs",
+    "build": "npm run build:renderer && npm run build:electron",
+    "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:electron\"",
+    "dev:renderer": "npm run dev -w @track/studio-app",
+    "dev:electron": "wait-on tcp:5173 && cross-env STUDIO_DEV=1 electron .",
+    "dist": "npm run build && electron-builder",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "esbuild": "^0.20.0",
+    "concurrently": "^8.2.2",
+    "wait-on": "^7.2.0",
+    "cross-env": "^7.0.3",
+    "typescript": "^5.4.0",
+    "jsdom": "^24.0.0"
+  }
+}

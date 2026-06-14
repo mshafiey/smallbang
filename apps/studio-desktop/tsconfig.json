@@ -1,0 +1,1 @@
+{ "compilerOptions": { "target": "es2020", "module": "esnext", "moduleResolution": "bundler", "lib": ["es2020"], "types": ["node", "electron"], "strict": true, "skipLibCheck": true, "noEmit": true }, "include": ["electron"] }
