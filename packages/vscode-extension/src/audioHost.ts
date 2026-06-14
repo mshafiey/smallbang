@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { randomBytes } from "crypto";
 
 export interface AudioHostCallbacks {
   onHighlight(section: string, posInSection: number, step: number): void;
@@ -38,15 +39,16 @@ export class AudioHost {
   }
 
   private html(wv: vscode.Webview, audioUri: vscode.Uri, workletUri: vscode.Uri): string {
+    const nonce = randomBytes(16).toString("hex");
     const csp = [
       `default-src 'none'`,
-      `script-src ${wv.cspSource} 'unsafe-inline'`,
+      `script-src ${wv.cspSource} 'nonce-${nonce}'`,
       `worker-src ${wv.cspSource} blob:`,
       `connect-src ${wv.cspSource}`,
     ].join("; ");
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
-<script>window.__workletUri=${JSON.stringify(workletUri.toString())};</script>
-</head><body><script src="${audioUri.toString()}"></script></body></html>`;
+<script nonce="${nonce}">window.__workletUri=${JSON.stringify(workletUri.toString())};</script>
+</head><body><script nonce="${nonce}" src="${audioUri.toString()}"></script></body></html>`;
   }
 }

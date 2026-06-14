@@ -34,3 +34,8 @@ export function clearHighlight(editor: vscode.TextEditor): void {
   editor.setDecorations(firing, []);
   editor.setDecorations(current, []);
 }
+
+export function disposeDecorationTypes(): void {
+  firing.dispose();
+  current.dispose();
+}

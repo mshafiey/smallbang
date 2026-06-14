@@ -7,18 +7,26 @@ declare global { interface Window { __workletUri: string } }
 
 const vscode = acquireVsCodeApi();
 let engine: WorkletEngine | undefined;
+let enginePromise: Promise<WorkletEngine> | undefined;
+let looping = false;
 interface Ev { section: string; posInSection: number; step: number; when: number }
 let queue: Ev[] = [];
 let lastKey = "";
 
-async function ensureEngine(): Promise<WorkletEngine> {
-  if (engine) return engine;
-  engine = await WorkletEngine.create(window.__workletUri);
-  engine.setOnStep((info) =>
-    queue.push({ section: info.section, posInSection: info.posInSection, step: info.step, when: info.when }),
-  );
-  requestAnimationFrame(frameLoop);
-  return engine;
+// Build the engine at most once, even if `load` and `play` arrive back-to-back in the same turn.
+function ensureEngine(): Promise<WorkletEngine> {
+  enginePromise ??= WorkletEngine.create(window.__workletUri).then((eng) => {
+    eng.setOnStep((info) =>
+      queue.push({ section: info.section, posInSection: info.posInSection, step: info.step, when: info.when }),
+    );
+    engine = eng;
+    return eng;
+  });
+  return enginePromise;
+}
+
+function startLoop(): void {
+  if (!looping) { looping = true; requestAnimationFrame(frameLoop); }
 }
 
 function frameLoop(): void {
@@ -36,7 +44,7 @@ function frameLoop(): void {
       }
     }
   }
-  requestAnimationFrame(frameLoop);
+  if (looping) requestAnimationFrame(frameLoop);
 }
 
 window.addEventListener("message", async (e: MessageEvent) => {
@@ -44,11 +52,9 @@ window.addEventListener("message", async (e: MessageEvent) => {
   try {
     if (m?.type === "load") { const eng = await ensureEngine(); eng.load(m.ir); }
     else if (m?.type === "update") { engine?.update(m.ir); }
-    else if (m?.type === "play") { const eng = await ensureEngine(); await eng.play(); }
-    else if (m?.type === "stop") { engine?.stop(); queue = []; lastKey = ""; }
+    else if (m?.type === "play") { const eng = await ensureEngine(); startLoop(); await eng.play(); }
+    else if (m?.type === "stop") { engine?.stop(); queue = []; lastKey = ""; looping = false; }
   } catch (err) {
     vscode.postMessage({ type: "error", message: err instanceof Error ? err.message : String(err) });
   }
 });
-
-vscode.postMessage({ type: "ready" });

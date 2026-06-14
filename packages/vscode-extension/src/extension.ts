@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 import { LanguageClient, TransportKind, type ServerOptions, type LanguageClientOptions } from "vscode-languageclient/node";
 import { parseTrack, renderSongToWav, buildPlayheadMap, type SectionGeom } from "smallbang";
 import { AudioHost } from "./audioHost";
-import { applyHighlight, clearHighlight } from "./playheadDecorations";
+import { applyHighlight, clearHighlight, disposeDecorationTypes } from "./playheadDecorations";
 
 let client: LanguageClient | undefined;
 let host: AudioHost | undefined;
@@ -72,6 +72,7 @@ function play(context: vscode.ExtensionContext): void {
   setPlaying(true);
   statusItem.text = "$(primitive-square) smallBANG playing";
   statusItem.show();
+  changeSub?.dispose();
   changeSub = vscode.workspace.onDidChangeTextDocument(onEdit);
 }
 
@@ -129,5 +130,6 @@ async function renderAndPlay(): Promise<void> {
 
 export function deactivate(): Thenable<void> | undefined {
   host?.dispose();
+  disposeDecorationTypes();
   return client?.stop();
 }
