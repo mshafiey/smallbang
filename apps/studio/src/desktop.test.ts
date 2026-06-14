@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { wireDesktop, type StudioBridge, type EditorPort } from "./desktop";
+import { wireDesktop, type StudioBridge, type EditorPort, type MenuAction } from "./desktop";
 
 function setup() {
   let text = "start";
   const editor: EditorPort = { getText: () => text, setText: (t) => { text = t; } };
-  let menuCb: (a: string, d?: { text: string; path: string }) => void = () => {};
+  let menuCb: (a: MenuAction, d?: { text: string; path: string }) => void = () => {};
   const bridge: StudioBridge = {
     openInitial: vi.fn(async () => null),
     resolveImport: vi.fn(async () => null),
@@ -15,7 +15,7 @@ function setup() {
     onMenu: (cb) => { menuCb = cb; },
   };
   wireDesktop(editor, bridge);
-  return { editor, bridge, fire: (a: string, d?: { text: string; path: string }) => menuCb(a, d) };
+  return { editor, bridge, fire: (a: MenuAction, d?: { text: string; path: string }) => menuCb(a, d) };
 }
 
 describe("wireDesktop", () => {
