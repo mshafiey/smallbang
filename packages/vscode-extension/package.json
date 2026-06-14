@@ -15,10 +15,21 @@
   "contributes": {
     "languages": [{ "id": "track", "extensions": [".track"], "aliases": ["smallBANG track", "track"], "configuration": "./language-configuration.json" }],
     "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }],
-    "commands": [{ "command": "smallbang-track.renderAndPlay", "title": "Render & Play current file", "category": "smallBANG", "icon": "$(play)" }],
+    "commands": [
+      { "command": "smallbang-track.play", "title": "Play (live)", "category": "smallBANG", "icon": "$(play)" },
+      { "command": "smallbang-track.stop", "title": "Stop", "category": "smallBANG", "icon": "$(primitive-square)" },
+      { "command": "smallbang-track.renderAndPlay", "title": "Export & Play WAV", "category": "smallBANG", "icon": "$(file-media)" }
+    ],
     "menus": {
-      "commandPalette": [{ "command": "smallbang-track.renderAndPlay", "when": "editorLangId == track" }],
-      "editor/title": [{ "command": "smallbang-track.renderAndPlay", "when": "editorLangId == track", "group": "navigation" }]
+      "commandPalette": [
+        { "command": "smallbang-track.play", "when": "editorLangId == track" },
+        { "command": "smallbang-track.stop", "when": "editorLangId == track && smallbang.playing" },
+        { "command": "smallbang-track.renderAndPlay", "when": "editorLangId == track" }
+      ],
+      "editor/title": [
+        { "command": "smallbang-track.play", "when": "editorLangId == track && !smallbang.playing", "group": "navigation@1" },
+        { "command": "smallbang-track.stop", "when": "editorLangId == track && smallbang.playing", "group": "navigation@1" }
+      ]
     }
   },
   "scripts": {

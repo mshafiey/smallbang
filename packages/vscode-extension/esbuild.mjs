@@ -18,4 +18,10 @@ await build({ ...common, entryPoints: [serverEntry], outfile: "dist/server.js" }
 //    by the editor host at runtime → must stay external.
 await build({ ...common, entryPoints: ["src/extension.ts"], outfile: "dist/extension.js", external: ["vscode"] });
 
-console.log("bundled dist/server.js + dist/extension.js");
+// 3) Webview bundles (browser context, not node). The audio script (bundles smallbang/web) and
+//    the AudioWorklet processor as a standalone IIFE that calls registerProcessor on load.
+const web = { bundle: true, platform: "browser", format: "iife", target: "es2020" };
+await build({ ...web, entryPoints: ["src/webview/audio.ts"], outfile: "dist/webview/audio.js" });
+await build({ ...web, entryPoints: [require.resolve("smallbang/worklet")], outfile: "dist/webview/track-synth.js" });
+
+console.log("bundled dist/server.js + dist/extension.js + dist/webview/{audio,track-synth}.js");
