@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fastprompt.github.io/smallbang/sitemap-index.xml

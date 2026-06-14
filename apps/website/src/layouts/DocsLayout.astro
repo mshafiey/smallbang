@@ -1,15 +1,11 @@
 ---
-import Analytics from "../components/Analytics.astro";
+import SiteHead from "../components/SiteHead.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 const { title, description, active } = Astro.props;
 ---
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <Analytics />
-    <title>{title}</title>
-    {description && <meta name="description" content={description} />}
+    <SiteHead title={title} description={description} />
     <style>
       :root { --orange: #fc7f2d; --ink: #0b0a0a; --code-bg: #0e0d0d; --code-fg: #d4d0cb; }
       * { box-sizing: border-box; }

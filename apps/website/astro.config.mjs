@@ -1,6 +1,7 @@
 import { defineConfig } from "astro/config";
 import { fileURLToPath } from "node:url";
 import rehypeRewriteDocLinks from "./src/rehype-rewrite-doc-links.mjs";
+import sitemap from "@astrojs/sitemap";
 
 // Repo root holds the canonical docs/ — let Vite read markdown from outside src.
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -9,6 +10,7 @@ const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 export default defineConfig({
   site: "https://fastprompt.github.io",
   base: "/smallbang/",
+  integrations: [sitemap()],
   i18n: {
     defaultLocale: "en",
     locales: ["en", "fa"],
