@@ -1,5 +1,6 @@
 ---
 import Analytics from "../components/Analytics.astro";
+import SiteHeader from "../components/SiteHeader.astro";
 const base = import.meta.env.BASE_URL;
 ---
 <html lang="en">
@@ -51,6 +52,7 @@ const base = import.meta.env.BASE_URL;
     </style>
   </head>
   <body>
+    <SiteHeader active="home" lang="en" />
     <main class="hero">
       <div class="logo-wrap">
         <a href={base} title="smallBANG home">
@@ -77,10 +79,11 @@ bass  A1 . A1 A1 . A1 . G1 . A1 . . . . .</pre>
 
       <div class="actions">
         <a href={`${base}play/`} class="btn btn-primary">▶ Playground</a>
-        <a href="https://github.com/fastprompt/smallbang" class="btn btn-ghost">GitHub</a>
         <a href={`${base}tutorial/`} class="btn btn-ghost">Tutorial</a>
-        <a href={`${base}reference/`} class="btn btn-ghost">Language Reference</a>
+        <a href={`${base}reference/`} class="btn btn-ghost">Reference</a>
+        <a href={`${base}engine/`} class="btn btn-ghost">Engine</a>
         <a href={`${base}learn/`} class="btn btn-ghost">Learn</a>
+        <a href="https://github.com/fastprompt/smallbang" class="btn btn-ghost">GitHub</a>
       </div>
 
       <p class="lang">
