@@ -2,12 +2,14 @@ import { resolveSong, renderSongToWav, type SongIR } from "smallbang";
 import { WorkletEngine } from "smallbang/web";
 import { makeResolver, type Workspace } from "./workspace";
 import { fetchModule } from "./modules";
+import { getBridge } from "./desktop";
 
 export interface Transport { reparse(text: string): Promise<void>; play(): Promise<void>; stop(): void; exportWav(): Promise<void>; onStep(cb: (s: { section: string; posInSection: number; step: number }) => void): void; }
 
 export async function createTransport(getWs: () => Workspace): Promise<Transport> {
   const engine = await WorkletEngine.create(`${import.meta.env.BASE_URL}track-synth.js`);
-  const resolve = makeResolver(getWs, fetchModule);
+  const bridge = getBridge();
+  const resolve = bridge ? (name: string) => bridge.resolveImport(name) : makeResolver(getWs, fetchModule);
   let last: SongIR | undefined;
   let reparseToken = 0;
   let stepCb: (s: { section: string; posInSection: number; step: number }) => void = () => {};

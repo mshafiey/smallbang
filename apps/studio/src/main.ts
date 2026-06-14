@@ -11,6 +11,7 @@ import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
 import { highlightGrid, clearGrid } from "./playhead";
+import { getBridge, wireDesktop, type EditorPort } from "./desktop";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -102,3 +103,17 @@ sel.addEventListener("change", () => {
   if (src) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: src } });
   sel.value = "";
 });
+
+// Desktop host: when running inside Electron, drive files natively instead of the localStorage tabs.
+const desktopBridge = getBridge();
+if (desktopBridge) {
+  const tabsEl = document.getElementById("tabs");
+  if (tabsEl) tabsEl.style.display = "none"; // native files, not in-app tabs
+  const port: EditorPort = {
+    getText: () => view.state.doc.toString(),
+    setText: (t) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } }),
+  };
+  wireDesktop(port, desktopBridge);
+  view.dom.addEventListener("input", () => desktopBridge.setDirty(true));
+  void desktopBridge.openInitial().then((r) => { if (r) port.setText(r.text); });
+}
