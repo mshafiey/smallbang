@@ -185,6 +185,11 @@ ipcMain.handle("studio:readProjectFile", async (_e, rel: string) => {
   if (!currentPath) return null;
   try { return await readFile(resolveSafe(dirname(currentPath), rel), "utf8"); } catch { return null; }
 });
+ipcMain.handle("studio:writeProjectFile", async (_e, rel: string, text: string): Promise<boolean> => {
+  if (!currentPath) return false;
+  try { await writeFile(resolveSafe(dirname(currentPath), rel), text, "utf8"); return true; }
+  catch { return false; }
+});
 
 app.whenReady().then(async () => {
   await loadRecent();

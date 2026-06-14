@@ -11,6 +11,7 @@ function stubBridge(over: Partial<StudioBridge> = {}): StudioBridge {
     exportProject: vi.fn(async () => null),
     pickLayerFile: vi.fn(async () => null),
     readProjectFile: vi.fn(async () => null),
+    writeProjectFile: vi.fn(async () => true),
     checkPacks: vi.fn(async () => []),
     setDirty: vi.fn(),
     onMenu: vi.fn(),

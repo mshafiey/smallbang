@@ -13,6 +13,7 @@ export interface StudioBridge {
   exportProject(text: string): Promise<string | null>;
   pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null>;
   readProjectFile(rel: string): Promise<string | null>;
+  writeProjectFile(rel: string, text: string): Promise<boolean>;
   checkPacks(text: string): Promise<PackStatus[]>;
   setDirty(dirty: boolean): void;
   onMenu(cb: (action: MenuAction, data?: { text: string; path: string }) => void): void;
