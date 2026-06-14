@@ -14,6 +14,7 @@ import { highlightGrid, clearGrid } from "./playhead";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
+let lastStep: { section: string; posInSection: number } | undefined;
 
 // Studio brain: a gesture's Edit is written straight back into the document (one undo step).
 const studio = createStudio({
@@ -29,6 +30,7 @@ function refresh(text: string): void {
   document.getElementById("badge")!.toggleAttribute("hidden", !studio.hasError());
   for (const r of renderers) r();
   void transport?.reparse(text);
+  if (lastStep) highlightGrid(studio, gridEl, lastStep.section, lastStep.posInSection);
 }
 
 const view = new EditorView({
@@ -55,21 +57,20 @@ renderers.push(mountInspector(document.getElementById("p-inspector")!, studio).r
 renderers.push(mountMixer(document.getElementById("p-mixer")!, studio).render);
 renderers.push(mountArrangement(document.getElementById("p-arrangement")!, studio).render);
 
+const gridEl = document.getElementById("p-grid")!;
 refresh(ws.files[ws.active] ?? "");
 
 createTransport(() => ws).then((t) => {
   transport = t;
   void t.reparse(view.state.doc.toString());
   document.getElementById("play")!.addEventListener("click", () => void t.play());
-  document.getElementById("stop")!.addEventListener("click", () => t.stop());
   document.getElementById("export")!.addEventListener("click", () => void t.exportWav());
-
-  const gridEl = document.getElementById("p-grid")!;
   t.onStep((s) => {
+    lastStep = { section: s.section, posInSection: s.posInSection };
     highlightGrid(studio, gridEl, s.section, s.posInSection);
     document.getElementById("step")!.textContent = `${s.section} · step ${s.step + 1}`;
   });
-  document.getElementById("stop")!.addEventListener("click", () => clearGrid(gridEl));
+  document.getElementById("stop")!.addEventListener("click", () => { t.stop(); clearGrid(gridEl); lastStep = undefined; });
 });
 
 // Exposed for panels + tests.

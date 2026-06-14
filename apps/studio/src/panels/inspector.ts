@@ -1,8 +1,8 @@
 import type { Studio } from "@track/studio";
 
 // Instrument selector + a slider per param (units from the model). Changing a slider emits setParam.
-let selected = 0;
 export function mountInspector(el: HTMLElement, studio: Studio): { render(): void } {
+  let selected = 0;
   function render(): void {
     const m = studio.inspector();
     if (m.instruments.length === 0) { el.innerHTML = `<div class="rname">No instruments</div>`; return; }
@@ -14,7 +14,13 @@ export function mountInspector(el: HTMLElement, studio: Studio): { render(): voi
       `<div class="rname">${inst.source}${inst.presetOrWave ? " · " + inst.presetOrWave : ""}</div>` +
       `<div class="params">` + inst.params.map((p) =>
         `<div class="param"><label><span>${p.name}</span><span>${p.present ? p.value : "–"}</span></label>` +
-        `<input type="range" min="0" max="${p.name === "cutoff" ? 8000 : p.name === "octave" ? 3 : 1}" step="0.01" value="${p.value}" data-pm="${p.name}"></div>`,
+        (() => {
+          const min = p.name === "octave" ? -3 : 0;
+          const max = p.name === "cutoff" ? 8000 : p.name === "octave" ? 3 : 1;
+          const step = p.name === "octave" ? 1 : 0.01;
+          return `<input type="range" min="${min}" max="${max}" step="${step}" value="${p.value}" data-pm="${p.name}">`;
+        })() +
+        `</div>`,
       ).join("") + `</div>`;
   }
   el.addEventListener("click", (e) => {
