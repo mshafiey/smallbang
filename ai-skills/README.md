@@ -27,8 +27,10 @@ To activate, copy `cursor/track.mdc` into your project's `.cursor/rules/` direct
 
 Both skills teach:
 - `.track` syntax (headers, drum rows, note rows, sections, `arrange`, `inst`, `use`)
-- Built-in presets, kits, and samples
-- Instrument parameters (including `pan` and `reverb`)
+- Built-in presets, kits, and samples — plus quoted **sampled-instrument packs** (`sample "violin"`)
+- The full instrument-parameter set (filter/envelope/routing + synth-shaping + sample-only)
+- Glide and inline pitch slides (`A->B`)
+- **Multi-layer projects** (`parseProject`/`renderProject`) and **MIDI import/export** (`midiToTrack`/`trackToMidi`)
 - The `smallbang` TypeScript API
 - Row-length rules (must be a multiple of `steps`)
 - Note format (`C4`, `F#3`, `Eb2` — one-digit octave)
