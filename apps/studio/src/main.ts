@@ -2,7 +2,7 @@ import "./theme.css";
 import { basicSetup } from "codemirror";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { createStudio, applyEdit, createProjectStudio } from "@track/studio";
+import { createStudio, applyEdit, createProjectStudio, referencedPacks } from "@track/studio";
 import type { ProjectStudio } from "@track/studio";
 import { loadWorkspace, saveWorkspace, setContent, type Workspace } from "./workspace";
 import { createTransport } from "./transport";
@@ -12,8 +12,11 @@ import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
 import { highlightGrid, clearGrid } from "./playhead";
-import { getBridge, wireDesktop, isProjectPath, type EditorPort } from "./desktop";
+import { getBridge, isProjectPath, type EditorPort } from "./desktop";
 import { mountProjectPanel } from "./projectPanel";
+import { mountExplorer } from "./projectExplorer";
+import { buildProjectTree, modeForKind, type ProjectFileTree } from "./projectFiles";
+import { createProjectWorkspace } from "./projectWorkspace";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -133,37 +136,115 @@ if (desktopBridge) {
   const songOnly = ["play", "stop", "export", "examples"].map((id) => document.getElementById(id)!);
   const exportProjectBtn = document.getElementById("export-project") as HTMLButtonElement;
   const panelsEl = document.getElementById("panels")!;
-  const tabsEl = document.getElementById("tabs");
-  if (tabsEl) tabsEl.style.display = "none"; // native files, not in-app tabs
-
+  const explorerEl = document.getElementById("explorer")!;
   const projectPanelEl = document.getElementById("project-panel")!;
+  const tabsEl = document.getElementById("tabs");
+  if (tabsEl) tabsEl.style.display = "none";
+
   projectStudio = createProjectStudio({
     onEdit: (edit) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: applyEdit(view.state.doc.toString(), edit) } }),
   });
   projectPanelView = mountProjectPanel(projectPanelEl, projectStudio, desktopBridge);
 
-  function setMode(path: string): void {
-    projectMode = !!path && isProjectPath(path);
-    for (const el of songOnly) el.style.display = projectMode ? "none" : "";
-    panelsEl.style.display = projectMode ? "none" : "";
-    projectPanelEl.hidden = !projectMode;
-    exportProjectBtn.hidden = !projectMode;
-    refresh(view.state.doc.toString());
+  const ws = createProjectWorkspace();
+  let sbRel = "";
+  let tree: ProjectFileTree | undefined;
+  const explorer = mountExplorer(explorerEl, { onSelect: (rel) => void selectFile(rel) });
+  const renderExplorer = (): void => { if (tree) explorer.render(tree, ws.active(), ws.dirtyRels()); };
+
+  async function rebuildTree(): Promise<void> {
+    if (!sbRel) { tree = undefined; explorerEl.hidden = true; return; }
+    projectStudio!.setText(ws.text(sbRel));
+    const layers = projectStudio!.model().layers.map((l) => ({ name: l.name, kind: l.kind, file: l.file }));
+    const ids = new Set<string>();
+    for (const l of layers) {
+      if (l.kind !== "note") continue;
+      const t = await desktopBridge!.readProjectFile(l.file);
+      if (t) for (const id of referencedPacks(t)) ids.add(id);
+    }
+    const packManifests: Record<string, string | null> = {};
+    for (const id of ids) packManifests[id] = await desktopBridge!.readProjectFile(`packs/${id}/pack.track`);
+    tree = buildProjectTree({ sbRel, layers, packManifests });
+    explorerEl.hidden = false;
+    renderExplorer();
+  }
+
+  function applyMode(mode: "project" | "song" | "text" | "none"): void {
+    const project = mode === "project";
+    const song = mode === "song";
+    for (const el of songOnly) el.style.display = song ? "" : "none";
+    panelsEl.style.display = song ? "" : "none";
+    projectPanelEl.hidden = !project;
+    exportProjectBtn.hidden = !project;
+    projectMode = project;
+  }
+
+  async function selectFile(rel: string): Promise<void> {
+    if (!ws.has(rel)) {
+      const text = rel === sbRel ? ws.text(sbRel) : await desktopBridge!.readProjectFile(rel);
+      if (text == null) { document.getElementById("step")!.textContent = `could not read ${rel}`; return; }
+      ws.open(rel, text);
+    }
+    ws.setActive(rel);
+    const node = rel === sbRel ? tree?.project
+      : tree?.layers.find((l) => l.rel === rel) ?? tree?.packs.flatMap((p) => [p.manifest, ...p.samples]).find((n) => n.rel === rel);
+    applyMode(node ? modeForKind(node.kind) : "song");
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ws.text(rel) } });
+    renderExplorer();
+  }
+
+  async function openPath(path: string, text: string): Promise<void> {
+    const base = path.split(/[\\/]/).pop() ?? path;
+    if (isProjectPath(path)) {
+      sbRel = base; ws.open(sbRel, text); ws.setActive(sbRel);
+      await rebuildTree();
+      applyMode("project");
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    } else {
+      sbRel = ""; tree = undefined; explorerEl.hidden = true;
+      ws.open(base, text); ws.setActive(base);
+      applyMode("song");
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    }
   }
 
   const port: EditorPort = {
     getText: () => view.state.doc.toString(),
-    setText: (t) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } }),
+    setText: (t) => { const a = ws.active(); if (a) { ws.open(a, t); ws.edit(a, t); } view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } }); },
   };
-  wireDesktop(port, desktopBridge, setMode);
-  view.dom.addEventListener("input", () => desktopBridge.setDirty(true));
+
+  async function saveActive(saveAs: boolean): Promise<void> {
+    const a = ws.active(); if (a == null) return;
+    const text = view.state.doc.toString();
+    const ok = (a === sbRel || sbRel === "") && !saveAs
+      ? !!(await desktopBridge!.save(text))
+      : a === sbRel ? !!(await desktopBridge!.saveAs(text)) : await desktopBridge!.writeProjectFile(a, text);
+    if (ok) { ws.markSaved(a); desktopBridge!.setDirty(false); renderExplorer(); }
+  }
+
+  desktopBridge.onMenu((action, data) => {
+    if (action === "open" && data) void openPath(data.path, data.text);
+    else if (action === "new") { sbRel = ""; tree = undefined; explorerEl.hidden = true; ws.open("", ""); ws.setActive(""); applyMode("song"); port.setText(""); desktopBridge!.setDirty(false); }
+    else if (action === "save" || action === "saveAs") void saveActive(action === "saveAs");
+  });
+
+  view.dom.addEventListener("input", () => {
+    const a = ws.active(); if (a) ws.edit(a, view.state.doc.toString());
+    desktopBridge.setDirty(true); renderExplorer();
+  });
+
   exportProjectBtn.addEventListener("click", () => {
     const step = document.getElementById("step")!;
     step.textContent = "exporting…";
-    desktopBridge.exportProject(view.state.doc.toString()).then(
-      (p) => { step.textContent = p ? `exported → ${p.split(/[\\/]/).pop()}` : "export canceled"; },
-      (err) => { step.textContent = `export failed: ${err instanceof Error ? err.message : String(err)}`; },
-    );
+    void Promise.all(ws.dirtyRels().map((rel) =>
+      (rel === sbRel ? desktopBridge.save(ws.text(rel)) : desktopBridge.writeProjectFile(rel, ws.text(rel)))
+    )).then(() => { ws.dirtyRels().forEach((r) => ws.markSaved(r)); renderExplorer(); })
+      .then(() => desktopBridge.exportProject(ws.text(sbRel)))
+      .then(
+        (p) => { step.textContent = p ? `exported → ${String(p).split(/[\\/]/).pop()}` : "export canceled"; },
+        (err) => { step.textContent = `export failed: ${err instanceof Error ? err.message : String(err)}`; },
+      );
   });
-  void desktopBridge.openInitial().then((r) => { if (r) { port.setText(r.text); setMode(r.path); } });
+
+  void desktopBridge.openInitial().then((r) => { if (r) void openPath(r.path, r.text); });
 }
