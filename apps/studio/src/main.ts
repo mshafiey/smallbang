@@ -135,7 +135,12 @@ if (desktopBridge) {
   wireDesktop(port, desktopBridge, setMode);
   view.dom.addEventListener("input", () => desktopBridge.setDirty(true));
   exportProjectBtn.addEventListener("click", () => {
-    void desktopBridge.exportProject(view.state.doc.toString());
+    const step = document.getElementById("step")!;
+    step.textContent = "exporting…";
+    desktopBridge.exportProject(view.state.doc.toString()).then(
+      (p) => { step.textContent = p ? `exported → ${p.split(/[\\/]/).pop()}` : "export canceled"; },
+      (err) => { step.textContent = `export failed: ${err instanceof Error ? err.message : String(err)}`; },
+    );
   });
   void desktopBridge.openInitial().then((r) => { if (r) { port.setText(r.text); setMode(r.path); } });
 }
