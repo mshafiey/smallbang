@@ -1123,6 +1123,13 @@ offline mix via `renderProject`). v1 limits: clip layers must be **`.wav`** (mp3
 by the desktop exporter), live project playback is not supported (export only), and a note layer that
 uses a `sample "pack"` instrument renders that instrument silent until sample-pack assets ship.
 
+In project mode a visual **Layers** panel builds the project — add a note (`.track`) or clip (`.wav`)
+layer, reorder, remove, and set each layer's gain/pan + the master limit (gain/pan/master edit the
+text in place; add/remove/reorder re-serialize the layer block). An **Assets** section lists the
+sample packs the project's note layers reference (read-only; loading them is a later update). Accepted
+inputs are shown in the UI: note layers `.track`, clip layers `.wav`, sample packs are folders of
+`.wav` samples.
+
 ```text
 # song.sb  (a project file)
 bpm 120
