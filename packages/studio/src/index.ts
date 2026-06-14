@@ -28,3 +28,4 @@ export { mountPiano } from "./view/pianoView";
 export { mountInspector } from "./view/inspectorView";
 export { mountMixer } from "./view/mixerView";
 export { mountArrangement } from "./view/arrangementView";
+export { midiToName } from "./util/noteName";

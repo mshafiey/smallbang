@@ -59,3 +59,13 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 #ptabs .ptab.on{color:var(--green);border-bottom-color:var(--green)}
 #ptab-body{flex:1;min-height:0;overflow:auto;padding:12px}
 #ptab-body .pane[hidden]{display:none}
+.proll{display:flex;flex-direction:column;gap:2px}
+.prow{display:grid;grid-template-columns:46px 1fr;gap:6px;align-items:center}
+.pk{font-size:10px;color:var(--dim);text-align:right;padding-right:6px}.pk.sharp{color:#3c4a3c}
+.plane{display:grid;grid-auto-rows:18px;gap:2px}
+.plane{display:grid}
+.pc{height:18px;border-radius:3px;background:var(--cell);cursor:pointer}
+.pc.on{background:var(--green);box-shadow:0 0 6px rgba(46,230,110,.5)}
+.pc.locked{background:var(--soft);cursor:not-allowed}
+.pc:hover{outline:1px solid var(--soft)}
+.phint{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.5}
