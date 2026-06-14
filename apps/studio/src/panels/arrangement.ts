@@ -1,24 +1,27 @@
 import type { Studio } from "@track/studio";
 
-// Section blocks in play order; ◀/▶ buttons move a block, rewriting the arrange line via reorderSections.
+// Section blocks reordered by drag-and-drop: dropping the dragged block onto a target inserts it
+// immediately before that target and rewrites the arrange line via reorderSections.
 export function mountArrangement(el: HTMLElement, studio: Studio): { render(): void } {
+  let dragName: string | null = null;
   function render(): void {
     const a = studio.arrangement();
-    el.innerHTML = `<div class="blocks">` + a.order.map((o, i) =>
-      `<div class="block">${o.name}` +
-      `<button data-mv="${i}.-1" ${i === 0 ? "disabled" : ""}>◀</button>` +
-      `<button data-mv="${i}.1" ${i === a.order.length - 1 ? "disabled" : ""}>▶</button></div>`,
-    ).join("") + `</div>`;
+    el.innerHTML = `<div class="blocks">` + a.order.map((o) =>
+      `<div class="block" draggable="true" data-name="${o.name}"><span class="g">⠿</span> ${o.name}</div>`).join("") +
+      `</div><div class="phint">Drag a block onto another to reorder</div>`;
   }
-  el.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("button[data-mv]") as HTMLButtonElement | null;
-    if (!b) return;
-    const [iStr, dStr] = b.dataset.mv!.split(".");
-    const i = Number(iStr), d = Number(dStr), j = i + d;
-    const order = studio.arrangement().order.map((o) => o.name);
-    if (j < 0 || j >= order.length) return;
-    [order[i], order[j]] = [order[j], order[i]];
-    studio.reorderSections(order);
+  el.addEventListener("dragstart", (e) => {
+    dragName = ((e.target as HTMLElement).closest(".block") as HTMLElement | null)?.dataset.name ?? null;
+  });
+  el.addEventListener("dragover", (e) => { if (dragName) e.preventDefault(); });
+  el.addEventListener("drop", (e) => {
+    const target = ((e.target as HTMLElement).closest(".block") as HTMLElement | null)?.dataset.name;
+    const dragged = dragName; dragName = null;
+    if (!dragged || !target || dragged === target) return;
+    e.preventDefault();
+    const names = studio.arrangement().order.map((o) => o.name).filter((n) => n !== dragged);
+    names.splice(names.indexOf(target), 0, dragged); // insert before the drop target
+    studio.reorderSections(names);
   });
   return { render };
 }

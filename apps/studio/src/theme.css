@@ -84,3 +84,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .params{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px 16px}
 .p label{font-size:11px;color:var(--dim);display:flex;justify-content:space-between}
 .p input{width:100%}
+.blocks{display:flex;gap:8px;flex-wrap:wrap}
+.block{padding:14px 22px;border-radius:8px;background:var(--cell);border:1px solid var(--line);font-size:13px;cursor:grab;user-select:none}
+.block .g{color:var(--dim);font-size:11px}
+.block:hover{border-color:var(--green)}
