@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("studioBridge", {
   exportProject: (text: string) => ipcRenderer.invoke("studio:exportProject", text),
   pickLayerFile: (kind: "note" | "clip") => ipcRenderer.invoke("studio:pickLayerFile", kind),
   readProjectFile: (rel: string) => ipcRenderer.invoke("studio:readProjectFile", rel),
+  checkPacks: (text: string) => ipcRenderer.invoke("studio:checkPacks", text),
   setDirty: (dirty: boolean) => ipcRenderer.send("studio:setDirty", dirty),
   onMenu: (cb: (action: string, data?: unknown) => void) => {
     ipcRenderer.removeAllListeners("studio:menu"); // avoid stacking on a renderer reload
