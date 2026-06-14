@@ -3,7 +3,7 @@
   "displayName": "smallBANG track",
   "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "commonjs",
   "publisher": "fastprompt",
   "license": "MIT",
@@ -19,7 +19,7 @@
   "scripts": {
     "compile": "tsc -p ./ --noEmit",
     "build": "node esbuild.mjs",
-    "package": "npm run build && vsce package --no-dependencies",
+    "package": "npm run build && vsce package --no-dependencies --pre-release",
     "test": "vitest run"
   },
   "dependencies": { "vscode-languageclient": "^9.0.1", "@track/language-server": "*" },
