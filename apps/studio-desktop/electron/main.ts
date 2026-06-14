@@ -86,7 +86,7 @@ ipcMain.handle("studio:resolveImport", async (_e, name: string) => {
 ipcMain.handle("studio:save", async (_e, text: string) => {
   if (!currentPath) {
     const r = await dialog.showSaveDialog(win!, { filters: [{ name: "track", extensions: ["track"] }] });
-    if (r.canceled || !r.filePath) return "";
+    if (r.canceled || !r.filePath) return null;
     currentPath = r.filePath;
   }
   await writeFile(currentPath, text, "utf8");

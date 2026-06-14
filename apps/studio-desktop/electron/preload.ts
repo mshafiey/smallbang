@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("studioBridge", {
   save: (text: string) => ipcRenderer.invoke("studio:save", text),
   saveAs: (text: string) => ipcRenderer.invoke("studio:saveAs", text),
   setDirty: (dirty: boolean) => ipcRenderer.send("studio:setDirty", dirty),
-  onMenu: (cb: (action: string, data?: unknown) => void) =>
-    ipcRenderer.on("studio:menu", (_e, action, data) => cb(action, data)),
+  onMenu: (cb: (action: string, data?: unknown) => void) => {
+    ipcRenderer.removeAllListeners("studio:menu"); // avoid stacking on a renderer reload
+    ipcRenderer.on("studio:menu", (_e, action, data) => cb(action, data));
+  },
 });

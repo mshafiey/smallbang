@@ -6,7 +6,7 @@ export type MenuAction = "new" | "open" | "save" | "saveAs";
 export interface StudioBridge {
   openInitial(): Promise<{ text: string; path: string } | null>;
   resolveImport(name: string): Promise<string | null>;
-  save(text: string): Promise<string>;
+  save(text: string): Promise<string | null>;
   saveAs(text: string): Promise<string | null>;
   setDirty(dirty: boolean): void;
   onMenu(cb: (action: MenuAction, data?: { text: string; path: string }) => void): void;
@@ -24,7 +24,7 @@ export function wireDesktop(editor: EditorPort, bridge: StudioBridge): void {
   bridge.onMenu((action, data) => {
     if (action === "open" && data) { editor.setText(data.text); bridge.setDirty(false); }
     else if (action === "new") { editor.setText(""); bridge.setDirty(false); }
-    else if (action === "save") { void bridge.save(editor.getText()).then(() => bridge.setDirty(false)); }
+    else if (action === "save") { void bridge.save(editor.getText()).then((p) => { if (p) bridge.setDirty(false); }); }
     else if (action === "saveAs") { void bridge.saveAs(editor.getText()).then((p) => { if (p) bridge.setDirty(false); }); }
   });
 }
