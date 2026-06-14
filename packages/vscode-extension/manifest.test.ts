@@ -19,6 +19,13 @@ describe("extension manifest", () => {
     expect(g.path).toBe("./syntaxes/track.tmLanguage.json");
     expect(m.activationEvents).toContain("onLanguage:track");
   });
+  it("contributes the live play + stop commands", () => {
+    const m = json("package.json");
+    const ids = m.contributes.commands.map((c: any) => c.command);
+    expect(ids).toContain("smallbang-track.play");
+    expect(ids).toContain("smallbang-track.stop");
+    expect(ids).toContain("smallbang-track.renderAndPlay");
+  });
   it("language-configuration is valid JSON with comment config", () => {
     const c = json("language-configuration.json");
     expect(c.comments.lineComment).toBe("#");

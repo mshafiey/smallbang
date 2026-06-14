@@ -1,9 +1,8 @@
 import { basicSetup } from "codemirror";
 import { EditorView, Decoration, type DecorationSet } from "@codemirror/view";
 import { EditorState, StateField, StateEffect, type Range } from "@codemirror/state";
-import { parseTrack, resolveSong, renderSongToWav } from "smallbang";
+import { parseTrack, resolveSong, renderSongToWav, buildPlayheadMap, type SectionGeom } from "smallbang";
 import { WorkletEngine } from "smallbang/web";
-import { buildPlayheadMap, type SectionGeom } from "./playheadMap";
 import { fetchModule } from "./modules";
 import {
   type Workspace, loadWorkspace, saveWorkspace, makeResolver,

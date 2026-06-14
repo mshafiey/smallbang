@@ -19,6 +19,9 @@ export { noteToFreq } from "./engine/notes";
 export { stepDuration, swingDelay } from "./engine/timing";
 export { isGridString, isNoteToken } from "./parser/steps";
 
+export { buildPlayheadMap, selectActiveCells } from "./playhead/playheadMap";
+export type { CellSpan, RowGeom, SectionGeom, ActiveCells } from "./playhead/playheadMap";
+
 export { getInstrument, resolveInstrument } from "./sounds/defaults";
 export { PRESETS, KITS } from "./sounds/presets";
 export { SAMPLES } from "./sounds/samples";
