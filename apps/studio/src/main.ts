@@ -8,6 +8,7 @@ import { createTransport } from "./transport";
 import { mountGrid } from "./panels/grid";
 import { mountPiano } from "./panels/piano";
 import { mountInspector } from "./panels/inspector";
+import { mountMixer } from "./panels/mixer";
 
 let ws: Workspace = loadWorkspace();
 let transport: Awaited<ReturnType<typeof createTransport>> | undefined;
@@ -49,6 +50,7 @@ const view = new EditorView({
 renderers.push(mountGrid(document.getElementById("p-grid")!, studio).render);
 renderers.push(mountPiano(document.getElementById("p-piano")!, studio).render);
 renderers.push(mountInspector(document.getElementById("p-inspector")!, studio).render);
+renderers.push(mountMixer(document.getElementById("p-mixer")!, studio).render);
 
 refresh(ws.files[ws.active] ?? "");
 
