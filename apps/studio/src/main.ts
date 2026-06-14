@@ -216,9 +216,13 @@ if (desktopBridge) {
   async function saveActive(saveAs: boolean): Promise<void> {
     const a = ws.active(); if (a == null) return;
     const text = view.state.doc.toString();
-    const ok = (a === sbRel || sbRel === "") && !saveAs
-      ? !!(await desktopBridge!.save(text))
-      : a === sbRel ? !!(await desktopBridge!.saveAs(text)) : await desktopBridge!.writeProjectFile(a, text);
+    // The "root" file is the one backed by currentPath: the .sb in a project, or the lone song
+    // when there's no project. It routes through save/saveAs (native dialog); member files write
+    // in place via writeProjectFile (Save As on a member just writes it — no new-path dialog).
+    const isRoot = a === sbRel || sbRel === "";
+    const ok = isRoot
+      ? !!(await (saveAs ? desktopBridge!.saveAs(text) : desktopBridge!.save(text)))
+      : await desktopBridge!.writeProjectFile(a, text);
     if (ok) { ws.markSaved(a); desktopBridge!.setDirty(false); renderExplorer(); }
   }
 
