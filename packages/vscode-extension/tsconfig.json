@@ -1,1 +1,1 @@
-{ "compilerOptions": { "module": "commonjs", "target": "es2020", "outDir": "dist", "rootDir": "src", "lib": ["es2020"], "types": ["vscode", "node"], "strict": true, "skipLibCheck": true }, "include": ["src"] }
+{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "target": "es2020", "outDir": "dist", "rootDir": "src", "lib": ["es2020"], "types": ["vscode", "node"], "esModuleInterop": true, "strict": true, "skipLibCheck": true, "noEmit": true }, "include": ["src"] }
