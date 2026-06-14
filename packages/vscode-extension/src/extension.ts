@@ -59,6 +59,16 @@ function play(context: vscode.ExtensionContext): void {
   playingDoc = doc;
   playheadMap = buildPlayheadMap(doc.getText());
   host ??= new AudioHost(context, {
+    onStarted: () => {
+      setPlaying(true);
+      statusItem.text = "$(primitive-square) smallBANG playing";
+      statusItem.show();
+    },
+    onStopped: () => {
+      for (const ed of vscode.window.visibleTextEditors) clearHighlight(ed);
+      setPlaying(false);
+      statusItem.hide();
+    },
     onHighlight: (section, posInSection, step) => {
       const ed = vscode.window.visibleTextEditors.find((e) => e.document === playingDoc);
       if (ed) applyHighlight(ed, playheadMap, section, posInSection);
@@ -67,17 +77,16 @@ function play(context: vscode.ExtensionContext): void {
     onError: (message) => { vscode.window.showErrorMessage(`smallBANG: ${message}`); stop(); },
     onClose: () => stop(),
   });
-  host.post({ type: "load", ir });
-  host.post({ type: "play" });
-  setPlaying(true);
-  statusItem.text = "$(primitive-square) smallBANG playing";
-  statusItem.show();
+  // Load the song into the panel and bring it forward; the user presses Play there (the in-panel
+  // click is the gesture Web Audio needs). Edits stream to the panel via onEdit.
+  host.post({ type: "load", ir, title: path.basename(doc.fileName) });
+  host.reveal();
   changeSub?.dispose();
   changeSub = vscode.workspace.onDidChangeTextDocument(onEdit);
 }
 
 function onEdit(e: vscode.TextDocumentChangeEvent): void {
-  if (!playing || e.document !== playingDoc) return;
+  if (!playingDoc || e.document !== playingDoc) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     if (!playingDoc) return;
