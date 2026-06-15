@@ -1,4 +1,4 @@
-import type { Studio } from "@track/studio";
+import type { Studio } from "../../studio";
 
 const GROUP: Record<string, string> = {
   cutoff: "Filter", resonance: "Filter", hpf: "Filter", hp: "Filter", bp: "Filter", wobble: "Filter",

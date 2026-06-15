@@ -1,4 +1,4 @@
-import type { Studio } from "@track/studio";
+import type { Studio } from "../../studio";
 
 // One full-width row per track (pan · duck · M/S) + an FX line. Sliders commit on "change" (release)
 // so a drag doesn't trigger a re-render that destroys the slider mid-drag. M/S are audition-only.

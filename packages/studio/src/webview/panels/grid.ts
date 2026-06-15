@@ -1,4 +1,4 @@
-import type { Studio } from "@track/studio";
+import type { Studio } from "../../studio";
 
 const esc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

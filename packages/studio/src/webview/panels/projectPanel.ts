@@ -1,5 +1,5 @@
-import type { ProjectStudio } from "@track/studio";
-import { referencedPacks } from "@track/studio";
+import type { ProjectStudio } from "../../project/projectStudio";
+import { referencedPacks } from "../../project/referencedPacks";
 import type { PackStatus } from "smallbang";
 
 interface PanelBridge {

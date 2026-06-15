@@ -1,4 +1,4 @@
-import type { Studio } from "@track/studio";
+import type { Studio } from "../../studio";
 
 // Section blocks reordered by drag-and-drop: dropping the dragged block onto a target inserts it
 // immediately before that target and rewrites the arrange line via reorderSections.

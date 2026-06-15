@@ -1,5 +1,5 @@
-import type { Studio } from "@track/studio";
-import { midiToName } from "@track/studio";
+import type { Studio } from "../../studio";
+import { midiToName } from "../../util/noteName";
 
 // Pitch-grid: rows are semitones (min..max of the section's notes, padded), columns are steps.
 // A note is a filled cell at (its pitch, its step). Click an empty cell in a note's step column to

@@ -1,4 +1,4 @@
-import type { Studio } from "@track/studio";
+import type { Studio } from "../studio";
 
 // Highlight the playing column in the grid: for the active section, mark cell (pos % rowLen) per row.
 export function highlightGrid(studio: Studio, gridEl: HTMLElement, section: string, pos: number): void {
