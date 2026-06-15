@@ -4,6 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./webview": "./src/webview/studio.ts"
+  },
   "scripts": { "test": "vitest run", "build": "tsc --noEmit" },
   "dependencies": { "smallbang": "*" },
   "devDependencies": { "happy-dom": "^14.0.0" }
