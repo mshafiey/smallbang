@@ -1,0 +1,167 @@
+import * as vscode from "vscode";
+import { randomBytes } from "crypto";
+import * as path from "path";
+import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
+import { type Edit } from "@track/studio";
+import { applyEditToText, safeRel } from "./studioPanelCore";
+import { resolveProjectPacks } from "./projectPacks";
+
+function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
+
+interface RpcMsg { type: "rpc"; reqId: string; method: string; payload: any }
+
+export class StudioPanel {
+  private panel: vscode.WebviewPanel | undefined;
+  private current: vscode.TextDocument | undefined;
+  constructor(private readonly ctx: vscode.ExtensionContext) {}
+
+  dispose(): void { this.panel?.dispose(); this.panel = undefined; }
+
+  // Show the panel for `doc` and push its text. Creates the panel on first use.
+  show(doc: vscode.TextDocument): void {
+    this.current = doc;
+    this.ensure().reveal(vscode.ViewColumn.Beside, true);
+    this.push();
+  }
+
+  // Follow-active: if the panel exists and `doc` is a track/sb, switch to it.
+  follow(doc: vscode.TextDocument | undefined): void {
+    if (!this.panel || !doc) return;
+    if (doc.uri.scheme !== "file") return;
+    if (!/\.(track|sb)$/i.test(doc.uri.path)) return; // leave panel on last doc
+    this.current = doc;
+    this.push();
+  }
+
+  onDocChange(e: vscode.TextDocumentChangeEvent): void {
+    if (this.panel && this.current && e.document === this.current) this.push();
+  }
+
+  private push(): void {
+    if (!this.panel || !this.current) return;
+    const uri = this.current.uri;
+    this.panel.webview.postMessage({
+      type: "text", docId: uri.toString(), kind: docKind(uri),
+      text: this.current.getText(), title: path.basename(uri.fsPath),
+    });
+  }
+
+  private baseDir(): string { return path.dirname(this.current!.uri.fsPath); }
+  private fileUri(rel: string): vscode.Uri | null {
+    const r = safeRel(rel); if (r == null) return null;
+    return vscode.Uri.file(path.join(this.baseDir(), r));
+  }
+  private async readText(rel: string): Promise<string | null> {
+    const uri = this.fileUri(rel); if (!uri) return null;
+    try { return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"); } catch { return null; }
+  }
+  private async readBytes(rel: string): Promise<Uint8Array> {
+    const uri = this.fileUri(rel); if (!uri) throw new Error(`bad path: ${rel}`);
+    return vscode.workspace.fs.readFile(uri);
+  }
+
+  private async onMessage(m: any): Promise<void> {
+    if (m?.type === "ready") { this.push(); return; }
+    if (m?.type === "edit") return this.applyEdit(m.docId, m.edit);
+    if (m?.type === "exportSong") return this.exportSong();
+    if (m?.type === "exportProject") return this.exportProject();
+    if (m?.type === "rpc") return this.onRpc(m);
+  }
+
+  private async applyEdit(docId: string, edit: Edit): Promise<void> {
+    if (!this.current || this.current.uri.toString() !== docId) { this.push(); return; } // stale → resync
+    const next = applyEditToText(this.current.getText(), edit);
+    const we = new vscode.WorkspaceEdit();
+    const full = new vscode.Range(this.current.positionAt(0), this.current.positionAt(this.current.getText().length));
+    we.replace(this.current.uri, full, next);
+    await vscode.workspace.applyEdit(we); // change event → onDocChange → push
+  }
+
+  private async onRpc(m: RpcMsg): Promise<void> {
+    let result: unknown = null;
+    if (m.method === "readProjectFile") result = await this.readText(m.payload.rel);
+    else if (m.method === "checkPacks") {
+      if (this.current && docKind(this.current.uri) === "project") {
+        const { status } = await resolveProjectPacks(m.payload.text, (r) => this.readText(r), (r) => this.readBytes(r), 44100);
+        result = status;
+      } else result = [];
+    } else if (m.method === "pickLayerFile") {
+      result = await this.pickLayerFile(m.payload.kind);
+    }
+    this.panel?.webview.postMessage({ type: "rpcResult", reqId: m.reqId, result });
+  }
+
+  private async pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null> {
+    const ext = kind === "note" ? "track" : "wav";
+    const r = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { [ext]: [ext] } });
+    if (!r || !r[0] || !this.current) return null;
+    const rel = safeRel(path.relative(this.baseDir(), r[0].fsPath));
+    if (rel == null) { vscode.window.showErrorMessage("smallBANG: the file must live inside the project folder."); return null; }
+    const name = path.basename(rel).replace(/\.(track|wav)$/i, "").replace(/[^A-Za-z0-9_]/g, "_");
+    return { name, rel };
+  }
+
+  private async exportSong(): Promise<void> {
+    if (!this.current) return;
+    const { ir, errors } = parseTrack(this.current.getText());
+    if (!ir || errors.length) { vscode.window.showErrorMessage("smallBANG: fix parse errors before exporting."); return; }
+    const def = this.current.uri.fsPath.replace(/\.track$/i, "") + ".wav";
+    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(def), filters: { wav: ["wav"] } });
+    if (!target) return;
+    await vscode.workspace.fs.writeFile(target, renderSongToWav(ir));
+    vscode.window.showInformationMessage(`smallBANG: exported → ${path.basename(target.fsPath)}`);
+  }
+
+  private async exportProject(): Promise<void> {
+    if (!this.current) return;
+    const text = this.current.getText();
+    const { spec, errors } = parseProject(text);
+    if (!spec || errors.length) { vscode.window.showErrorMessage("smallBANG: fix project errors before exporting."); return; }
+    const resolve: ProjectResolver = async (rel) => {
+      const uri = this.fileUri(rel); if (!uri) throw new Error(`bad path: ${rel}`);
+      if (rel.toLowerCase().endsWith(".track")) return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
+      if (rel.toLowerCase().endsWith(".wav")) return vscode.workspace.fs.readFile(uri);
+      throw new Error(`Unsupported clip format (only .wav): ${rel}`);
+    };
+    const { packs } = await resolveProjectPacks(text, (r) => this.readText(r), (r) => this.readBytes(r), 44100);
+    const [L, R] = await renderProject(spec, resolve, { packs });
+    const wav = new Uint8Array(encodeWav([L, R], 44100));
+    const def = this.current.uri.fsPath.replace(/\.sb$/i, "") + ".wav";
+    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(def), filters: { wav: ["wav"] } });
+    if (!target) return;
+    await vscode.workspace.fs.writeFile(target, wav);
+    vscode.window.showInformationMessage(`smallBANG: exported → ${path.basename(target.fsPath)}`);
+  }
+
+  private ensure(): vscode.WebviewPanel {
+    if (this.panel) return this.panel;
+    const root = vscode.Uri.joinPath(this.ctx.extensionUri, "dist", "webview");
+    const panel = vscode.window.createWebviewPanel("smallbangStudio", "smallBANG Studio",
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [root] });
+    const wv = panel.webview;
+    const studioUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "studio.js"));
+    const cssUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "studio.css"));
+    const workletUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "track-synth.js"));
+    wv.html = this.html(wv, studioUri, cssUri, workletUri);
+    wv.onDidReceiveMessage((m) => void this.onMessage(m));
+    panel.onDidDispose(() => { this.panel = undefined; });
+    this.panel = panel;
+    return panel;
+  }
+
+  private html(wv: vscode.Webview, studio: vscode.Uri, css: vscode.Uri, worklet: vscode.Uri): string {
+    const nonce = randomBytes(16).toString("hex");
+    const csp = [
+      `default-src 'none'`, `style-src ${wv.cspSource} 'nonce-${nonce}'`,
+      `script-src ${wv.cspSource} 'nonce-${nonce}'`, `worker-src ${wv.cspSource} blob:`, `connect-src ${wv.cspSource}`,
+    ].join("; ");
+    return `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<link rel="stylesheet" href="${css.toString()}" nonce="${nonce}">
+<script nonce="${nonce}">window.__workletUri=${JSON.stringify(worklet.toString())};</script>
+</head><body><div id="root"></div>
+<script nonce="${nonce}" src="${studio.toString()}"></script>
+</body></html>`;
+  }
+}

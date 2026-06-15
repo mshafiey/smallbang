@@ -38,6 +38,6 @@
     "package": "npm run build && vsce package --no-dependencies --pre-release",
     "test": "vitest run"
   },
-  "dependencies": { "vscode-languageclient": "^9.0.1", "@track/language-server": "*" },
+  "dependencies": { "vscode-languageclient": "^9.0.1", "@track/language-server": "*", "@track/studio": "*" },
   "devDependencies": { "esbuild": "^0.20.0", "@vscode/vsce": "^3.9.0", "@types/vscode": "^1.85.0", "@types/node": "^18.19.0", "typescript": "^5.4.0" }
 }
