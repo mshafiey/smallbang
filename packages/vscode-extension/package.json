@@ -11,24 +11,22 @@
   "categories": ["Programming Languages"],
   "engines": { "vscode": "^1.85.0" },
   "main": "./dist/extension.js",
-  "activationEvents": ["onLanguage:track"],
+  "activationEvents": ["onLanguage:track", "onLanguage:track-project"],
   "contributes": {
-    "languages": [{ "id": "track", "extensions": [".track"], "aliases": ["smallBANG track", "track"], "configuration": "./language-configuration.json" }],
+    "languages": [
+      { "id": "track", "extensions": [".track"], "aliases": ["smallBANG track", "track"], "configuration": "./language-configuration.json" },
+      { "id": "track-project", "extensions": [".sb"], "aliases": ["smallBANG project"], "configuration": "./language-configuration.json" }
+    ],
     "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }],
     "commands": [
-      { "command": "smallbang-track.play", "title": "Play (live)", "category": "smallBANG", "icon": "$(play)" },
-      { "command": "smallbang-track.stop", "title": "Stop", "category": "smallBANG", "icon": "$(primitive-square)" },
-      { "command": "smallbang-track.renderAndPlay", "title": "Export & Play WAV", "category": "smallBANG", "icon": "$(file-media)" }
+      { "command": "smallbang-track.openStudio", "title": "Open Studio", "category": "smallBANG", "icon": "$(piano)" }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "smallbang-track.play", "when": "editorLangId == track" },
-        { "command": "smallbang-track.stop", "when": "editorLangId == track && smallbang.playing" },
-        { "command": "smallbang-track.renderAndPlay", "when": "editorLangId == track" }
+        { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb" }
       ],
       "editor/title": [
-        { "command": "smallbang-track.play", "when": "editorLangId == track && !smallbang.playing", "group": "navigation@1" },
-        { "command": "smallbang-track.stop", "when": "editorLangId == track && smallbang.playing", "group": "navigation@1" }
+        { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb", "group": "navigation@1" }
       ]
     }
   },

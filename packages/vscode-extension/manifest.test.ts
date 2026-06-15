@@ -19,12 +19,14 @@ describe("extension manifest", () => {
     expect(g.path).toBe("./syntaxes/track.tmLanguage.json");
     expect(m.activationEvents).toContain("onLanguage:track");
   });
-  it("contributes the live play + stop commands", () => {
+  it("contributes the openStudio command and track-project language", () => {
     const m = json("package.json");
     const ids = m.contributes.commands.map((c: any) => c.command);
-    expect(ids).toContain("smallbang-track.play");
-    expect(ids).toContain("smallbang-track.stop");
-    expect(ids).toContain("smallbang-track.renderAndPlay");
+    expect(ids).toContain("smallbang-track.openStudio");
+    expect(ids).not.toContain("smallbang-track.play");
+    const sbLang = m.contributes.languages.find((l: any) => l.id === "track-project");
+    expect(sbLang.extensions).toContain(".sb");
+    expect(m.activationEvents).toContain("onLanguage:track-project");
   });
   it("language-configuration is valid JSON with comment config", () => {
     const c = json("language-configuration.json");
