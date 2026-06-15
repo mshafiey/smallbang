@@ -5,7 +5,7 @@ export type DocKind = "song" | "project";
 
 // Extension → webview.
 export type InboundMessage =
-  | { type: "text"; docId: string; kind: DocKind; text: string; title?: string }
+  | { type: "text"; docId: string; kind: DocKind; text: string }
   | { type: "rpcResult"; reqId: string; result: unknown };
 
 // Webview → extension.
