@@ -1,0 +1,8 @@
+{
+  "name": "@track/studio-harness",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "@track/studio": "*", "smallbang": "*" }
+}

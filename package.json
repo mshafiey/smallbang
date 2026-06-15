@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "license": "MIT",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
@@ -16,5 +19,8 @@
     "vite": "^5.2.0",
     "vite-plugin-dts": "^5.0.2",
     "vitest": "^1.5.0"
+  },
+  "dependencies": {
+    "smallbang-monorepo": "file:"
   }
 }

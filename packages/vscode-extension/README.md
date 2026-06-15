@@ -8,6 +8,14 @@ The extension bundles the language server (and the `smallbang` engine it depends
 into a single standalone `dist/server.js` with esbuild, then launches it over Node IPC
 via `vscode-languageclient`. No Docker, no separate install step.
 
+## Studio panel
+
+Open a `.track` or `.sb` and run **smallBANG: Open Studio** (editor title ▶ icon or command palette).
+The panel shows the five sync'd panels (step grid, piano roll, inspector, mixer, arrangement) for a
+song, or the layer/asset view for a project. Editing in the panel rewrites the document; editing the
+document updates the panel. Press **Play** in the panel for live single-song audio, or use the WAV
+buttons to export. The panel follows the active editor.
+
 ## Run it (F5)
 
 1. Open the monorepo (`smallbang/`) in VS Code.

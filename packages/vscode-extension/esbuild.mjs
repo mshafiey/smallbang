@@ -18,10 +18,12 @@ await build({ ...common, entryPoints: [serverEntry], outfile: "dist/server.js" }
 //    by the editor host at runtime → must stay external.
 await build({ ...common, entryPoints: ["src/extension.ts"], outfile: "dist/extension.js", external: ["vscode"] });
 
-// 3) Webview bundles (browser context, not node). The audio script (bundles smallbang/web) and
-//    the AudioWorklet processor as a standalone IIFE that calls registerProcessor on load.
+// 3) Webview bundles (browser context, not node). The studio UI — fed as a relative FILE PATH
+//    (not "@track/studio/webview") so esbuild bypasses the package `exports` map — bundles
+//    mountStudio + smallbang/web; its `import "./theme.css"` emits a sibling dist/webview/studio.css.
+//    Plus the AudioWorklet processor IIFE.
 const web = { bundle: true, platform: "browser", format: "iife", target: "es2020" };
-await build({ ...web, entryPoints: ["src/webview/audio.ts"], outfile: "dist/webview/audio.js" });
+await build({ ...web, entryPoints: ["../studio/src/webview/studioEntry.ts"], outfile: "dist/webview/studio.js", loader: { ".css": "css" } });
 await build({ ...web, entryPoints: [require.resolve("smallbang/worklet")], outfile: "dist/webview/track-synth.js" });
 
-console.log("bundled dist/server.js + dist/extension.js + dist/webview/{audio,track-synth}.js");
+console.log("bundled dist/server.js + dist/extension.js + dist/webview/{studio,track-synth}.js");
