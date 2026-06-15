@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = join(here, "..", "..", "studio", "dist");
+const src = join(here, "..", "..", "studio-harness", "dist");
 const dest = join(here, "..", "renderer");
 await rm(dest, { recursive: true, force: true });
 await cp(src, dest, { recursive: true });

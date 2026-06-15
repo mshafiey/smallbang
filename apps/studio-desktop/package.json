@@ -7,11 +7,11 @@
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
-    "build:renderer": "npm run build -w @track/studio-app && node scripts/copy-renderer.mjs",
+    "build:renderer": "npm run build -w @track/studio-harness && node scripts/copy-renderer.mjs",
     "build:electron": "node esbuild.mjs",
     "build": "npm run build:renderer && npm run build:electron",
     "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:electron\"",
-    "dev:renderer": "npm run dev -w @track/studio-app",
+    "dev:renderer": "npm run dev -w @track/studio-harness",
     "dev:electron": "wait-on tcp:5173 && cross-env STUDIO_DEV=1 electron .",
     "dist": "npm run build && electron-builder",
     "test": "vitest run"

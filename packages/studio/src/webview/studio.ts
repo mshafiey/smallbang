@@ -160,3 +160,5 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   applyKind("song");
   host.post({ type: "ready" });
 }
+
+export type { StudioHost, InboundMessage, OutboundMessage, DocKind, RpcMethod } from "./host";
