@@ -14,9 +14,11 @@ export class StudioPanel {
   private panel: vscode.WebviewPanel | undefined;
   private current: vscode.TextDocument | undefined;
   private applyChain: Promise<void> = Promise.resolve();
+  private pushTimer: ReturnType<typeof setTimeout> | undefined;
+  private disposed = false;
   constructor(private readonly ctx: vscode.ExtensionContext) {}
 
-  dispose(): void { this.panel?.dispose(); this.panel = undefined; }
+  dispose(): void { this.disposed = true; clearTimeout(this.pushTimer); this.panel?.dispose(); this.panel = undefined; }
 
   // Show the panel for `doc` and push its text. Creates the panel on first use.
   show(doc: vscode.TextDocument): void {
@@ -35,7 +37,9 @@ export class StudioPanel {
   }
 
   onDocChange(e: vscode.TextDocumentChangeEvent): void {
-    if (this.panel && this.current && e.document === this.current) this.push();
+    if (!this.panel || !this.current || e.document !== this.current) return;
+    clearTimeout(this.pushTimer);
+    this.pushTimer = setTimeout(() => this.push(), 180);
   }
 
   private push(): void {
@@ -74,7 +78,7 @@ export class StudioPanel {
     return this.applyChain;
   }
   private async doApplyEdit(docId: string, edit: Edit): Promise<void> {
-    if (!this.current || this.current.uri.toString() !== docId) { this.push(); return; } // stale → resync
+    if (this.disposed || !this.current || this.current.uri.toString() !== docId) { this.push(); return; } // stale → resync
     const next = applyEditToText(this.current.getText(), edit);
     const we = new vscode.WorkspaceEdit();
     const full = new vscode.Range(this.current.positionAt(0), this.current.positionAt(this.current.getText().length));
@@ -86,7 +90,7 @@ export class StudioPanel {
     let result: unknown = null;
     try {
       if (!m.payload) throw new Error("rpc payload missing");
-      if (m.method === "readProjectFile") result = await this.readTextIn(this.baseDir(), m.payload.rel);
+      if (m.method === "readProjectFile") { if (this.current) result = await this.readTextIn(this.baseDir(), m.payload.rel); }
       else if (m.method === "checkPacks") {
         if (this.current && docKind(this.current.uri) === "project") {
           const baseDir = this.baseDir();
@@ -103,10 +107,11 @@ export class StudioPanel {
   }
 
   private async pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null> {
+    if (!this.current) return null;
     const baseDir = this.baseDir();
     const ext = kind === "note" ? "track" : "wav";
     const r = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { [ext]: [ext] } });
-    if (!r || !r[0] || !this.current) return null;
+    if (!r || !r[0]) return null;
     const rel = safeRel(path.relative(baseDir, r[0].fsPath));
     if (rel == null) { vscode.window.showErrorMessage("smallBANG: the file must live inside the project folder."); return null; }
     const name = path.basename(rel).replace(/\.(track|wav)$/i, "").replace(/[^A-Za-z0-9_]/g, "_");

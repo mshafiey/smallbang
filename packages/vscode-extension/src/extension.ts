@@ -20,13 +20,15 @@ export function activate(context: vscode.ExtensionContext): void {
 
   studio = new StudioPanel(context);
 
-  const openStudio = (): void => {
-    const ed = vscode.window.activeTextEditor;
-    if (!ed || !/\.(track|sb)$/i.test(ed.document.uri.path)) {
+  const openStudio = (uri?: vscode.Uri): void => {
+    const target = uri instanceof vscode.Uri ? uri : vscode.window.activeTextEditor?.document.uri;
+    if (!target || !/\.(track|sb)$/i.test(target.path)) {
       vscode.window.showErrorMessage("smallBANG: open a .track or .sb file first.");
       return;
     }
-    studio!.show(ed.document);
+    const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === target.toString());
+    if (open) studio!.show(open);
+    else void vscode.workspace.openTextDocument(target).then((d) => studio!.show(d));
   };
 
   context.subscriptions.push(
