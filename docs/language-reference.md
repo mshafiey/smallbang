@@ -1117,10 +1117,9 @@ limiter. A project file is its own little grammar — it is **not** a song, so y
 
 ### Project files (`.sb`)
 
-A project is saved as a **`.sb`** file (the grammar shown below). The smallBANG Studio desktop app
-opens a `.sb` in *project mode* — edit/validate/save the project text and **Export Project WAV** (an
-offline mix via `renderProject`). v1 limits: clip layers must be **`.wav`** (mp3 is not yet decoded
-by the desktop exporter), live project playback is not supported (export only), and a note layer that
+A project is saved as a **`.sb`** file (the grammar shown below). The smallBANG VS Code extension opens a `.sb` in *project mode* — edit/validate the project text
+and **Export Project WAV** (the offline render of all layers mixed down). v1 limits: clip layers must be **`.wav`** (mp3 is not yet decoded
+by the exporter), live project playback is not supported (export only), and a note layer that
 uses a `sample "pack"` instrument renders that instrument silent until sample-pack assets ship.
 
 In project mode a visual **Layers** panel builds the project — add a note (`.track`) or clip (`.wav`)
