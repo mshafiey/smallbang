@@ -45,13 +45,17 @@ export class StudioPanel {
   private push(): void {
     if (!this.panel || !this.current) return;
     const uri = this.current.uri;
+    this.panel.title = `smallBANG · ${path.basename(uri.fsPath)}`;
     this.panel.webview.postMessage({
       type: "text", docId: uri.toString(), kind: docKind(uri),
-      text: this.current.getText(), title: path.basename(uri.fsPath),
+      text: this.current.getText(),
     });
   }
 
-  private baseDir(): string { return path.dirname(this.current!.uri.fsPath); }
+  private baseDir(): string {
+    if (!this.current) throw new Error("no active document");
+    return path.dirname(this.current.uri.fsPath);
+  }
   private fileUriIn(baseDir: string, rel: string): vscode.Uri | null {
     const r = safeRel(rel); if (r == null) return null;
     return vscode.Uri.file(path.join(baseDir, r));
@@ -89,7 +93,7 @@ export class StudioPanel {
   private async onRpc(m: RpcMsg): Promise<void> {
     let result: unknown = null;
     try {
-      if (!m.payload) throw new Error("rpc payload missing");
+      if (m.payload == null) throw new Error("rpc payload missing");
       if (m.method === "readProjectFile") { if (this.current) result = await this.readTextIn(this.baseDir(), m.payload.rel); }
       else if (m.method === "checkPacks") {
         if (this.current && docKind(this.current.uri) === "project") {
