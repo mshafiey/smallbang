@@ -13,6 +13,7 @@ interface RpcMsg { type: "rpc"; reqId: string; method: string; payload: any }
 export class StudioPanel {
   private panel: vscode.WebviewPanel | undefined;
   private current: vscode.TextDocument | undefined;
+  private applyChain: Promise<void> = Promise.resolve();
   constructor(private readonly ctx: vscode.ExtensionContext) {}
 
   dispose(): void { this.panel?.dispose(); this.panel = undefined; }
@@ -47,16 +48,16 @@ export class StudioPanel {
   }
 
   private baseDir(): string { return path.dirname(this.current!.uri.fsPath); }
-  private fileUri(rel: string): vscode.Uri | null {
+  private fileUriIn(baseDir: string, rel: string): vscode.Uri | null {
     const r = safeRel(rel); if (r == null) return null;
-    return vscode.Uri.file(path.join(this.baseDir(), r));
+    return vscode.Uri.file(path.join(baseDir, r));
   }
-  private async readText(rel: string): Promise<string | null> {
-    const uri = this.fileUri(rel); if (!uri) return null;
+  private async readTextIn(baseDir: string, rel: string): Promise<string | null> {
+    const uri = this.fileUriIn(baseDir, rel); if (!uri) return null;
     try { return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"); } catch { return null; }
   }
-  private async readBytes(rel: string): Promise<Uint8Array> {
-    const uri = this.fileUri(rel); if (!uri) throw new Error(`bad path: ${rel}`);
+  private async readBytesIn(baseDir: string, rel: string): Promise<Uint8Array> {
+    const uri = this.fileUriIn(baseDir, rel); if (!uri) throw new Error(`bad path: ${rel}`);
     return vscode.workspace.fs.readFile(uri);
   }
 
@@ -68,7 +69,11 @@ export class StudioPanel {
     if (m?.type === "rpc") return this.onRpc(m);
   }
 
-  private async applyEdit(docId: string, edit: Edit): Promise<void> {
+  private applyEdit(docId: string, edit: Edit): Promise<void> {
+    this.applyChain = this.applyChain.then(() => this.doApplyEdit(docId, edit)).catch(() => {});
+    return this.applyChain;
+  }
+  private async doApplyEdit(docId: string, edit: Edit): Promise<void> {
     if (!this.current || this.current.uri.toString() !== docId) { this.push(); return; } // stale → resync
     const next = applyEditToText(this.current.getText(), edit);
     const we = new vscode.WorkspaceEdit();
@@ -79,23 +84,30 @@ export class StudioPanel {
 
   private async onRpc(m: RpcMsg): Promise<void> {
     let result: unknown = null;
-    if (m.method === "readProjectFile") result = await this.readText(m.payload.rel);
-    else if (m.method === "checkPacks") {
-      if (this.current && docKind(this.current.uri) === "project") {
-        const { status } = await resolveProjectPacks(m.payload.text, (r) => this.readText(r), (r) => this.readBytes(r), 44100);
-        result = status;
-      } else result = [];
-    } else if (m.method === "pickLayerFile") {
-      result = await this.pickLayerFile(m.payload.kind);
+    try {
+      if (!m.payload) throw new Error("rpc payload missing");
+      if (m.method === "readProjectFile") result = await this.readTextIn(this.baseDir(), m.payload.rel);
+      else if (m.method === "checkPacks") {
+        if (this.current && docKind(this.current.uri) === "project") {
+          const baseDir = this.baseDir();
+          const { status } = await resolveProjectPacks(m.payload.text, (r) => this.readTextIn(baseDir, r), (r) => this.readBytesIn(baseDir, r), 44100);
+          result = status;
+        } else result = [];
+      } else if (m.method === "pickLayerFile") {
+        result = await this.pickLayerFile(m.payload.kind);
+      }
+    } catch (e) {
+      vscode.window.showErrorMessage(`smallBANG: ${e instanceof Error ? e.message : String(e)}`);
     }
     this.panel?.webview.postMessage({ type: "rpcResult", reqId: m.reqId, result });
   }
 
   private async pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null> {
+    const baseDir = this.baseDir();
     const ext = kind === "note" ? "track" : "wav";
     const r = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { [ext]: [ext] } });
     if (!r || !r[0] || !this.current) return null;
-    const rel = safeRel(path.relative(this.baseDir(), r[0].fsPath));
+    const rel = safeRel(path.relative(baseDir, r[0].fsPath));
     if (rel == null) { vscode.window.showErrorMessage("smallBANG: the file must live inside the project folder."); return null; }
     const name = path.basename(rel).replace(/\.(track|wav)$/i, "").replace(/[^A-Za-z0-9_]/g, "_");
     return { name, rel };
@@ -114,21 +126,25 @@ export class StudioPanel {
 
   private async exportProject(): Promise<void> {
     if (!this.current) return;
+    const baseDir = this.baseDir();
     const text = this.current.getText();
     const { spec, errors } = parseProject(text);
     if (!spec || errors.length) { vscode.window.showErrorMessage("smallBANG: fix project errors before exporting."); return; }
-    const resolve: ProjectResolver = async (rel) => {
-      const uri = this.fileUri(rel); if (!uri) throw new Error(`bad path: ${rel}`);
-      if (rel.toLowerCase().endsWith(".track")) return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
-      if (rel.toLowerCase().endsWith(".wav")) return vscode.workspace.fs.readFile(uri);
-      throw new Error(`Unsupported clip format (only .wav): ${rel}`);
-    };
-    const { packs } = await resolveProjectPacks(text, (r) => this.readText(r), (r) => this.readBytes(r), 44100);
-    const [L, R] = await renderProject(spec, resolve, { packs });
-    const wav = new Uint8Array(encodeWav([L, R], 44100));
     const def = this.current.uri.fsPath.replace(/\.sb$/i, "") + ".wav";
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(def), filters: { wav: ["wav"] } });
     if (!target) return;
+    const resolve: ProjectResolver = async (rel) => {
+      if (rel.toLowerCase().endsWith(".track")) {
+        const t = await this.readTextIn(baseDir, rel);
+        if (t == null) throw new Error(`bad path: ${rel}`);
+        return t;
+      }
+      if (rel.toLowerCase().endsWith(".wav")) return this.readBytesIn(baseDir, rel);
+      throw new Error(`Unsupported clip format (only .wav): ${rel}`);
+    };
+    const { packs } = await resolveProjectPacks(text, (r) => this.readTextIn(baseDir, r), (r) => this.readBytesIn(baseDir, r), 44100);
+    const [L, R] = await renderProject(spec, resolve, { packs });
+    const wav = new Uint8Array(encodeWav([L, R], 44100));
     await vscode.workspace.fs.writeFile(target, wav);
     vscode.window.showInformationMessage(`smallBANG: exported → ${path.basename(target.fsPath)}`);
   }
@@ -144,7 +160,7 @@ export class StudioPanel {
     const cssUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "studio.css"));
     const workletUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "track-synth.js"));
     wv.html = this.html(wv, studioUri, cssUri, workletUri);
-    wv.onDidReceiveMessage((m) => void this.onMessage(m));
+    wv.onDidReceiveMessage((m) => { void this.onMessage(m).catch((e) => vscode.window.showErrorMessage(`smallBANG: ${e instanceof Error ? e.message : String(e)}`)); });
     panel.onDidDispose(() => { this.panel = undefined; });
     this.panel = panel;
     return panel;
