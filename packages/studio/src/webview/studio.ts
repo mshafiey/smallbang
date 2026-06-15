@@ -1,7 +1,7 @@
 // packages/studio/src/webview/studio.ts
 import "./theme.css";
 import { parseTrack, type SongIR } from "smallbang";
-import { createStudio, applyEdit } from "../index";
+import { createStudio } from "../index";
 import { createProjectStudio } from "../project/projectStudio";
 import { createHostRpc, type StudioHost, type InboundMessage } from "./host";
 import { panelBridgeFromRpc } from "./panelBridge";
@@ -89,6 +89,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     }));
 
   function applyKind(k: "song" | "project"): void {
+    if (k !== "song") { playToken++; engine?.stop(); playing = false; lastStep = undefined; clearGrid(gridEl); }
     kind = k;
     $("#panels").hidden = k !== "song";
     $("#ptabs").hidden = k !== "song";
@@ -107,7 +108,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     studio.setText(text);
     $("#badge").toggleAttribute("hidden", !studio.hasError());
     renderActive();
-    void transport.reparse(text);
+    void reparse(text);
   }
 
   // --- transport (live single-song playback; mirrors today's extension behaviour: single-file IR) ---
@@ -119,6 +120,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let engine: StudioEngine | undefined;
   let enginePromise: Promise<StudioEngine> | undefined;
   let playing = false;
+  let playToken = 0;
   let lastIr: SongIR | undefined;
   const ensureEngine = (): Promise<StudioEngine> => (enginePromise ??= makeEngine(opts.workletUri).then((e) => {
     e.setOnStep((i) => {
@@ -128,17 +130,21 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     });
     engine = e; return e;
   }));
-  const transport = {
-    async reparse(text: string): Promise<void> {
-      const { ir, errors } = parseTrack(text);
-      if (ir && errors.length === 0) { lastIr = ir; if (playing) engine?.update(ir); }
-    },
-  };
+  async function reparse(text: string): Promise<void> {
+    const { ir, errors } = parseTrack(text);
+    if (ir && errors.length === 0) { lastIr = ir; if (playing) engine?.update(ir); }
+  }
   $("#play").addEventListener("click", () => {
     if (!lastIr) return;
-    void ensureEngine().then(async (e) => { e.load(lastIr!); await e.play(); playing = true; });
+    const token = ++playToken;
+    playing = true;
+    void ensureEngine().then(async (e) => {
+      if (token !== playToken) return; // superseded by a Stop or another Play
+      e.load(lastIr!);
+      await e.play();
+    });
   });
-  $("#stop").addEventListener("click", () => { engine?.stop(); playing = false; clearGrid(gridEl); lastStep = undefined; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; clearGrid(gridEl); lastStep = undefined; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 

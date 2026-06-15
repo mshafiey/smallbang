@@ -1,12 +1,7 @@
 import type { ProjectStudio } from "../../project/projectStudio";
 import { referencedPacks } from "../../project/referencedPacks";
 import type { PackStatus } from "smallbang";
-
-interface PanelBridge {
-  pickLayerFile(kind: "note" | "clip"): Promise<{ name: string; rel: string } | null>;
-  readProjectFile(rel: string): Promise<string | null>;
-  checkPacks(text: string): Promise<PackStatus[]>;
-}
+import type { PanelBridge } from "../panelBridge";
 
 export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge): { render(): void } {
   const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
