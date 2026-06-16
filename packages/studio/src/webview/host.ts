@@ -13,11 +13,27 @@ export interface ProjectBundleLayer {
   kind: "note" | "clip";
 }
 
+// A clip layer's raw .wav bytes + placement/mix params, carried to the webview so it can bake the
+// clip (decode/resample/place via the shared bakeClip helper) at the AudioContext sample rate.
+export interface BundleClip {
+  index: number;
+  name: string;
+  layerDocId: string;
+  wav: Uint8Array;
+  atBeat?: number;
+  atSeconds?: number;
+  gain: number; // dB
+  pan: number;  // -1..1
+  loop?: boolean;
+  trim?: { startBeat: number; endBeat: number };
+  fade?: { dir: "in" | "out"; seconds: number };
+}
+
 // Extension → webview.
 export type InboundMessage =
   | { type: "text"; docId: string; kind: DocKind; text: string }
   | { type: "rpcResult"; reqId: string; result: unknown }
-  | { type: "projectBundle"; docId: string; master: number; layers: ProjectBundleLayer[] };
+  | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] };
 
 // Webview → extension.
 export type OutboundMessage =
