@@ -3,7 +3,7 @@ import type { RenderOptions } from "./render";
 import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
 import { dbToGain } from "../engine/db";
-import { softLimit } from "./limiter";
+import { projectMasterSample } from "./limiter";
 import { decodeWav } from "../engine/wav";
 import { resampleLinear } from "../engine/resample";
 import { TempoMap } from "../engine/tempoMap";
@@ -11,7 +11,7 @@ import { TempoMap } from "../engine/tempoMap";
 export type ProjectResolver = (relativePath: string) => Promise<string | ArrayBuffer | Uint8Array | Float32Array>;
 
 // Equal-power pan (matches the private panGains in voices.ts): pan -1..+1 → [L,R].
-function panGains(pan: number): [number, number] {
+export function panGains(pan: number): [number, number] {
   const p = Math.max(-1, Math.min(1, pan));
   const a = (p + 1) * (Math.PI / 4);
   return [Math.cos(a), Math.sin(a)];
@@ -110,8 +110,8 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
   // backstops the guarantee regardless of how hot the sum is.
   const ceiling = Math.pow(10, (spec.master?.limitDb ?? -1) / 20);
   for (let i = 0; i < totalLen; i++) {
-    outL[i] = Math.max(-ceiling, Math.min(ceiling, softLimit(outL[i]) * ceiling));
-    outR[i] = Math.max(-ceiling, Math.min(ceiling, softLimit(outR[i]) * ceiling));
+    outL[i] = projectMasterSample(outL[i], ceiling);
+    outR[i] = projectMasterSample(outR[i], ceiling);
   }
   return [outL, outR];
 }

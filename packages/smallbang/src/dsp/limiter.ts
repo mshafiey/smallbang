@@ -24,3 +24,11 @@ export const OUTPUT_TRIM = 0.824;
 export function applyMaster(x: number, master: number): number {
   return softLimit(x * master * OUTPUT_TRIM);
 }
+
+// Project master stage shared by the offline project renderer and the live multi-track worklet:
+// soft-limit the summed mix, scale to the dB ceiling, and hard-clamp as a backstop. NOTE: unlike
+// applyMaster this does NOT re-apply OUTPUT_TRIM — each layer already had applyMaster inside its
+// own render, so trimming again would double-attenuate note layers.
+export function projectMasterSample(x: number, ceiling: number): number {
+  return Math.max(-ceiling, Math.min(ceiling, softLimit(x) * ceiling));
+}

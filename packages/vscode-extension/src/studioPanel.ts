@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import * as path from "path";
 import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
 import { type Edit } from "@track/studio";
-import { applyEditToText, safeRel } from "./studioPanelCore";
+import { applyEditToText, safeRel, projectLayerList } from "./studioPanelCore";
 import { resolveProjectPacks } from "./projectPacks";
 
 function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
@@ -71,9 +71,11 @@ export class StudioPanel {
 
   private async onMessage(m: any): Promise<void> {
     if (m?.type === "ready") { this.push(); return; }
+    if (m?.type === "error") { vscode.window.showErrorMessage(`smallBANG audio: ${m.message}`); return; }
     if (m?.type === "edit") return this.applyEdit(m.docId, m.edit);
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
+    if (m?.type === "playProject") return this.playProject();
     if (m?.type === "rpc") return this.onRpc(m);
   }
 
@@ -120,6 +122,29 @@ export class StudioPanel {
     if (rel == null) { vscode.window.showErrorMessage("smallBANG: the file must live inside the project folder."); return null; }
     const name = path.basename(rel).replace(/\.(track|wav)$/i, "").replace(/[^A-Za-z0-9_]/g, "_");
     return { name, rel };
+  }
+
+  private async playProject(): Promise<void> {
+    if (!this.current) return;
+    const text = this.current.getText();
+    const { spec } = parseProject(text);
+    if (!spec) { vscode.window.showErrorMessage("smallBANG: fix project errors before playing."); return; }
+    const ceilingDb = spec.master?.limitDb ?? -1;
+    const master = Math.pow(10, ceilingDb / 20);
+    const baseDir = this.baseDir();
+    const infos = projectLayerList(text);
+    const layers: any[] = [];
+    for (const info of infos) {
+      if (info.kind !== "note") {
+        layers.push({ index: info.index, name: info.name, layerDocId: "", trackText: "", gain: info.gain, pan: info.pan, kind: info.kind });
+        continue;
+      }
+      const trackText = await this.readTextIn(baseDir, info.file);
+      if (trackText == null) continue;
+      const layerDocId = (this.fileUriIn(baseDir, info.file) ?? this.current.uri).toString();
+      layers.push({ index: info.index, name: info.name, layerDocId, trackText, gain: info.gain, pan: info.pan, kind: info.kind });
+    }
+    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, layers });
   }
 
   private async exportSong(): Promise<void> {
@@ -179,7 +204,11 @@ export class StudioPanel {
     const nonce = randomBytes(16).toString("hex");
     const csp = [
       `default-src 'none'`, `style-src ${wv.cspSource} 'nonce-${nonce}'`,
-      `script-src ${wv.cspSource} 'nonce-${nonce}'`, `worker-src ${wv.cspSource} blob:`, `connect-src ${wv.cspSource}`,
+      // blob: is needed by both directives: the AudioWorklet module is loaded from a blob: URL
+      // (see WorkletEngine.addWorkletModule) and browsers govern worklet module loads under
+      // script-src in some versions and worker-src in others. connect-src allows fetching the
+      // worklet resource to build that blob.
+      `script-src ${wv.cspSource} 'nonce-${nonce}' blob:`, `worker-src ${wv.cspSource} blob:`, `connect-src ${wv.cspSource}`,
     ].join("; ");
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">

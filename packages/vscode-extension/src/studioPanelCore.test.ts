@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyEditToText, safeRel } from "./studioPanelCore";
+import { applyEditToText, safeRel, projectLayerList } from "./studioPanelCore";
 
 describe("applyEditToText", () => {
   it("applies a one-line replacement edit", () => {
@@ -20,4 +20,20 @@ describe("safeRel", () => {
   it("rejects backslash dotdot", () => { expect(safeRel("a\\..\\b")).toBeNull(); });
   it("accepts an empty string", () => { expect(safeRel("")).toBe(""); });
   it("accepts a single dot", () => { expect(safeRel(".")).toBe("."); });
+});
+
+describe("projectLayerList", () => {
+  it("returns indexed note/clip layers with gain/pan/file from a .sb", () => {
+    // gain/pan live in the `mix` block (not on the layer line) — that is real .sb syntax.
+    // Bare numbers and dB-suffixed numbers are both accepted by the parser.
+    const sb = `bpm 120\nlayer drums = "drums.track"\nlayer bass = "bass.track"\nmix\n  drums gain 0dB pan 0\n  bass gain -3dB pan 0.5\n`;
+    const layers = projectLayerList(sb);
+    expect(layers).toEqual([
+      { index: 0, name: "drums", file: "drums.track", gain: 0, pan: 0, kind: "note" },
+      { index: 1, name: "bass", file: "bass.track", gain: -3, pan: 0.5, kind: "note" },
+    ]);
+  });
+  it("returns [] when the project does not parse", () => {
+    expect(projectLayerList("not a project")).toEqual([]);
+  });
 });

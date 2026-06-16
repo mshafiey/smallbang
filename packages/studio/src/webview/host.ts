@@ -3,10 +3,21 @@ import type { PackStatus } from "smallbang";
 
 export type DocKind = "song" | "project";
 
+export interface ProjectBundleLayer {
+  index: number;
+  name: string;
+  layerDocId: string;
+  trackText: string;
+  gain: number; // dB
+  pan: number;  // -1..1
+  kind: "note" | "clip";
+}
+
 // Extension → webview.
 export type InboundMessage =
   | { type: "text"; docId: string; kind: DocKind; text: string }
-  | { type: "rpcResult"; reqId: string; result: unknown };
+  | { type: "rpcResult"; reqId: string; result: unknown }
+  | { type: "projectBundle"; docId: string; master: number; layers: ProjectBundleLayer[] };
 
 // Webview → extension.
 export type OutboundMessage =
@@ -14,7 +25,9 @@ export type OutboundMessage =
   | { type: "edit"; docId: string; edit: Edit }
   | { type: "exportSong"; docId: string }
   | { type: "exportProject"; docId: string }
-  | { type: "rpc"; reqId: string; method: RpcMethod; payload: unknown };
+  | { type: "error"; message: string }
+  | { type: "rpc"; reqId: string; method: RpcMethod; payload: unknown }
+  | { type: "playProject"; docId: string };
 
 export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks";
 

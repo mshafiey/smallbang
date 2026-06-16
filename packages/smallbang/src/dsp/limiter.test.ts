@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { softLimit, applyMaster, OUTPUT_TRIM } from "./limiter";
+import { softLimit, applyMaster, OUTPUT_TRIM, projectMasterSample } from "./limiter";
 
 describe("softLimit", () => {
   it("is identity below the threshold", () => {
@@ -36,5 +36,19 @@ describe("applyMaster", () => {
   it("still soft-limits loud input within (-1, 1)", () => {
     expect(Math.abs(applyMaster(100, 4))).toBeLessThan(1);
     expect(applyMaster(-100, 4)).toBeCloseTo(-applyMaster(100, 4), 6);
+  });
+});
+
+describe("projectMasterSample", () => {
+  it("matches renderProject's final stage: soft-limit then scale to ceiling, clamped", () => {
+    const ceiling = Math.pow(10, -1 / 20); // -1 dBFS
+    for (const x of [0, 0.1, 0.5, 0.9, 1.5, -1.2]) {
+      const expected = Math.max(-ceiling, Math.min(ceiling, softLimit(x) * ceiling));
+      expect(projectMasterSample(x, ceiling)).toBeCloseTo(expected, 12);
+    }
+  });
+  it("never exceeds the ceiling", () => {
+    const ceiling = 0.5;
+    expect(Math.abs(projectMasterSample(99, ceiling))).toBeLessThanOrEqual(ceiling);
   });
 });

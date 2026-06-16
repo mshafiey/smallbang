@@ -1,13 +1,14 @@
-// AudioWorklet processor: owns the transport on the audio thread, spawns stateful voices,
-// mixes per 128-sample block, applies the master soft-limiter, and posts step events to the
-// main thread. Bundled to public/track-synth.js (no ES imports survive into worklet scope).
+// AudioWorklet processor: owns an array of independent Track slots on the audio thread, mixes them
+// per 128-sample block with per-track stereo placement gain, applies one project-master stage at the
+// end, and posts step events (tagged with the layer index) to the main thread. Bundled to
+// public/track-synth.js (no ES imports survive into worklet scope).
 import type { SongIR, InstrumentSpec } from "../ir/types";
 import { Transport } from "../dsp/transport";
 import { makeVoice, delayedVoice, type Voice } from "../dsp/voices";
 import { stepDuration } from "../engine/timing";
 import { DelayLine } from "../dsp/delay";
 import { Reverb } from "../dsp/reverb";
-import { applyMaster } from "../dsp/limiter";
+import { applyMaster, projectMasterSample } from "../dsp/limiter";
 import { Compressor } from "../dsp/compressor";
 import { DuckFollower } from "../dsp/duck";
 import { generateDrums } from "../dsp/drumSamples";
@@ -26,39 +27,43 @@ declare function registerProcessor(name: string, ctor: new () => AudioWorkletPro
 
 const BLOCK = 128;
 
-class SynthProcessor extends AudioWorkletProcessor {
-  private transport = new Transport(sampleRate);
-  private delay = new DelayLine(sampleRate, { time: 0.3, feedback: 0.3, wet: 0.5 });
-  private reverb = new Reverb(sampleRate);
-  private compressor = new Compressor(sampleRate, 0);
-  private active: Voice[] = [];
-  private master = 1;
-  private playing = false;
-  private ir: SongIR | null = null;
-  private drums = generateDrums(sampleRate);
-  private samples: Record<string, Float32Array> = {};
-  private noise = makeNoiseBuffer(sampleRate, 1);
-  private specCache = new Map<string, InstrumentSpec>();
-  private sendBlock = new Float32Array(BLOCK);
-  private reverbBlock = new Float32Array(BLOCK);
-  private delayWetBlock = new Float32Array(BLOCK);
+// One mixed layer: its own transport, voices, fx buses, duck follower, and stereo placement gain.
+// `master` is the per-song master (defaults 1, exactly as the single-song processor used `this.master`).
+class Track {
+  transport = new Transport(sampleRate);
+  delay = new DelayLine(sampleRate, { time: 0.3, feedback: 0.3, wet: 0.5 });
+  reverb = new Reverb(sampleRate);
+  compressor = new Compressor(sampleRate, 0);
+  active: Voice[] = [];
+  ir: SongIR | null = null;
+  samples: Record<string, Float32Array> = {}; // empty in v1 (built-in drums); kept for parity + future packs
+  specCache = new Map<string, InstrumentSpec>();
+  duck = new DuckFollower(sampleRate);
+  duckState = { gStart: 0, kicks: [] as number[], decay: this.duck.decayPerSample(), amtFor: 0 };
+  master = 1;
+  gainL = 1;
+  gainR = 1;
 
-  // Sidechain duck. The follower holds the running g across blocks; `duckState` is a STABLE object
-  // that per-voice duck closures read each sample, so voices spawned in earlier blocks keep ducking
-  // correctly as the song plays. Updated once per block (gStart + in-block kick offsets) before
-  // voices render.
-  private duck = new DuckFollower(sampleRate);
-  private duckState = { gStart: 0, kicks: [] as number[], decay: this.duck.decayPerSample(), amtFor: 0 };
+  load(ir: SongIR): void { this.ir = ir; this.specCache.clear(); this.transport.load(ir); this.rebuildBuses(); }
 
-  constructor() {
-    super();
-    this.port.onmessage = (e: MessageEvent) => this.onMessage(e.data);
+  update(ir: SongIR, playing: boolean): void {
+    this.specCache.clear();
+    if (playing) this.transport.updatePending(ir); else this.transport.load(ir);
+    this.ir = ir; this.rebuildBuses();
   }
 
+  resetForPlay(): void {
+    this.transport.reset(); this.delay.reset(); this.reverb.reset();
+    this.duck = new DuckFollower(sampleRate);
+    this.duckState.gStart = 0; this.duckState.kicks = [];
+    this.active = [];
+  }
+
+  // Body MOVED verbatim from the single-song SynthProcessor.rebuildBuses(), with `this.ir` unchanged.
   // Rebuild the mix buses from the current IR's fx config. Called on load/update. Re-creating the
   // delay line / reverb on a song swap is acceptable; note that a LIVE change of these params can
   // click (state reset) — accepted as a lean trade-off (no crossfade).
-  private rebuildBuses(): void {
+  rebuildBuses(): void {
     const fx = this.ir?.fx;
     const stepDurSec = this.ir ? stepDuration(this.ir.bpm, this.ir.steps, this.ir.beats) : 0;
     const delayTime = fx?.delay?.sync != null
@@ -73,53 +78,23 @@ class SynthProcessor extends AudioWorkletProcessor {
     this.compressor = new Compressor(sampleRate, fx?.master?.compress ?? 0);
   }
 
-  private onMessage(msg: { type: string; ir?: SongIR; value?: number; samples?: Record<string, Float32Array> }): void {
-    switch (msg.type) {
-      case "load":
-        this.ir = msg.ir ?? null;
-        this.specCache.clear();
-        if (this.ir) this.transport.load(this.ir);
-        this.rebuildBuses();
-        break;
-      case "update":
-        if (!msg.ir) break;
-        this.specCache.clear();
-        if (this.playing) this.transport.updatePending(msg.ir);
-        else this.transport.load(msg.ir);
-        this.ir = msg.ir;
-        this.rebuildBuses();
-        break;
-      case "play":
-        this.transport.reset();
-        this.delay.reset();
-        this.reverb.reset();
-        this.duck = new DuckFollower(sampleRate);
-        this.duckState.gStart = 0;
-        this.duckState.kicks = [];
-        this.active = [];
-        this.playing = true;
-        break;
-      case "stop":
-        this.playing = false;
-        this.active = [];
-        break;
-      case "setMaster":
-        this.master = msg.value ?? 1;
-        break;
-      case "samples":
-        // Consumer-supplied samples (decoded on the main thread); merged so later
-        // batches add to earlier ones. They take priority over the built-in drums,
-        // mirroring the offline renderer's lookup order.
-        Object.assign(this.samples, msg.samples ?? {});
-        break;
+  // MOVED verbatim from SynthProcessor.specFor (replace `this.ir` lookups unchanged).
+  specFor(name: string, kind: "drum" | "pitched"): InstrumentSpec {
+    const key = `${kind}:${name}`;
+    let spec = this.specCache.get(key);
+    if (!spec) {
+      spec = resolveInstrument(name, kind, this.ir ? this.ir.instruments : {});
+      this.specCache.set(key, spec);
     }
+    return spec;
   }
 
+  // MOVED verbatim from SynthProcessor.duckGainFor.
   // Build a per-voice duck gain closure (worklet). Returns undefined when amt <= 0 so the voice
   // keeps the plain (untouched) path. The closure reads `this.duckState` LIVE each sample, so a
   // voice that sustains across blocks always sees the current block's g-curve. `inBlockIdx` is the
   // voice's absolute write index within the current 128-sample block (offset + k).
-  private duckGainFor(amt: number): ((inBlockIdx: number) => number) | undefined {
+  duckGainFor(amt: number): ((inBlockIdx: number) => number) | undefined {
     const a = Math.min(1, Math.max(0, amt));
     if (a <= 0) return undefined;
     const st = this.duckState;
@@ -136,14 +111,125 @@ class SynthProcessor extends AudioWorkletProcessor {
     };
   }
 
-  private specFor(name: string, kind: "drum" | "pitched"): InstrumentSpec {
-    const key = `${kind}:${name}`;
-    let spec = this.specCache.get(key);
-    if (!spec) {
-      spec = resolveInstrument(name, kind, this.ir ? this.ir.instruments : {});
-      this.specCache.set(key, spec);
+  // Synthesis body MOVED verbatim from the single-song SynthProcessor.process(): the
+  // `if (this.playing && this.ir)` block plus the per-block fx tail. The caller has already
+  // checked playing/ir. Writes into the passed-in temp buffers (the track's render targets);
+  // drums/noise are shared (passed in); scratch buffers are reused across tracks by the caller.
+  render(
+    outL: Float32Array, outR: Float32Array,
+    sendBlock: Float32Array, reverbBlock: Float32Array, delayWet: Float32Array,
+    drums: Record<string, Float32Array>, noise: Float32Array,
+    onStep: (stepInBar: number, posInSection: number, section: string, offInBlock: number) => void,
+  ): void {
+    outL.fill(0);
+    outR.fill(0);
+    sendBlock.fill(0);
+    reverbBlock.fill(0);
+
+    // Duck: seed this block's running g and clear last block's kick onsets. The transport
+    // callback below registers any kick onsets that fire this block (at their in-block offset).
+    this.duckState.gStart = this.duck.gStart();
+    this.duckState.kicks = [];
+    // 1. continue voices that started in earlier blocks (they read duckState live each sample).
+    // Known lean limitation: these voices render before this block's kick onsets are registered,
+    // so a mid-block kick ducks them starting next block (≤128 samples ≈ 3 ms late — inaudible).
+    this.active = this.active.filter((v) => v.render(outL, outR, sendBlock, reverbBlock, 0, BLOCK));
+    // 2. advance the transport; spawn voices at their in-block offset
+    const stepDurSeconds = this.ir ? stepDuration(this.ir.bpm, this.ir.steps, this.ir.beats) : 0;
+    const stepDurSamples = stepDurSeconds * sampleRate;
+    this.transport.process(BLOCK, (frame, stepInBar, off) => {
+      for (const trig of frame.triggers) {
+        // Register kick onsets for the duck follower (any kind on a row named "kick"),
+        // at the humanized time so the pump aligns with the audible kick like offline.
+        if (trig.name === "kick") {
+          const kickAt = off + Math.round((trig.timeOffset ?? 0) * sampleRate);
+          if (kickAt < BLOCK) this.duckState.kicks.push(kickAt);
+        }
+        const spec = this.specFor(trig.name, trig.kind);
+        const step = trig.step;
+        const velocity = step.type === "note" || step.type === "hit" ? step.velocity : 1;
+        // Per-note pitch jitter (humanize): scale the playback frequency. Absent ⇒ ×1.
+        const freqScale = trig.freqScale ?? 1;
+        const freqs = step.type === "note" ? step.pitches.map((p) => midiToFreq(p) * freqScale) : [undefined];
+        // Sub-step hits (roll/arp) start a fraction i/n of a step later — possibly beyond this
+        // block — so wrap them in a start-delay decorator and render from the step's own offset.
+        // Humanize lay-back adds round(timeOffset·sr) to that same extra start delay (≥ 0).
+        let extra = trig.sub ? Math.round((trig.sub.i / trig.sub.n) * stepDurSamples) : 0;
+        extra += Math.round((trig.timeOffset ?? 0) * sampleRate);
+        const gateSeconds = trig.gateSteps * stepDurSeconds;
+        const glideFromFreq = trig.glideFrom != null ? midiToFreq(trig.glideFrom) : undefined;
+        const duckGain = this.duckGainFor(spec.duck ?? 0);
+        for (const freq of freqs) {
+          let voice = makeVoice(spec, sampleRate, (n) => this.samples[n] ?? drums[n], noise, freq, velocity, { gateSeconds, glideFromFreq, duckGain, cutoffScale: trig.cutoffScale });
+          if (!voice) continue;
+          if (extra > 0) voice = delayedVoice(voice, extra);
+          if (voice.render(outL, outR, sendBlock, reverbBlock, off, BLOCK - off)) this.active.push(voice);
+        }
+      }
+      onStep(stepInBar, frame.pos, frame.section, off);
+    });
+
+    // Roll the duck follower forward across this block (applies the in-block kick onsets).
+    for (const k of this.duckState.kicks) this.duck.bumpAt(k);
+    this.duck.advanceBlock(BLOCK);
+
+    // 3. delay wet (mono → both channels) + reverb (stereo), sum, master compress, gain, soft-limit
+    delayWet.fill(0);
+    this.delay.processBlock(sendBlock, delayWet, 0, BLOCK);
+    this.reverb.processBlock(reverbBlock, outL, outR, 0, BLOCK);
+    for (let i = 0; i < BLOCK; i++) {
+      outL[i] += delayWet[i];
+      outR[i] += delayWet[i];
     }
-    return spec;
+    this.compressor.processBlock(outL, outR, 0, BLOCK);
+    for (let i = 0; i < BLOCK; i++) {
+      outL[i] = applyMaster(outL[i], this.master);
+      outR[i] = applyMaster(outR[i], this.master);
+    }
+  }
+}
+
+class SynthProcessor extends AudioWorkletProcessor {
+  private tracks: Track[] = [];
+  private playing = false;
+  private ceiling: number | null = null; // null = no project master stage (song mode, M=1)
+  private drums = generateDrums(sampleRate);
+  private noise = makeNoiseBuffer(sampleRate, 1);
+  // shared scratch reused per track each block
+  private trackL = new Float32Array(BLOCK);
+  private trackR = new Float32Array(BLOCK);
+  private sendBlock = new Float32Array(BLOCK);
+  private reverbBlock = new Float32Array(BLOCK);
+  private delayWetBlock = new Float32Array(BLOCK);
+
+  constructor() { super(); this.port.onmessage = (e: MessageEvent) => this.onMessage(e.data); }
+
+  private onMessage(msg: any): void {
+    switch (msg.type) {
+      case "loadProject": {
+        this.tracks = (msg.layers ?? []).map((L: any) => {
+          const t = new Track();
+          t.gainL = L.gainL ?? 1; t.gainR = L.gainR ?? 1;
+          if (L.ir) t.load(L.ir);
+          return t;
+        });
+        this.ceiling = msg.master ?? null;
+        break;
+      }
+      case "updateLayer": {
+        const t = this.tracks[msg.index];
+        if (t && msg.ir) t.update(msg.ir, this.playing);
+        break;
+      }
+      case "setLayerMix": {
+        const t = this.tracks[msg.index];
+        if (t) { t.gainL = msg.gainL ?? t.gainL; t.gainR = msg.gainR ?? t.gainR; }
+        break;
+      }
+      case "setMaster": this.ceiling = msg.value ?? null; break;
+      case "play": for (const t of this.tracks) t.resetForPlay(); this.playing = true; break;
+      case "stop": this.playing = false; for (const t of this.tracks) t.active = []; break;
+    }
   }
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
@@ -152,77 +238,21 @@ class SynthProcessor extends AudioWorkletProcessor {
     const ch1 = out[1];
     ch0.fill(0);
     ch1.fill(0);
-    this.sendBlock.fill(0);
-    this.reverbBlock.fill(0);
-
-    if (this.playing && this.ir) {
-      // Duck: seed this block's running g and clear last block's kick onsets. The transport
-      // callback below registers any kick onsets that fire this block (at their in-block offset).
-      this.duckState.gStart = this.duck.gStart();
-      this.duckState.kicks = [];
-      // 1. continue voices that started in earlier blocks (they read duckState live each sample).
-      // Known lean limitation: these voices render before this block's kick onsets are registered,
-      // so a mid-block kick ducks them starting next block (≤128 samples ≈ 3 ms late — inaudible).
-      this.active = this.active.filter((v) => v.render(ch0, ch1, this.sendBlock, this.reverbBlock, 0, BLOCK));
-      // 2. advance the transport; spawn voices at their in-block offset
-      const stepDurSeconds = this.ir ? stepDuration(this.ir.bpm, this.ir.steps, this.ir.beats) : 0;
-      const stepDurSamples = stepDurSeconds * sampleRate;
-      this.transport.process(BLOCK, (frame, stepInBar, off) => {
-        for (const trig of frame.triggers) {
-          // Register kick onsets for the duck follower (any kind on a row named "kick"),
-          // at the humanized time so the pump aligns with the audible kick like offline.
-          if (trig.name === "kick") {
-            const kickAt = off + Math.round((trig.timeOffset ?? 0) * sampleRate);
-            if (kickAt < BLOCK) this.duckState.kicks.push(kickAt);
-          }
-          const spec = this.specFor(trig.name, trig.kind);
-          const step = trig.step;
-          const velocity = step.type === "note" || step.type === "hit" ? step.velocity : 1;
-          // Per-note pitch jitter (humanize): scale the playback frequency. Absent ⇒ ×1.
-          const freqScale = trig.freqScale ?? 1;
-          const freqs = step.type === "note" ? step.pitches.map((p) => midiToFreq(p) * freqScale) : [undefined];
-          // Sub-step hits (roll/arp) start a fraction i/n of a step later — possibly beyond this
-          // block — so wrap them in a start-delay decorator and render from the step's own offset.
-          // Humanize lay-back adds round(timeOffset·sr) to that same extra start delay (≥ 0).
-          let extra = trig.sub ? Math.round((trig.sub.i / trig.sub.n) * stepDurSamples) : 0;
-          extra += Math.round((trig.timeOffset ?? 0) * sampleRate);
-          const gateSeconds = trig.gateSteps * stepDurSeconds;
-          const glideFromFreq = trig.glideFrom != null ? midiToFreq(trig.glideFrom) : undefined;
-          const duckGain = this.duckGainFor(spec.duck ?? 0);
-          for (const freq of freqs) {
-            let voice = makeVoice(spec, sampleRate, (n) => this.samples[n] ?? this.drums[n], this.noise, freq, velocity, { gateSeconds, glideFromFreq, duckGain, cutoffScale: trig.cutoffScale });
-            if (!voice) continue;
-            if (extra > 0) voice = delayedVoice(voice, extra);
-            if (voice.render(ch0, ch1, this.sendBlock, this.reverbBlock, off, BLOCK - off)) this.active.push(voice);
-          }
-        }
-        this.port.postMessage({
-          type: "step",
-          step: stepInBar,
-          posInSection: frame.pos,
-          section: frame.section,
-          when: currentTime + off / sampleRate,
-        });
-      });
-
-      // Roll the duck follower forward across this block (applies the in-block kick onsets).
-      for (const k of this.duckState.kicks) this.duck.bumpAt(k);
-      this.duck.advanceBlock(BLOCK);
-    }
-
-    // 3. delay wet (mono → both channels) + reverb (stereo), sum, master compress, gain, soft-limit
-    const delayWet = this.delayWetBlock;
-    delayWet.fill(0);
-    this.delay.processBlock(this.sendBlock, delayWet, 0, BLOCK);
-    this.reverb.processBlock(this.reverbBlock, ch0, ch1, 0, BLOCK);
-    for (let i = 0; i < BLOCK; i++) {
-      ch0[i] += delayWet[i];
-      ch1[i] += delayWet[i];
-    }
-    this.compressor.processBlock(ch0, ch1, 0, BLOCK);
-    for (let i = 0; i < BLOCK; i++) {
-      ch0[i] = applyMaster(ch0[i], this.master);
-      ch1[i] = applyMaster(ch1[i], this.master);
+    if (this.playing) {
+      for (let li = 0; li < this.tracks.length; li++) {
+        const t = this.tracks[li];
+        if (!t.ir) continue;
+        t.render(this.trackL, this.trackR, this.sendBlock, this.reverbBlock, this.delayWetBlock, this.drums, this.noise,
+          (stepInBar, posInSection, section, off) => {
+            this.port.postMessage({ type: "step", layer: li, step: stepInBar, posInSection, section, when: currentTime + off / sampleRate });
+          });
+        const gl = t.gainL, gr = t.gainR;
+        for (let i = 0; i < BLOCK; i++) { ch0[i] += this.trackL[i] * gl; ch1[i] += this.trackR[i] * gr; }
+      }
+      if (this.ceiling != null) {
+        const c = this.ceiling;
+        for (let i = 0; i < BLOCK; i++) { ch0[i] = projectMasterSample(ch0[i], c); ch1[i] = projectMasterSample(ch1[i], c); }
+      }
     }
     return true;
   }
