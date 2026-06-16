@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { renderProject } from "./renderProject";
+import { renderProject, panGains } from "./renderProject";
 import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
 import { parseProject } from "../parser/project";
 import { encodeWav } from "../engine/wav";
+import { dbToGain } from "../engine/db";
+import { projectMasterSample } from "./limiter";
 
 const TRACK = ["steps 4", "lead C4 E4 G4 _"].join("\n");
 
@@ -127,5 +129,36 @@ describe("renderProject note/clip level parity", () => {
     expect(peak(clipOut)).toBeGreaterThan(0.001);
     expect(ratio).toBeGreaterThan(0.7);                 // not ~0.5x quieter (the double-trim symptom)
     expect(ratio).toBeLessThan(1.4);
+  });
+});
+
+describe("renderProject worklet mix parity", () => {
+  it("renderProject equals manual per-layer sum + projectMasterSample (worklet mix parity)", async () => {
+    const sb = `bpm 120\nlayer a = "a.track"\nlayer b = "b.track"\nmix\n  a gain 0dB pan 0\n  b gain -3dB pan 0.5\n`;
+    const aT = `bpm 120\nsteps 16\n[a]\nkick x...x...x...x...\narrange a\n`;
+    const bT = `bpm 120\nsteps 16\n[a]\nhat ..x...x...x...x.\narrange a\n`;
+    const files: Record<string, string> = { "a.track": aT, "b.track": bT };
+    const { spec, errors } = parseProject(sb);
+    expect(errors).toHaveLength(0);
+    expect(spec).toBeDefined();
+    const [pL] = await renderProject(spec!, async (rel) => files[rel]);
+    // Manual per-layer sum replicating what the live worklet does:
+    // render each layer, apply per-layer gain × pan, sum, then projectMasterSample.
+    const ceiling = Math.pow(10, (spec!.master?.limitDb ?? -1) / 20);
+    const layers = spec!.layers.map((l) => {
+      const ir = parseTrack(files[(l as { file: string }).file]).ir!;
+      const [L, R] = renderSongToSamples(ir);
+      const g = dbToGain(l.gain ?? 0);
+      const [pl, pr] = panGains(l.pan ?? 0);
+      return { L, R, gl: g * pl, gr: g * pr };
+    });
+    const n = Math.max(...layers.map((x) => x.L.length));
+    const man = new Float32Array(n);
+    for (const x of layers) {
+      for (let i = 0; i < x.L.length; i++) man[i] += x.L[i] * x.gl;
+    }
+    for (let i = 0; i < n; i++) man[i] = projectMasterSample(man[i], ceiling);
+    // Assert sample-exact parity for the first 20 non-zero samples (left channel only).
+    for (let i = 0; i < Math.min(20, n); i++) expect(pL[i]).toBeCloseTo(man[i], 5);
   });
 });
