@@ -94,4 +94,30 @@ describe("mountStudio", () => {
     expect(load[1].length).toBe(1);
     expect(eng.calls.some((c) => c[0] === "play")).toBe(true);
   });
+
+  it("plays only note layers (clip skipped) and routes a live .sb mix edit to setLayerMix per layer", async () => {
+    const f = fakeHost();
+    const eng = fakeEngine();
+    mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+    const trackText = "bpm 120\nsteps 16\n[a]\nkick x...x...x...x...\narrange a\n";
+    const sb = `bpm 120\nlayer a = "a.track"\nlayer b = "b.track"\nmix\n  a gain 0dB pan 0\n  b gain -3dB pan 0.5\nmaster limit -1dB\n`;
+    f.send({ type: "text", docId: "file://p.sb", kind: "project", text: sb });
+    (root.querySelector("#play") as HTMLButtonElement).click();
+    // Bundle: 2 note layers that play + 1 clip layer that must be skipped live.
+    f.send({ type: "projectBundle", docId: "file://p.sb", master: 0.9, layers: [
+      { index: 0, name: "a", layerDocId: "file://a.track", trackText, gain: 0, pan: 0, kind: "note" },
+      { index: 1, name: "b", layerDocId: "file://b.track", trackText, gain: -3, pan: 0.5, kind: "note" },
+      { index: 2, name: "clip", layerDocId: "file://c.wav", trackText: "", gain: 0, pan: 0, kind: "clip" },
+    ] });
+    await new Promise((r) => setTimeout(r, 0));
+    const load = eng.calls.find((c) => c[0] === "loadProject");
+    expect(load[1].length).toBe(2); // clip skipped, 2 note layers loaded
+
+    // A live .sb mix edit (docId is the project, not a layer) → applyProjectMix per compacted index.
+    eng.calls.length = 0;
+    f.send({ type: "text", docId: "file://p.sb", kind: "project", text: sb });
+    expect(eng.calls.some((c) => c[0] === "setLayerMix" && c[1] === 0)).toBe(true);
+    expect(eng.calls.some((c) => c[0] === "setLayerMix" && c[1] === 1)).toBe(true);
+    expect(eng.calls.some((c) => c[0] === "setMaster")).toBe(true);
+  });
 });

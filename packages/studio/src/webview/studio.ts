@@ -27,7 +27,7 @@ export interface StudioEngine {
 
 export interface MountStudioOptions {
   workletUri: string;
-  // Injectable for tests; defaults to the real WorkletEngine.
+  // Injectable for tests; defaults to the real MultiTrackEngine.
   makeEngine?: (workletUri: string) => Promise<StudioEngine>;
 }
 
@@ -184,6 +184,10 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   function applyProjectMix(): void {
     const model = projectStudio.model();
     const note = model.layers.filter((l) => l.kind === "note");
+    // Only live-update the mix when the .sb's note-layer set still lines up with the loaded set.
+    // If they differ (e.g. a layer failed to parse at Play time and was dropped, or a layer was
+    // added/removed), the compacted indices no longer align — skip; the mix re-syncs on next Play.
+    if (note.length !== playingLayers.length) return;
     note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
     if (model.master != null) engine?.setMaster(Math.pow(10, model.master / 20));
   }
