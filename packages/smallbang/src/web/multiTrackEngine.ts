@@ -3,6 +3,7 @@ import { addWorkletModule } from "./workletEngine";
 
 export interface MtStepInfo { layer: number; step: number; posInSection: number; section: string; when: number }
 export interface LayerLoad { ir: SongIR; gainL: number; gainR: number }
+export interface BakedClipLoad { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }
 
 // The minimal message port surface the engine drives (AudioWorkletNode.port satisfies this).
 export interface EnginePort {
@@ -35,9 +36,15 @@ export class MultiTrackEngine {
     return eng;
   }
 
-  loadProject(layers: LayerLoad[], master: number | null): void {
-    this.port.postMessage({ type: "loadProject", layers, master });
+  loadProject(layers: LayerLoad[], clips: BakedClipLoad[], master: number | null): void {
+    this.port.postMessage({ type: "loadProject", layers, clips, master });
   }
+
+  setClipMix(index: number, gainL: number, gainR: number): void {
+    this.port.postMessage({ type: "setClipMix", index, gainL, gainR });
+  }
+
+  get sampleRate(): number { return this.ctx?.sampleRate ?? 44100; }
 
   updateLayer(index: number, ir: SongIR): void {
     this.port.postMessage({ type: "updateLayer", index, ir });
