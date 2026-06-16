@@ -1,6 +1,7 @@
 // packages/studio/src/webview/studio.ts
 import "./theme.css";
 import { parseTrack, dbToGain, panGains, bakeClip, type SongIR } from "smallbang";
+import { base64ToBytes } from "./bytes";
 import { createStudio } from "../index";
 import { createProjectStudio } from "../project/projectStudio";
 import { createHostRpc, type StudioHost, type InboundMessage, type ProjectBundleLayer, type BundleClip } from "./host";
@@ -169,13 +170,19 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       if (token !== playToken) return;
       const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }[] = [];
       playingClips = [];
+      const clipErrors: string[] = [];
       (b.clips ?? []).forEach((c) => {
         try {
-          const baked = bakeClip(c.wav, c, e.sampleRate, b.bpm);
+          const baked = bakeClip(base64ToBytes(c.wav), c, e.sampleRate, b.bpm);
           playingClips.push({ layerDocId: c.layerDocId, index: bakedClips.length });
           bakedClips.push(baked);
-        } catch { /* non-16-bit/unreadable: skip this clip, keep the rest playing */ }
+        } catch (err) {
+          // Skip this clip so the rest still play, but surface why (e.g. non-16-bit WAV) instead
+          // of failing silently — a silently-dropped clip is indistinguishable from a bug.
+          clipErrors.push(`${c.name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
       });
+      if (clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${clipErrors.join("; ")}`));
       const total = built.length + bakedClips.length;
       $("#step").textContent = `playing ${total} layer(s)`;
       e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR })), bakedClips, b.master);

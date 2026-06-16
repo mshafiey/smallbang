@@ -24,3 +24,4 @@ export { setParam, setPreset, setWave } from "./gesture/inspectorGestures";
 export { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 export { reorder } from "./gesture/arrangementGestures";
 export { midiToName } from "./util/noteName";
+export { bytesToBase64, base64ToBytes } from "./webview/bytes";

@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { randomBytes } from "crypto";
 import * as path from "path";
 import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
-import { type Edit } from "@track/studio";
+import { type Edit, bytesToBase64 } from "@track/studio";
 import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
 import { resolveProjectPacks } from "./projectPacks";
 
@@ -149,7 +149,7 @@ export class StudioPanel {
       let wav: Uint8Array;
       try { wav = await this.readBytesIn(baseDir, ci.file); } catch { continue; } // unreadable → skip
       const layerDocId = (this.fileUriIn(baseDir, ci.file) ?? this.current.uri).toString();
-      clips.push({ index: ci.index, name: ci.name, layerDocId, wav,
+      clips.push({ index: ci.index, name: ci.name, layerDocId, wav: bytesToBase64(wav),
         ...(ci.atSeconds != null ? { atSeconds: ci.atSeconds } : { atBeat: ci.atBeat }),
         gain: ci.gain, pan: ci.pan, ...(ci.loop ? { loop: true } : {}),
         ...(ci.trim ? { trim: ci.trim } : {}), ...(ci.fade ? { fade: ci.fade } : {}) });

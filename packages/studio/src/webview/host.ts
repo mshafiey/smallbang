@@ -13,13 +13,15 @@ export interface ProjectBundleLayer {
   kind: "note" | "clip";
 }
 
-// A clip layer's raw .wav bytes + placement/mix params, carried to the webview so it can bake the
-// clip (decode/resample/place via the shared bakeClip helper) at the AudioContext sample rate.
+// A clip layer's .wav bytes (base64) + placement/mix params, carried to the webview so it can bake
+// the clip (decode/resample/place via the shared bakeClip helper) at the AudioContext sample rate.
+// The bytes are base64 because the extension->webview postMessage boundary does not reliably
+// preserve a Uint8Array (it arrives as a plain object); see bytes.ts.
 export interface BundleClip {
   index: number;
   name: string;
   layerDocId: string;
-  wav: Uint8Array;
+  wav: string; // base64-encoded .wav bytes
   atBeat?: number;
   atSeconds?: number;
   gain: number; // dB

@@ -129,7 +129,9 @@ describe("mountStudio", () => {
     f.send({ type: "text", docId: "file://p.sb", kind: "project", text: `bpm 120\n` });
     (root.querySelector("#play") as HTMLButtonElement).click();
     const { encodeWav } = await import("smallbang");
-    const wav = new Uint8Array(encodeWav(new Float32Array([0.1, 0.2, 0.3, 0.4]), 44100));
+    const { bytesToBase64 } = await import("./bytes");
+    // The bundle carries the WAV as base64 (it must survive the extension->webview boundary).
+    const wav = bytesToBase64(new Uint8Array(encodeWav(new Float32Array([0.1, 0.2, 0.3, 0.4]), 44100)));
     f.send({ type: "projectBundle", docId: "file://p.sb", master: 0.9, bpm: 120, layers: [], clips: [
       { index: 0, name: "vox", layerDocId: "file://vocal.wav", wav, atBeat: 0, gain: 0, pan: 0 },
     ] });
