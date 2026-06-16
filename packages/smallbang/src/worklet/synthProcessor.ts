@@ -189,8 +189,13 @@ class Track {
   }
 }
 
+// A baked clip layer streamed on the audio thread: a placed mono buffer with stereo gains.
+// `pos` counts samples elapsed since play started; `offset` is the lead-in (the clip's `at` time).
+interface ClipSlot { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean; pos: number }
+
 class SynthProcessor extends AudioWorkletProcessor {
   private tracks: Track[] = [];
+  private clips: ClipSlot[] = [];
   private playing = false;
   private ceiling: number | null = null; // null = no project master stage (song mode, M=1)
   private drums = generateDrums(sampleRate);
@@ -214,6 +219,7 @@ class SynthProcessor extends AudioWorkletProcessor {
           return t;
         });
         this.ceiling = msg.master ?? null;
+        this.clips = (msg.clips ?? []).map((c: any) => ({ samples: c.samples, offset: c.offset ?? 0, gainL: c.gainL ?? 1, gainR: c.gainR ?? 1, loop: !!c.loop, pos: 0 }));
         break;
       }
       case "updateLayer": {
@@ -227,7 +233,8 @@ class SynthProcessor extends AudioWorkletProcessor {
         break;
       }
       case "setMaster": this.ceiling = msg.value ?? null; break;
-      case "play": for (const t of this.tracks) t.resetForPlay(); this.playing = true; break;
+      case "setClipMix": { const c = this.clips[msg.index]; if (c) { c.gainL = msg.gainL ?? c.gainL; c.gainR = msg.gainR ?? c.gainR; } break; }
+      case "play": for (const t of this.tracks) t.resetForPlay(); for (const c of this.clips) c.pos = 0; this.playing = true; break;
       case "stop": this.playing = false; for (const t of this.tracks) t.active = []; break;
     }
   }
@@ -248,6 +255,20 @@ class SynthProcessor extends AudioWorkletProcessor {
           });
         const gl = t.gainL, gr = t.gainR;
         for (let i = 0; i < BLOCK; i++) { ch0[i] += this.trackL[i] * gl; ch1[i] += this.trackR[i] * gr; }
+      }
+      for (const c of this.clips) {
+        const n = c.samples.length;
+        if (n === 0) continue;
+        for (let i = 0; i < BLOCK; i++) {
+          const t = c.pos + i - c.offset;
+          if (t < 0) continue;                          // lead-in silence (the clip's `at` time)
+          let s: number;
+          if (c.loop) s = c.samples[t % n];
+          else { if (t >= n) continue; s = c.samples[t]; } // one-shot: silent after the end
+          ch0[i] += s * c.gainL;
+          ch1[i] += s * c.gainR;
+        }
+        c.pos += BLOCK;
       }
       if (this.ceiling != null) {
         const c = this.ceiling;
