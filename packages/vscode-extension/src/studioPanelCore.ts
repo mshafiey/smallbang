@@ -22,6 +22,31 @@ export interface ProjectLayerInfo {
   kind: "note" | "clip";
 }
 
+export interface ProjectClipInfo {
+  index: number; name: string; file: string;
+  atBeat?: number; atSeconds?: number; gain: number; pan: number;
+  loop?: boolean; trim?: { startBeat: number; endBeat: number }; fade?: { dir: "in" | "out"; seconds: number };
+}
+
+// Parse a .sb into an indexed list of clip layers. [] if it doesn't parse or has no clips.
+export function projectClipList(projectText: string): ProjectClipInfo[] {
+  const { spec } = parseProject(projectText);
+  if (!spec) return [];
+  const out: ProjectClipInfo[] = [];
+  spec.layers.forEach((l, index) => {
+    if (l.kind !== "clip") return;
+    out.push({
+      index, name: l.name, file: l.file,
+      ...(l.atSeconds != null ? { atSeconds: l.atSeconds } : { atBeat: l.atBeat ?? 0 }),
+      gain: l.gain ?? 0, pan: l.pan ?? 0,
+      ...(l.loop ? { loop: true } : {}),
+      ...(l.trim ? { trim: l.trim } : {}),
+      ...(l.fade ? { fade: l.fade } : {}),
+    });
+  });
+  return out;
+}
+
 // Parse a .sb into an indexed layer list (gain in dB, pan -1..1). [] if it doesn't parse.
 export function projectLayerList(projectText: string): ProjectLayerInfo[] {
   const { spec } = parseProject(projectText);
