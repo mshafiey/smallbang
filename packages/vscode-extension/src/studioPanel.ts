@@ -71,6 +71,7 @@ export class StudioPanel {
 
   private async onMessage(m: any): Promise<void> {
     if (m?.type === "ready") { this.push(); return; }
+    if (m?.type === "error") { vscode.window.showErrorMessage(`smallBANG audio: ${m.message}`); return; }
     if (m?.type === "edit") return this.applyEdit(m.docId, m.edit);
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
@@ -179,7 +180,11 @@ export class StudioPanel {
     const nonce = randomBytes(16).toString("hex");
     const csp = [
       `default-src 'none'`, `style-src ${wv.cspSource} 'nonce-${nonce}'`,
-      `script-src ${wv.cspSource} 'nonce-${nonce}'`, `worker-src ${wv.cspSource} blob:`, `connect-src ${wv.cspSource}`,
+      // blob: is needed by both directives: the AudioWorklet module is loaded from a blob: URL
+      // (see WorkletEngine.addWorkletModule) and browsers govern worklet module loads under
+      // script-src in some versions and worker-src in others. connect-src allows fetching the
+      // worklet resource to build that blob.
+      `script-src ${wv.cspSource} 'nonce-${nonce}' blob:`, `worker-src ${wv.cspSource} blob:`, `connect-src ${wv.cspSource}`,
     ].join("; ");
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">

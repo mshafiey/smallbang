@@ -134,15 +134,30 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     const { ir, errors } = parseTrack(text);
     if (ir && errors.length === 0) { lastIr = ir; if (playing) engine?.update(ir); }
   }
+  function reportAudioError(err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    const badge = $("#badge");
+    badge.textContent = `⚠ audio error: ${message}`;
+    badge.removeAttribute("hidden");
+    host.post({ type: "error", message });
+  }
   $("#play").addEventListener("click", () => {
     if (!lastIr) return;
     const token = ++playToken;
     playing = true;
-    void ensureEngine().then(async (e) => {
-      if (token !== playToken) return; // superseded by a Stop or another Play
-      e.load(lastIr!);
-      await e.play();
-    });
+    void (async () => {
+      try {
+        const e = await ensureEngine();
+        if (token !== playToken) return; // superseded by a Stop or another Play
+        e.load(lastIr!);
+        await e.play();
+      } catch (err) {
+        playing = false;
+        engine = undefined;
+        enginePromise = undefined; // drop the failed engine so the next Play retries cleanly
+        reportAudioError(err);
+      }
+    })();
   });
   $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; clearGrid(gridEl); lastStep = undefined; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });

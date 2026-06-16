@@ -14,6 +14,7 @@ export type OutboundMessage =
   | { type: "edit"; docId: string; edit: Edit }
   | { type: "exportSong"; docId: string }
   | { type: "exportProject"; docId: string }
+  | { type: "error"; message: string }
   | { type: "rpc"; reqId: string; method: RpcMethod; payload: unknown };
 
 export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks";
