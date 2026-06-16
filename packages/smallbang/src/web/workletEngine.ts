@@ -7,7 +7,7 @@ import type { AudioEngine, StepInfo } from "../engine/types";
 // ourselves (allowed by connect-src) and addModule a same-context blob: URL instead (allowed by the
 // blob: CSP entry). Fall back to the direct URL for plain same-origin web hosts where fetch+blob is
 // unnecessary or unavailable.
-async function addWorkletModule(ctx: AudioContext, url: string): Promise<void> {
+export async function addWorkletModule(ctx: AudioContext, url: string): Promise<void> {
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`worklet fetch ${url} → HTTP ${res.status}`);
