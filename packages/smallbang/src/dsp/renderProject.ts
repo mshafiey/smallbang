@@ -7,52 +7,9 @@ import { projectMasterSample } from "./limiter";
 import { decodeWav } from "../engine/wav";
 import { resampleLinear } from "../engine/resample";
 import { TempoMap } from "../engine/tempoMap";
+import { panGains, trimPcm, loopPcm, fadePcm } from "./clip";
 
 export type ProjectResolver = (relativePath: string) => Promise<string | ArrayBuffer | Uint8Array | Float32Array>;
-
-// Equal-power pan (matches the private panGains in voices.ts): pan -1..+1 → [L,R].
-export function panGains(pan: number): [number, number] {
-  const p = Math.max(-1, Math.min(1, pan));
-  const a = (p + 1) * (Math.PI / 4);
-  return [Math.cos(a), Math.sin(a)];
-}
-
-// Slice the clip to the sample window [start, end) (end clamped to the clip length), returning ONLY
-// the kept window as a shorter buffer — no original-length padding. This makes the trimmed length the
-// true placement footprint (samples past the window are simply absent), and lets a subsequent
-// loopPcm fill a longer target window by repeating the (now shorter) trimmed clip.
-// Pure: returns a fresh Float32Array; the input is untouched.
-function trimPcm(pcm: Float32Array, startSample: number, endSample: number): Float32Array {
-  const s = Math.max(0, Math.min(pcm.length, startSample));
-  const e = Math.max(s, Math.min(pcm.length, endSample));
-  const out = new Float32Array(e - s);
-  for (let i = s; i < e; i++) out[i - s] = pcm[i];
-  return out;
-}
-
-// Loop semantics: repeat the (already-trimmed) clip end-to-end to fill `targetLen` samples.
-// Used only when a `trim` window is present (its length is the target). Without trim there is no
-// target window for a single placement, so loop is a no-op (handled by the caller).
-function loopPcm(pcm: Float32Array, targetLen: number): Float32Array {
-  if (pcm.length === 0 || targetLen <= pcm.length) return pcm;
-  const out = new Float32Array(targetLen);
-  for (let i = 0; i < targetLen; i++) out[i] = pcm[i % pcm.length];
-  return out;
-}
-
-// Linear fade ramp over `seconds` (samples = seconds*sampleRate), at the start for "in" and at the
-// end for "out". Pure: returns a fresh Float32Array; the input is untouched.
-function fadePcm(pcm: Float32Array, dir: "in" | "out", seconds: number, sampleRate: number): Float32Array {
-  const n = Math.min(pcm.length, Math.round(seconds * sampleRate));
-  const out = pcm.slice();
-  if (n <= 0) return out;
-  for (let i = 0; i < n; i++) {
-    const g = i / n; // 0 → 1 ramp
-    if (dir === "in") out[i] *= g;
-    else out[out.length - n + i] *= 1 - g;
-  }
-  return out;
-}
 
 export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver, opts: RenderOptions = {}): Promise<[Float32Array, Float32Array]> {
   const sampleRate = opts.sampleRate ?? 44100;
