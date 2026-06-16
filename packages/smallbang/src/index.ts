@@ -6,7 +6,7 @@ export { parseTrack } from "./parser/parser";
 export type { ParseError, ParseResult } from "./parser/errors";
 
 export { parseProject, isProject } from "./parser/project";
-export { renderProject } from "./dsp/renderProject";
+export { renderProject, panGains } from "./dsp/renderProject";
 export type { ProjectResolver } from "./dsp/renderProject";
 
 export { resolveSong } from "./engine/resolveSong";
@@ -31,6 +31,7 @@ export type { RenderTrackOptions } from "./dsp/renderTrack";
 export { renderSongToSamples, renderSongToWav } from "./dsp/render";
 export type { RenderOptions } from "./dsp/render";
 export { encodeWav, decodeWav } from "./engine/wav";
+export { dbToGain } from "./engine/db";
 export { generateDrums } from "./dsp/drumSamples";
 
 export { LANGUAGE_CATALOG } from "./catalog";
