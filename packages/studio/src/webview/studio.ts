@@ -1,9 +1,9 @@
 // packages/studio/src/webview/studio.ts
 import "./theme.css";
-import { parseTrack, dbToGain, panGains, type SongIR } from "smallbang";
+import { parseTrack, dbToGain, panGains, bakeClip, type SongIR } from "smallbang";
 import { createStudio } from "../index";
 import { createProjectStudio } from "../project/projectStudio";
-import { createHostRpc, type StudioHost, type InboundMessage, type ProjectBundleLayer } from "./host";
+import { createHostRpc, type StudioHost, type InboundMessage, type ProjectBundleLayer, type BundleClip } from "./host";
 import { panelBridgeFromRpc } from "./panelBridge";
 import { mountGrid } from "./panels/grid";
 import { mountPiano } from "./panels/piano";
@@ -15,7 +15,9 @@ import { highlightGrid, clearGrid } from "./playhead";
 
 // A minimal slice of MultiTrackEngine, so tests can inject a fake without Web Audio.
 export interface StudioEngine {
-  loadProject(layers: { ir: SongIR; gainL: number; gainR: number }[], master: number | null): void;
+  loadProject(layers: { ir: SongIR; gainL: number; gainR: number }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }[], master: number | null): void;
+  setClipMix(index: number, gainL: number, gainR: number): void;
+  sampleRate: number;
   updateLayer(index: number, ir: SongIR): void;
   setLayerMix(index: number, gainL: number, gainR: number): void;
   setMaster(value: number | null): void;
@@ -125,6 +127,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let lastIr: SongIR | undefined;
   // When playing a project, maps step.layer indices → the originating layer doc.
   let playingLayers: { layerDocId: string; index: number }[] = [];
+  let playingClips: { layerDocId: string; index: number }[] = [];
   const ensureEngine = (): Promise<StudioEngine> => (enginePromise ??= makeEngine(opts.workletUri).then((e) => {
     e.setOnStep((i) => {
       lastStep = { section: i.section, posInSection: i.posInSection };
@@ -148,27 +151,34 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     host.post({ type: "error", message });
   }
 
-  // Load + play a multi-track project from a bundle of layer texts. Only note layers play
-  // live; pack/clip layers are export-only. Indices into the compacted note-only array are
-  // what the worklet reports back as step.layer.
-  async function startProject(b: { master: number; layers: ProjectBundleLayer[] }): Promise<void> {
+  // Load + play a multi-track project from a bundle of layer texts + baked clips. Note layers
+  // play live (compacted note-only indices are what the worklet reports as step.layer); clip
+  // layers are baked here (decode/resample/place at the engine sample rate) and streamed too.
+  async function startProject(b: { master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
     const note = b.layers.filter((l) => l.kind === "note");
-    const skipped = b.layers.length - note.length;
     const built = note.map((l) => {
       const ir = parseTrack(l.trackText).ir;
       const g = dbToGain(l.gain); const [pl, pr] = panGains(l.pan);
       return { layerDocId: l.layerDocId, ir, gainL: g * pl, gainR: g * pr };
     }).filter((x) => x.ir) as { layerDocId: string; ir: SongIR; gainL: number; gainR: number }[];
     playingLayers = built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
-    $("#step").textContent = skipped > 0
-      ? `playing ${built.length} layer(s) — ${skipped} pack/clip layer(s) export-only`
-      : `playing ${built.length} layer(s)`;
     const token = ++playToken;
     playing = true;
     try {
       const e = await ensureEngine();
       if (token !== playToken) return;
-      e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR })), b.master);
+      const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }[] = [];
+      playingClips = [];
+      (b.clips ?? []).forEach((c) => {
+        try {
+          const baked = bakeClip(c.wav, c, e.sampleRate, b.bpm);
+          playingClips.push({ layerDocId: c.layerDocId, index: bakedClips.length });
+          bakedClips.push(baked);
+        } catch { /* non-16-bit/unreadable: skip this clip, keep the rest playing */ }
+      });
+      const total = built.length + bakedClips.length;
+      $("#step").textContent = `playing ${total} layer(s)`;
+      e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR })), bakedClips, b.master);
       await e.play();
     } catch (err) {
       playing = false;
@@ -189,6 +199,10 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     // added/removed), the compacted indices no longer align — skip; the mix re-syncs on next Play.
     if (note.length !== playingLayers.length) return;
     note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
+    const clipModel = model.layers.filter((l) => l.kind === "clip");
+    if (clipModel.length === playingClips.length) {
+      clipModel.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setClipMix(i, g * pl, g * pr); });
+    }
     if (model.master != null) engine?.setMaster(Math.pow(10, model.master / 20));
   }
   $("#play").addEventListener("click", () => {
@@ -197,11 +211,12 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     const token = ++playToken;
     playing = true;
     playingLayers = []; // song mode: single centered layer, no project routing
+    playingClips = [];
     void (async () => {
       try {
         const e = await ensureEngine();
         if (token !== playToken) return; // superseded by a Stop or another Play
-        e.loadProject([{ ir: lastIr!, gainL: 1, gainR: 1 }], null);
+        e.loadProject([{ ir: lastIr!, gainL: 1, gainR: 1 }], [], null);
         await e.play();
       } catch (err) {
         playing = false;
@@ -211,7 +226,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clearGrid(gridEl); lastStep = undefined; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; playingClips = []; clearGrid(gridEl); lastStep = undefined; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 

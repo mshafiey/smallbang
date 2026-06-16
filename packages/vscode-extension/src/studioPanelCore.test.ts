@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyEditToText, safeRel, projectLayerList } from "./studioPanelCore";
+import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
 
 describe("applyEditToText", () => {
   it("applies a one-line replacement edit", () => {
@@ -35,5 +35,18 @@ describe("projectLayerList", () => {
   });
   it("returns [] when the project does not parse", () => {
     expect(projectLayerList("not a project")).toEqual([]);
+  });
+});
+
+describe("projectClipList", () => {
+  it("returns clip layers with file/at/gain/pan/loop from a .sb", () => {
+    const sb = `bpm 120\nlayer drums = "drums.track"\nlayer vox = clip "vocal.wav" at 0 gain -3 pan 0.2 loop\n`;
+    expect(projectClipList(sb)).toEqual([
+      { index: 1, name: "vox", file: "vocal.wav", atBeat: 0, gain: -3, pan: 0.2, loop: true },
+    ]);
+  });
+  it("returns [] when no clip layers / unparseable", () => {
+    expect(projectClipList(`bpm 120\nlayer a = "a.track"\n`)).toEqual([]);
+    expect(projectClipList("nope")).toEqual([]);
   });
 });

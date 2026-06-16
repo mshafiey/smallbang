@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { renderProject, panGains } from "./renderProject";
+import { renderProject } from "./renderProject";
+import { panGains } from "./clip";
 import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
 import { parseProject } from "../parser/project";

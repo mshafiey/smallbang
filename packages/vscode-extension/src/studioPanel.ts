@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import * as path from "path";
 import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
 import { type Edit } from "@track/studio";
-import { applyEditToText, safeRel, projectLayerList } from "./studioPanelCore";
+import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
 import { resolveProjectPacks } from "./projectPacks";
 
 function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
@@ -144,7 +144,17 @@ export class StudioPanel {
       const layerDocId = (this.fileUriIn(baseDir, info.file) ?? this.current.uri).toString();
       layers.push({ index: info.index, name: info.name, layerDocId, trackText, gain: info.gain, pan: info.pan, kind: info.kind });
     }
-    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, layers });
+    const clips: any[] = [];
+    for (const ci of projectClipList(text)) {
+      let wav: Uint8Array;
+      try { wav = await this.readBytesIn(baseDir, ci.file); } catch { continue; } // unreadable → skip
+      const layerDocId = (this.fileUriIn(baseDir, ci.file) ?? this.current.uri).toString();
+      clips.push({ index: ci.index, name: ci.name, layerDocId, wav,
+        ...(ci.atSeconds != null ? { atSeconds: ci.atSeconds } : { atBeat: ci.atBeat }),
+        gain: ci.gain, pan: ci.pan, ...(ci.loop ? { loop: true } : {}),
+        ...(ci.trim ? { trim: ci.trim } : {}), ...(ci.fade ? { fade: ci.fade } : {}) });
+    }
+    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, bpm: spec.bpm, layers, clips });
   }
 
   private async exportSong(): Promise<void> {

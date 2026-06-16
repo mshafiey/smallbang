@@ -6,8 +6,10 @@ export { parseTrack } from "./parser/parser";
 export type { ParseError, ParseResult } from "./parser/errors";
 
 export { parseProject, isProject } from "./parser/project";
-export { renderProject, panGains } from "./dsp/renderProject";
+export { renderProject } from "./dsp/renderProject";
 export type { ProjectResolver } from "./dsp/renderProject";
+export { panGains, bakeClip } from "./dsp/clip";
+export type { BakedClip, ClipParams } from "./dsp/clip";
 
 export { resolveSong } from "./engine/resolveSong";
 export type { Resolver, ResolveResult } from "./engine/resolveSong";
