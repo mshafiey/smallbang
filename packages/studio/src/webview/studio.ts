@@ -1,9 +1,9 @@
 // packages/studio/src/webview/studio.ts
 import "./theme.css";
-import { parseTrack, type SongIR } from "smallbang";
+import { parseTrack, dbToGain, panGains, type SongIR } from "smallbang";
 import { createStudio } from "../index";
 import { createProjectStudio } from "../project/projectStudio";
-import { createHostRpc, type StudioHost, type InboundMessage } from "./host";
+import { createHostRpc, type StudioHost, type InboundMessage, type ProjectBundleLayer } from "./host";
 import { panelBridgeFromRpc } from "./panelBridge";
 import { mountGrid } from "./panels/grid";
 import { mountPiano } from "./panels/piano";
@@ -13,14 +13,16 @@ import { mountArrangement } from "./panels/arrangement";
 import { mountProjectPanel } from "./panels/projectPanel";
 import { highlightGrid, clearGrid } from "./playhead";
 
-// A minimal slice of WorkletEngine, so tests can inject a fake without Web Audio.
+// A minimal slice of MultiTrackEngine, so tests can inject a fake without Web Audio.
 export interface StudioEngine {
-  load(ir: SongIR): void;
-  update(ir: SongIR): void;
+  loadProject(layers: { ir: SongIR; gainL: number; gainR: number }[], master: number | null): void;
+  updateLayer(index: number, ir: SongIR): void;
+  setLayerMix(index: number, gainL: number, gainR: number): void;
+  setMaster(value: number | null): void;
   play(): Promise<void>;
   stop(): void;
   now(): number;
-  setOnStep(cb: (i: { section: string; posInSection: number; step: number; when: number }) => void): void;
+  setOnStep(cb: (i: { layer: number; section: string; posInSection: number; step: number; when: number }) => void): void;
 }
 
 export interface MountStudioOptions {
@@ -89,7 +91,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     }));
 
   function applyKind(k: "song" | "project"): void {
-    if (k !== "song") { playToken++; engine?.stop(); playing = false; lastStep = undefined; clearGrid(gridEl); }
+    // View switches do NOT stop playback — Stop is the only way to halt audio.
     kind = k;
     $("#panels").hidden = k !== "song";
     $("#ptabs").hidden = k !== "song";
@@ -111,28 +113,32 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     void reparse(text);
   }
 
-  // --- transport (live single-song playback; mirrors today's extension behaviour: single-file IR) ---
+  // --- transport (multi-track live playback for both song and project modes) ---
   const makeEngine = opts.makeEngine ?? (async (uri) => {
-    const { WorkletEngine } = await import("smallbang/web");
-    const eng = await WorkletEngine.create(uri);
-    return eng as unknown as StudioEngine;
+    const { MultiTrackEngine } = await import("smallbang/web");
+    return (await MultiTrackEngine.create(uri)) as unknown as StudioEngine;
   });
   let engine: StudioEngine | undefined;
   let enginePromise: Promise<StudioEngine> | undefined;
   let playing = false;
   let playToken = 0;
   let lastIr: SongIR | undefined;
+  // When playing a project, maps step.layer indices → the originating layer doc.
+  let playingLayers: { layerDocId: string; index: number }[] = [];
   const ensureEngine = (): Promise<StudioEngine> => (enginePromise ??= makeEngine(opts.workletUri).then((e) => {
     e.setOnStep((i) => {
       lastStep = { section: i.section, posInSection: i.posInSection };
-      if (activeTab === "grid") highlightGrid(studio, gridEl, i.section, i.posInSection);
+      // Highlight the grid only when the step belongs to the layer shown in this view.
+      // Song mode plays a single layer (index 0) which always corresponds to the shown doc.
+      const isShown = playingLayers.length === 0 || playingLayers[i.layer]?.layerDocId === docId;
+      if (isShown && activeTab === "grid") highlightGrid(studio, gridEl, i.section, i.posInSection);
       $("#step").textContent = `${i.section} · step ${i.step + 1}`;
     });
     engine = e; return e;
   }));
   async function reparse(text: string): Promise<void> {
     const { ir, errors } = parseTrack(text);
-    if (ir && errors.length === 0) { lastIr = ir; if (playing) engine?.update(ir); }
+    if (ir && errors.length === 0) { lastIr = ir; if (playing && kind === "song") engine?.updateLayer(0, ir); }
   }
   function reportAudioError(err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
@@ -141,15 +147,57 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     badge.removeAttribute("hidden");
     host.post({ type: "error", message });
   }
+
+  // Load + play a multi-track project from a bundle of layer texts. Only note layers play
+  // live; pack/clip layers are export-only. Indices into the compacted note-only array are
+  // what the worklet reports back as step.layer.
+  async function startProject(b: { master: number; layers: ProjectBundleLayer[] }): Promise<void> {
+    const note = b.layers.filter((l) => l.kind === "note");
+    const skipped = b.layers.length - note.length;
+    const built = note.map((l) => {
+      const ir = parseTrack(l.trackText).ir;
+      const g = dbToGain(l.gain); const [pl, pr] = panGains(l.pan);
+      return { layerDocId: l.layerDocId, ir, gainL: g * pl, gainR: g * pr };
+    }).filter((x) => x.ir) as { layerDocId: string; ir: SongIR; gainL: number; gainR: number }[];
+    playingLayers = built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
+    $("#step").textContent = skipped > 0
+      ? `playing ${built.length} layer(s) — ${skipped} pack/clip layer(s) export-only`
+      : `playing ${built.length} layer(s)`;
+    const token = ++playToken;
+    playing = true;
+    try {
+      const e = await ensureEngine();
+      if (token !== playToken) return;
+      e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR })), b.master);
+      await e.play();
+    } catch (err) {
+      playing = false;
+      engine = undefined;
+      enginePromise = undefined;
+      reportAudioError(err);
+    }
+  }
+
+  // Re-derive per-layer mix + master while a project plays, in the compacted note-only order
+  // (matching how startProject indexed layers). projectStudio.model() gives gain/pan and a
+  // master in dB (limitDb), so convert master with 10^(db/20).
+  function applyProjectMix(): void {
+    const model = projectStudio.model();
+    const note = model.layers.filter((l) => l.kind === "note");
+    note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
+    if (model.master != null) engine?.setMaster(Math.pow(10, model.master / 20));
+  }
   $("#play").addEventListener("click", () => {
+    if (kind === "project") { if (docId) host.post({ type: "playProject", docId }); return; }
     if (!lastIr) return;
     const token = ++playToken;
     playing = true;
+    playingLayers = []; // song mode: single centered layer, no project routing
     void (async () => {
       try {
         const e = await ensureEngine();
         if (token !== playToken) return; // superseded by a Stop or another Play
-        e.load(lastIr!);
+        e.loadProject([{ ir: lastIr!, gainL: 1, gainR: 1 }], null);
         await e.play();
       } catch (err) {
         playing = false;
@@ -159,16 +207,22 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; clearGrid(gridEl); lastStep = undefined; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clearGrid(gridEl); lastStep = undefined; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 
   host.onMessage((m: InboundMessage) => {
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
+    if (m.type === "projectBundle") { void startProject(m); return; }
     if (m.type === "text") {
       docId = m.docId;
       if (m.kind !== kind) applyKind(m.kind);
       renderText(m.text);
+      if (playing && playingLayers.length) {
+        const pl = playingLayers.find((l) => l.layerDocId === docId);
+        if (pl) { const { ir, errors } = parseTrack(m.text); if (ir && !errors.length) engine?.updateLayer(pl.index, ir); }
+        else if (kind === "project") applyProjectMix();
+      }
     }
   });
 
