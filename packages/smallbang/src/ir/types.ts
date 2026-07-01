@@ -66,11 +66,18 @@ export interface ArticulationSpec { name: string; keyswitch?: number; zones: Zon
 export interface PackSpec { name: string; articulations: ArticulationSpec[]; releaseFile?: string; amp?: { attack: number; decay: number; sustain: number; release: number }; loc?: SourceSpan }
 
 // --- Multi-layer project model (parsed from a project `.track`; no I/O — rendering lands later) ---
+export interface PlacementLocs { line: number; at: SourceSpan; gain?: SourceSpan; trim?: SourceSpan; fade?: SourceSpan; loop?: SourceSpan }
+export interface Placement {
+  atBeat?: number; atSeconds?: number;                    // exactly one is set
+  gain?: number;                                          // dB, per-placement (stacks on lane gain)
+  trim?: { startBeat: number; endBeat: number };
+  fade?: { dir: "in" | "out"; seconds: number };
+  loop?: boolean;
+  locs?: PlacementLocs;                                   // only with { source: true }
+}
 export type LayerSpec =
-  | { kind: "note"; name: string; file: string; gain?: number; pan?: number; loc?: SourceSpan }
-  | { kind: "clip"; name: string; file: string; atBeat?: number; atSeconds?: number;
-      gain?: number; pan?: number; fade?: { dir: "in" | "out"; seconds: number };
-      trim?: { startBeat: number; endBeat: number }; loop?: boolean; loc?: SourceSpan };
+  | { kind: "note"; name: string; file: string; gain?: number; pan?: number; placements: Placement[]; loc?: SourceSpan }
+  | { kind: "clip"; name: string; file: string; gain?: number; pan?: number; placements: Placement[]; loc?: SourceSpan };
 export interface ProjectSpec {
   bpm: number; layers: LayerSpec[]; master?: { limitDb: number };
   mixLocs?: Record<string, SourceSpan>; masterLoc?: SourceSpan; loc?: SourceSpan;

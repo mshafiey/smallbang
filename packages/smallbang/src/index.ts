@@ -50,5 +50,5 @@ export type { PackSpec, SampledInstrument } from "./ir/types";
 
 export type {
   SongIR, Section, Track, Step, TrackKind, InstrumentSpec, VoiceType, Wave,
-  ProjectSpec, LayerSpec, SourceSpan,
+  ProjectSpec, LayerSpec, Placement, PlacementLocs, SourceSpan,
 } from "./ir/types";

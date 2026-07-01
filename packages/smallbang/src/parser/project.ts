@@ -1,4 +1,4 @@
-import type { ProjectSpec, LayerSpec } from "../ir/types";
+import type { ProjectSpec, LayerSpec, Placement } from "../ir/types";
 import type { ParseError } from "./errors";
 import type { SourceSpan } from "./source";
 import { leadingWs, tokenColumns } from "./source";
@@ -28,8 +28,47 @@ function parseAt(tok: string): { beat?: number; seconds?: number } | null {
   return Number.isNaN(b) ? null : { beat: b };
 }
 
-const NOTE_LAYER_RE = /^layer\s+(\w+)\s*=\s*"([^"]+)"\s*$/;
-const CLIP_LAYER_RE = /^layer\s+(\w+)\s*=\s*clip\s+"([^"]+)"\s+at\s+(\S+)(.*)$/;
+const NOTE_LAYER_RE = /^layer\s+(\w+)\s*=\s*"([^"]+)"\s*(.*)$/;
+const CLIP_LAYER_RE = /^layer\s+(\w+)\s*=\s*clip\s+"([^"]+)"\s*(.*)$/;
+
+// Shared option-scanner for placement params. `cols` are the tokenColumns of the whole raw line,
+// `k0` the index of the first option token (after the at-value). `noteOnly` restricts to gain.
+function scanPlacementOpts(
+  p: Placement, cols: { token: string; startCol: number; endCol: number }[], k0: number,
+  line: number, noteOnly: boolean, source: boolean, errors: ParseError[],
+  laneTarget?: LayerSpec,                       // inline form: gain/pan route to the lane
+): void {
+  const locs = source ? (p.locs ??= { line, at: p.locs?.at ?? { line, startCol: 0, endCol: 0 } }) : undefined;
+  for (let k = k0; k < cols.length; ) {
+    const key = cols[k].token;
+    const span = (a: number, b: number): SourceSpan => ({ line, startCol: cols[a].startCol, endCol: cols[b].endCol });
+    if (key === "gain" && cols[k + 1]) {
+      const g = parseGainDb(cols[k + 1].token);
+      if (g === null) { errors.push({ line, message: `bad gain "${cols[k + 1].token}"` }); k += 2; continue; }
+      if (laneTarget) laneTarget.gain = g; else { p.gain = g; if (locs) locs.gain = span(k + 1, k + 1); }
+      k += 2;
+    } else if (key === "pan" && laneTarget && cols[k + 1]) {
+      const v = Number(cols[k + 1].token);
+      if (Number.isNaN(v)) errors.push({ line, message: `bad pan "${cols[k + 1].token}"` }); else laneTarget.pan = v;
+      k += 2;
+    } else if (!noteOnly && key === "loop") {
+      p.loop = true; if (locs) locs.loop = span(k, k); k += 1;
+    } else if (!noteOnly && key === "trim" && cols[k + 2]) {
+      p.trim = { startBeat: Number(cols[k + 1].token), endBeat: Number(cols[k + 2].token) };
+      if (locs) locs.trim = span(k + 1, k + 2); k += 3;
+    } else if (!noteOnly && key === "fade" && cols[k + 2]) {
+      const at = parseAt(cols[k + 2].token);
+      const seconds = at?.seconds ?? Number(cols[k + 2].token);
+      p.fade = { dir: cols[k + 1].token as "in" | "out", seconds };
+      if (locs) locs.fade = span(k + 1, k + 2); k += 3;
+    } else if (noteOnly && (key === "loop" || key === "trim" || key === "fade" || key === "pan")) {
+      errors.push({ line, message: `note-layer placements accept only 'at' and 'gain' (trim/fade/loop are clip-only)` });
+      k += 1;
+    } else {
+      errors.push({ line, message: `unknown placement option "${key}"` }); k += 1;
+    }
+  }
+}
 
 export function parseProject(text: string, opts?: { source?: boolean }): { spec?: ProjectSpec; errors: ParseError[] } {
   const lines = text.split(/\r?\n/);
@@ -41,15 +80,28 @@ export function parseProject(text: string, opts?: { source?: boolean }): { spec?
   const mixLocs: Record<string, SourceSpan> = {};
   let masterLoc: SourceSpan | undefined;
   let inMix = false;
+  let openLayer: LayerSpec | null = null;
+  let openLayerInlinePlacement = false;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const t = raw.trim();
     const line = i + 1;
     if (t === "" || t.startsWith("#")) continue;
-    if (/^bpm\s+/.test(t)) { const v = Number(t.split(/\s+/)[1]); if (!Number.isNaN(v)) bpm = v; continue; }
-    if (t === "mix") { inMix = true; continue; }
-    if (/^[ \t]/.test(raw) && inMix) {
+
+    const isIndented = /^[ \t]/.test(raw);
+
+    if (!isIndented) {
+      // Any non-indented line closes the open placement block and resets mix state.
+      inMix = false;
+      openLayer = null;
+      openLayerInlinePlacement = false;
+    }
+
+    if (!isIndented && /^bpm\s+/.test(t)) { const v = Number(t.split(/\s+/)[1]); if (!Number.isNaN(v)) bpm = v; continue; }
+    if (!isIndented && t === "mix") { inMix = true; continue; }
+
+    if (isIndented && inMix) {
       // mix body: NAME gain G pan P
       const cols = tokenColumns(raw);
       const toks = cols.map((c) => c.token);
@@ -63,7 +115,34 @@ export function parseProject(text: string, opts?: { source?: boolean }): { spec?
       }
       continue;
     }
-    inMix = false;
+
+    if (isIndented && !inMix) {
+      // Indented line outside the mix block: must be a placement `at` line.
+      const cols = tokenColumns(raw);
+      if (cols.length > 0 && cols[0].token === "at") {
+        if (!openLayer) {
+          errors.push({ line, message: `placement line outside a layer block` });
+          continue;
+        }
+        if (openLayerInlinePlacement) {
+          errors.push({ line, message: `layer "${openLayer.name}" has both inline placement options and an at-block; put all placements in the block` });
+          continue;
+        }
+        const atTok = cols[1]?.token;
+        if (!atTok) { errors.push({ line, message: `bad placement 'at' time ""` }); continue; }
+        const at = parseAt(atTok);
+        if (!at) { errors.push({ line, message: `bad placement 'at' time "${atTok}"` }); continue; }
+        const p: Placement = at.seconds != null ? { atSeconds: at.seconds } : { atBeat: at.beat ?? 0 };
+        if (source) p.locs = { line, at: { line, startCol: cols[1].startCol, endCol: cols[1].endCol } };
+        scanPlacementOpts(p, cols, 2, line, openLayer.kind === "note", source, errors);
+        openLayer.placements.push(p);
+      } else {
+        errors.push({ line, message: `Could not understand project line: "${t}"` });
+      }
+      continue;
+    }
+
+    // Non-indented: master, layer, or error.
     const ml = /^master\s+limit\s+(\S+)\s*$/.exec(t);
     if (ml) {
       const g = parseGainDb(ml[1]);
@@ -71,28 +150,61 @@ export function parseProject(text: string, opts?: { source?: boolean }): { spec?
       else { master = { limitDb: g }; if (source) { const cols = tokenColumns(raw); const last = cols[cols.length - 1]; masterLoc = { line, startCol: last.startCol, endCol: last.endCol }; } }
       continue;
     }
+
     const nm = NOTE_LAYER_RE.exec(t);
-    if (nm) { layers.push({ kind: "note", name: nm[1], file: nm[2], ...(source ? { loc: lineSpan(raw, line) } : {}) }); continue; }
+    if (nm) {
+      const layer: LayerSpec = { kind: "note", name: nm[1], file: nm[2], placements: [], ...(source ? { loc: lineSpan(raw, line) } : {}) };
+      // Parse optional inline `at` (note layers: at + gain only; gain routes to the lane).
+      const cols = tokenColumns(raw);
+      const atIdx = cols.findIndex((c) => c.token === "at");
+      if (atIdx >= 0 && cols[atIdx + 1]) {
+        const at = parseAt(cols[atIdx + 1].token);
+        if (!at) {
+          errors.push({ line, message: `bad placement 'at' time "${cols[atIdx + 1].token}"` });
+        } else {
+          const p: Placement = at.seconds != null ? { atSeconds: at.seconds } : { atBeat: at.beat ?? 0 };
+          if (source) p.locs = { line, at: { line, startCol: cols[atIdx + 1].startCol, endCol: cols[atIdx + 1].endCol } };
+          scanPlacementOpts(p, cols, atIdx + 2, line, true, source, errors, layer);
+          layer.placements.push(p);
+          openLayerInlinePlacement = true;
+        }
+      }
+      openLayer = layer;
+      layers.push(layer);
+      continue;
+    }
+
     const cm = CLIP_LAYER_RE.exec(t);
     if (cm) {
-      const at = parseAt(cm[3]);
-      if (!at) { errors.push({ line, message: `bad clip 'at' time "${cm[3]}"` }); continue; }
-      const layer: LayerSpec = { kind: "clip", name: cm[1], file: cm[2], ...(at.seconds != null ? { atSeconds: at.seconds } : { atBeat: at.beat ?? 0 }), ...(source ? { loc: lineSpan(raw, line) } : {}) };
-      // optional trailing: gain G | pan P | loop | fade in|out S | trim A B
-      const rest = cm[4].trim().split(/\s+/).filter(Boolean);
-      for (let k = 0; k < rest.length; ) {
-        const key = rest[k];
-        if (key === "gain") { const g = parseGainDb(rest[k + 1]); if (g !== null) layer.gain = g; k += 2; }
-        else if (key === "pan") { layer.pan = Number(rest[k + 1]); k += 2; }
-        else if (key === "loop") { layer.loop = true; k += 1; }
-        else if (key === "fade") { layer.fade = { dir: rest[k + 1] as "in" | "out", seconds: Number((parseAt(rest[k + 2]) ?? {}).seconds ?? Number(rest[k + 2])) }; k += 3; }
-        else if (key === "trim") { layer.trim = { startBeat: Number(rest[k + 1]), endBeat: Number(rest[k + 2]) }; k += 3; }
-        else { errors.push({ line, message: `unknown clip option "${key}"` }); k += 1; }
+      const layer: LayerSpec = { kind: "clip", name: cm[1], file: cm[2], placements: [], ...(source ? { loc: lineSpan(raw, line) } : {}) };
+      // Parse optional inline `at` and per-placement options; gain/pan route to the lane.
+      const cols = tokenColumns(raw);
+      const atIdx = cols.findIndex((c) => c.token === "at");
+      if (atIdx >= 0 && cols[atIdx + 1]) {
+        const at = parseAt(cols[atIdx + 1].token);
+        if (!at) {
+          errors.push({ line, message: `bad clip 'at' time "${cols[atIdx + 1].token}"` });
+        } else {
+          const p: Placement = at.seconds != null ? { atSeconds: at.seconds } : { atBeat: at.beat ?? 0 };
+          if (source) p.locs = { line, at: { line, startCol: cols[atIdx + 1].startCol, endCol: cols[atIdx + 1].endCol } };
+          scanPlacementOpts(p, cols, atIdx + 2, line, false, source, errors, layer);
+          layer.placements.push(p);
+          openLayerInlinePlacement = true;
+        }
+      } else {
+        openLayerInlinePlacement = false;
       }
-      layers.push(layer); continue;
+      openLayer = layer;
+      layers.push(layer);
+      continue;
     }
+
     errors.push({ line, message: `Could not understand project line: "${t}"` });
   }
+
+  // Default: layers with no `at` anywhere get a single placement at beat 0.
+  for (const l of layers) if (l.placements.length === 0) l.placements.push({ atBeat: 0 });
+
   if (errors.length > 0) return { spec: undefined, errors };
   const spec: ProjectSpec = { bpm, layers, master };
   if (source) {

@@ -35,13 +35,14 @@ export function projectClipList(projectText: string): ProjectClipInfo[] {
   const out: ProjectClipInfo[] = [];
   spec.layers.forEach((l, index) => {
     if (l.kind !== "clip") return;
+    const p0 = l.placements[0];  // Task 6 replaces this with full multi-placement plumbing
     out.push({
       index, name: l.name, file: l.file,
-      ...(l.atSeconds != null ? { atSeconds: l.atSeconds } : { atBeat: l.atBeat ?? 0 }),
+      ...(p0.atSeconds != null ? { atSeconds: p0.atSeconds } : { atBeat: p0.atBeat ?? 0 }),
       gain: l.gain ?? 0, pan: l.pan ?? 0,
-      ...(l.loop ? { loop: true } : {}),
-      ...(l.trim ? { trim: l.trim } : {}),
-      ...(l.fade ? { fade: l.fade } : {}),
+      ...(p0.loop ? { loop: true } : {}),
+      ...(p0.trim ? { trim: p0.trim } : {}),
+      ...(p0.fade ? { fade: p0.fade } : {}),
     });
   });
   return out;

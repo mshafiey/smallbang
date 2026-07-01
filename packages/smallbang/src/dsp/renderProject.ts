@@ -33,17 +33,18 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
       if (raw instanceof Float32Array) pcm = raw;
       else if (typeof raw === "string") throw new Error(`clip layer "${layer.name}" resolver returned text, expected audio`);
       else { const { samples, sampleRate: r } = decodeWav(raw); pcm = resampleLinear(samples, r, sampleRate); }
+      const p0 = layer.placements[0];   // Task 3 replaces this with full multi-placement placing
       // Apply (in order) trim → loop → fade as pure transforms before placement.
-      if (layer.trim) {
-        const startSample = map.beatToSample(layer.trim.startBeat, sampleRate);
-        const endSample = map.beatToSample(layer.trim.endBeat, sampleRate);
+      if (p0.trim) {
+        const startSample = map.beatToSample(p0.trim.startBeat, sampleRate);
+        const endSample = map.beatToSample(p0.trim.endBeat, sampleRate);
         const windowLen = endSample - startSample;
         pcm = trimPcm(pcm, startSample, endSample);
         // loop fills the trim window by repeating the trimmed region (no-op without trim).
-        if (layer.loop) pcm = loopPcm(pcm, windowLen);
+        if (p0.loop) pcm = loopPcm(pcm, windowLen);
       }
-      if (layer.fade) pcm = fadePcm(pcm, layer.fade.dir, layer.fade.seconds, sampleRate);
-      const offset = layer.atSeconds != null ? Math.round(layer.atSeconds * sampleRate) : map.beatToSample(layer.atBeat ?? 0, sampleRate);
+      if (p0.fade) pcm = fadePcm(pcm, p0.fade.dir, p0.fade.seconds, sampleRate);
+      const offset = p0.atSeconds != null ? Math.round(p0.atSeconds * sampleRate) : map.beatToSample(p0.atBeat ?? 0, sampleRate);
       const g = dbToGain(layer.gain ?? 0);
       const [pl, pr] = panGains(layer.pan ?? 0);
       placed.push({ L: pcm, R: pcm, gainL: g * pl, gainR: g * pr, offset });
