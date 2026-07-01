@@ -2,6 +2,8 @@ import { decodeWav } from "../engine/wav";
 import { resampleLinear } from "../engine/resample";
 import { TempoMap } from "../engine/tempoMap";
 import { dbToGain } from "../engine/db";
+import type { Placement } from "../ir/types";
+import { placementOffset } from "./placement";
 
 // Equal-power pan (matches the private panGains in voices.ts): pan -1..+1 → [L,R].
 export function panGains(pan: number): [number, number] {
@@ -24,8 +26,7 @@ export function trimPcm(pcm: Float32Array, startSample: number, endSample: numbe
 }
 
 // Loop semantics: repeat the (already-trimmed) clip end-to-end to fill `targetLen` samples.
-// Used only when a `trim` window is present (its length is the target). Without trim there is no
-// target window for a single placement, so loop is a no-op (handled by the caller).
+// Used to fill a planned window for loop placements.
 export function loopPcm(pcm: Float32Array, targetLen: number): Float32Array {
   if (pcm.length === 0 || targetLen <= pcm.length) return pcm;
   const out = new Float32Array(targetLen);
@@ -47,49 +48,55 @@ export function fadePcm(pcm: Float32Array, dir: "in" | "out", seconds: number, s
   return out;
 }
 
-export interface BakedClip {
-  samples: Float32Array;
-  offset: number;
-  gainL: number;
-  gainR: number;
-  loop: boolean;
+// BakedClip: loop is now pre-baked into the window — no loop flag exposed.
+export interface BakedClip { samples: Float32Array; offset: number; gainL: number; gainR: number }
+
+export interface BakeParams {
+  placement: Placement;        // at/trim/fade/loop (+ per-placement gain)
+  laneGain?: number;           // dB (layer.gain)
+  lanePan?: number;            // -1..1 (layer.pan)
+  windowSamples?: number;      // planned window; REQUIRED when placement.loop is set
 }
 
-export interface ClipParams {
-  atBeat?: number;
-  atSeconds?: number;
-  gain?: number;
-  pan?: number;
-  trim?: { startBeat: number; endBeat: number };
-  fade?: { dir: "in" | "out"; seconds: number };
-  loop?: boolean;
-}
-
-// Decode (if bytes) → resample to `sampleRate` → trim → loop(into trim window) → fade, then compute
-// the placement offset (atSeconds wins, else atBeat via the project bpm) and stereo gains. Mirrors
-// renderProject's clip pipeline exactly so live == export.
+// Bake pipeline:
+//   decode/resample → trim → loop?(fill windowSamples) | non-loop?(overlap-cut to windowSamples)
+//   → fade → offset (placementOffset) → gain = dbToGain(laneGain+placement.gain), [pl,pr] = panGains(lanePan)
 export function bakeClip(
   raw: ArrayBuffer | Uint8Array | Float32Array,
-  layer: ClipParams,
+  params: BakeParams,
   sampleRate: number,
   bpm: number,
 ): BakedClip {
   let pcm: Float32Array;
   if (raw instanceof Float32Array) pcm = raw;
   else { const { samples, sampleRate: r } = decodeWav(raw); pcm = resampleLinear(samples, r, sampleRate); }
-  const map = new TempoMap(bpm, []);
-  if (layer.trim) {
-    const startSample = map.beatToSample(layer.trim.startBeat, sampleRate);
-    const endSample = map.beatToSample(layer.trim.endBeat, sampleRate);
-    const windowLen = endSample - startSample;
+
+  const { placement, laneGain, lanePan, windowSamples } = params;
+
+  // 1. trim: slice to the placement's trim window
+  if (placement.trim) {
+    const map = new TempoMap(bpm, []);
+    const startSample = map.beatToSample(placement.trim.startBeat, sampleRate);
+    const endSample = map.beatToSample(placement.trim.endBeat, sampleRate);
     pcm = trimPcm(pcm, startSample, endSample);
-    if (layer.loop) pcm = loopPcm(pcm, windowLen);
   }
-  if (layer.fade) pcm = fadePcm(pcm, layer.fade.dir, layer.fade.seconds, sampleRate);
-  const offset = layer.atSeconds != null
-    ? Math.round(layer.atSeconds * sampleRate)
-    : map.beatToSample(layer.atBeat ?? 0, sampleRate);
-  const g = dbToGain(layer.gain ?? 0);
-  const [pl, pr] = panGains(layer.pan ?? 0);
-  return { samples: pcm, offset, gainL: g * pl, gainR: g * pr, loop: layer.loop ?? false };
+
+  // 2. loop or overlap-cut to the planned window
+  if (placement.loop && windowSamples != null) {
+    pcm = loopPcm(pcm, windowSamples);
+  } else if (!placement.loop && windowSamples != null) {
+    pcm = trimPcm(pcm, 0, windowSamples);
+  }
+
+  // 3. fade (applies to the final window, so fade-out shapes the loop tail)
+  if (placement.fade) pcm = fadePcm(pcm, placement.fade.dir, placement.fade.seconds, sampleRate);
+
+  // 4. placement offset
+  const offset = placementOffset(placement, bpm, sampleRate);
+
+  // 5. gain (lane + per-placement) and pan
+  const g = dbToGain((laneGain ?? 0) + (placement.gain ?? 0));
+  const [pl, pr] = panGains(lanePan ?? 0);
+
+  return { samples: pcm, offset, gainL: g * pl, gainR: g * pr };
 }

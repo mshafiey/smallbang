@@ -173,9 +173,9 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       const clipErrors: string[] = [];
       (b.clips ?? []).forEach((c) => {
         try {
-          const baked = bakeClip(base64ToBytes(c.wav), c, e.sampleRate, b.bpm);
+          const baked = bakeClip(base64ToBytes(c.wav), { placement: { atBeat: c.atBeat, atSeconds: c.atSeconds, loop: c.loop, trim: c.trim, fade: c.fade }, laneGain: c.gain, lanePan: c.pan }, e.sampleRate, b.bpm);
           playingClips.push({ layerDocId: c.layerDocId, index: bakedClips.length });
-          bakedClips.push(baked);
+          bakedClips.push({ ...baked, loop: c.loop ?? false });
         } catch (err) {
           // Skip this clip so the rest still play, but surface why (e.g. non-16-bit WAV) instead
           // of failing silently — a silently-dropped clip is indistinguishable from a bug.

@@ -9,7 +9,7 @@ export { parseProject, isProject } from "./parser/project";
 export { renderProject } from "./dsp/renderProject";
 export type { ProjectResolver } from "./dsp/renderProject";
 export { panGains, bakeClip } from "./dsp/clip";
-export type { BakedClip, ClipParams } from "./dsp/clip";
+export type { BakedClip, BakeParams } from "./dsp/clip";
 export { planLane, projectEndSamples } from "./dsp/placement";
 export type { PlannedPlacement } from "./dsp/placement";
 

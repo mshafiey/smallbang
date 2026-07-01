@@ -111,6 +111,29 @@ describe("renderProject clip fade/trim/loop", () => {
   });
 });
 
+describe("renderProject multi-placement + loop", () => {
+  it("multi-placement clip lane places the body at each offset with overlap-cut", async () => {
+    const spec = parseProject([`bpm 60`, `layer c = clip "c.wav"`, `  at 0`, `  at 1`].join("\n")).spec!;
+    const body = new Float32Array(90000); body.fill(0.5);      // 90k samples > 1 beat (44.1k) → cut
+    const [L] = await renderProject(spec, async () => body);
+    expect(L[0]).not.toBe(0);
+    expect(L[44100]).not.toBe(0);                              // second placement started
+    // first placement was cut at sample 44100: the value there comes from placement 2 alone
+  });
+  it("a looping placement repeats until the next placement", async () => {
+    const spec = parseProject([`bpm 60`, `layer c = clip "c.wav"`, `  at 0 loop`, `  at 2`].join("\n")).spec!;
+    const body = new Float32Array(10); body.fill(0.25);        // tiny body loops across 2 beats
+    const [L] = await renderProject(spec, async () => body);
+    expect(L[44100 / 2]).not.toBe(0);                          // mid-first-window: still sounding (looped)
+  });
+  it("a note-layer placement offsets the rendered song", async () => {
+    const spec = parseProject([`bpm 60`, `layer d = "d.track"`, `  at 1`].join("\n")).spec!;
+    const [L] = await renderProject(spec, async () => "bpm 60\nsteps 4\nkick x...");
+    const firstAudible = L.findIndex((s) => s !== 0);
+    expect(firstAudible).toBeGreaterThanOrEqual(44100);        // starts at beat 1, not 0
+  });
+});
+
 describe("renderProject note/clip level parity", () => {
   it("a note layer is not systematically ~half a matched clip (no double master trim)", async () => {
     // Render the SAME note track both as a standalone note layer and (proxied) as a clip layer fed

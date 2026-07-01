@@ -1,4 +1,4 @@
-import type { ProjectSpec } from "../ir/types";
+import type { ProjectSpec, LayerSpec } from "../ir/types";
 import type { RenderOptions } from "./render";
 import { renderSongToSamples } from "./render";
 import { parseTrack } from "../parser/parser";
@@ -6,16 +6,16 @@ import { dbToGain } from "../engine/db";
 import { projectMasterSample } from "./limiter";
 import { decodeWav } from "../engine/wav";
 import { resampleLinear } from "../engine/resample";
-import { TempoMap } from "../engine/tempoMap";
-import { panGains, trimPcm, loopPcm, fadePcm } from "./clip";
+import { panGains, trimPcm, bakeClip } from "./clip";
+import { planLane, projectEndSamples } from "./placement";
 
 export type ProjectResolver = (relativePath: string) => Promise<string | ArrayBuffer | Uint8Array | Float32Array>;
 
 export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver, opts: RenderOptions = {}): Promise<[Float32Array, Float32Array]> {
   const sampleRate = opts.sampleRate ?? 44100;
-  const map = new TempoMap(spec.bpm, []);
-  type Placed = { L: Float32Array; R: Float32Array; gainL: number; gainR: number; offset: number };
-  const placed: Placed[] = [];
+  type Body = { L: Float32Array; R: Float32Array };
+  type Lane = { layer: LayerSpec; body: Body; bodyLen: number };
+  const lanes: Lane[] = [];
 
   for (const layer of spec.layers) {
     if (layer.kind === "note") {
@@ -24,30 +24,39 @@ export async function renderProject(spec: ProjectSpec, resolve: ProjectResolver,
       const ir = parseTrack(text).ir;
       if (!ir) continue;
       const [L, R] = renderSongToSamples(ir, opts);
-      const g = dbToGain(layer.gain ?? 0);
-      const [pl, pr] = panGains(layer.pan ?? 0);
-      placed.push({ L, R, gainL: g * pl, gainR: g * pr, offset: 0 });
-    } else if (layer.kind === "clip") {
+      lanes.push({ layer, body: { L, R }, bodyLen: L.length });
+    } else {
       const raw = await resolve(layer.file);
+      if (typeof raw === "string") throw new Error(`clip layer "${layer.name}" resolver returned text, expected audio`);
       let pcm: Float32Array;
       if (raw instanceof Float32Array) pcm = raw;
-      else if (typeof raw === "string") throw new Error(`clip layer "${layer.name}" resolver returned text, expected audio`);
       else { const { samples, sampleRate: r } = decodeWav(raw); pcm = resampleLinear(samples, r, sampleRate); }
-      const p0 = layer.placements[0];   // Task 3 replaces this with full multi-placement placing
-      // Apply (in order) trim → loop → fade as pure transforms before placement.
-      if (p0.trim) {
-        const startSample = map.beatToSample(p0.trim.startBeat, sampleRate);
-        const endSample = map.beatToSample(p0.trim.endBeat, sampleRate);
-        const windowLen = endSample - startSample;
-        pcm = trimPcm(pcm, startSample, endSample);
-        // loop fills the trim window by repeating the trimmed region (no-op without trim).
-        if (p0.loop) pcm = loopPcm(pcm, windowLen);
+      // bodyLen for planning = the decoded body length (effectiveBodyLen handles per-placement trim).
+      lanes.push({ layer, body: { L: pcm, R: pcm }, bodyLen: pcm.length });
+    }
+  }
+
+  // The planner handles per-placement trim footprints internally (effectiveBodyLen).
+  const laneBodies = lanes.map((l) => ({ placements: l.layer.placements, bodyLen: l.bodyLen }));
+  const projectEnd = projectEndSamples(laneBodies, spec.bpm, sampleRate);
+
+  type Placed = { L: Float32Array; R: Float32Array; gainL: number; gainR: number; offset: number };
+  const placed: Placed[] = [];
+  for (let i = 0; i < lanes.length; i++) {
+    const { layer, body } = lanes[i];
+    const plan = planLane(laneBodies[i], spec.bpm, sampleRate, projectEnd);
+    for (const pp of plan) {
+      if (pp.window <= 0) continue;
+      if (layer.kind === "clip") {
+        const baked = bakeClip(body.L, { placement: pp.placement, laneGain: layer.gain, lanePan: layer.pan, windowSamples: pp.window }, sampleRate, spec.bpm);
+        placed.push({ L: baked.samples, R: baked.samples, gainL: baked.gainL, gainR: baked.gainR, offset: baked.offset });
+      } else {
+        const g = dbToGain((layer.gain ?? 0) + (pp.placement.gain ?? 0));
+        const [pl, pr] = panGains(layer.pan ?? 0);
+        const L = trimPcm(body.L, 0, pp.window);
+        const R = trimPcm(body.R, 0, pp.window);
+        placed.push({ L, R, gainL: g * pl, gainR: g * pr, offset: pp.offset });
       }
-      if (p0.fade) pcm = fadePcm(pcm, p0.fade.dir, p0.fade.seconds, sampleRate);
-      const offset = p0.atSeconds != null ? Math.round(p0.atSeconds * sampleRate) : map.beatToSample(p0.atBeat ?? 0, sampleRate);
-      const g = dbToGain(layer.gain ?? 0);
-      const [pl, pr] = panGains(layer.pan ?? 0);
-      placed.push({ L: pcm, R: pcm, gainL: g * pl, gainR: g * pr, offset });
     }
   }
 
