@@ -1,9 +1,10 @@
 import type { SongIR } from "../ir/types";
+import type { ScheduleWindow } from "../worklet/schedule";
 import { addWorkletModule } from "./workletEngine";
 
 export interface MtStepInfo { layer: number; step: number; posInSection: number; section: string; when: number }
-export interface LayerLoad { ir: SongIR; gainL: number; gainR: number }
-export interface BakedClipLoad { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }
+export interface LayerLoad { ir: SongIR; gainL: number; gainR: number; windows: ScheduleWindow[] | null }  // null = legacy loop-forever
+export interface BakedClipLoad { samples: Float32Array; offset: number; gainL: number; gainR: number }     // `loop` GONE
 
 // The minimal message port surface the engine drives (AudioWorkletNode.port satisfies this).
 export interface EnginePort {
@@ -36,8 +37,8 @@ export class MultiTrackEngine {
     return eng;
   }
 
-  loadProject(layers: LayerLoad[], clips: BakedClipLoad[], master: number | null): void {
-    this.port.postMessage({ type: "loadProject", layers, clips, master });
+  loadProject(layers: LayerLoad[], clips: BakedClipLoad[], master: number | null, projectLen: number | null): void {
+    this.port.postMessage({ type: "loadProject", layers, clips, master, projectLen });
   }
 
   setClipMix(index: number, gainL: number, gainR: number): void {

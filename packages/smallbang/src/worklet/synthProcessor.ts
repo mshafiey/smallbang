@@ -3,6 +3,7 @@
 // end, and posts step events (tagged with the layer index) to the main thread. Bundled to
 // public/track-synth.js (no ES imports survive into worklet scope).
 import type { SongIR, InstrumentSpec } from "../ir/types";
+import { activeWindow, type ScheduleWindow } from "./schedule";
 import { Transport } from "../dsp/transport";
 import { makeVoice, delayedVoice, type Voice } from "../dsp/voices";
 import { stepDuration } from "../engine/timing";
@@ -43,6 +44,8 @@ class Track {
   master = 1;
   gainL = 1;
   gainR = 1;
+  windows: ScheduleWindow[] | null = null;
+  winIdx = -1;
 
   load(ir: SongIR): void { this.ir = ir; this.specCache.clear(); this.transport.load(ir); this.rebuildBuses(); }
 
@@ -190,14 +193,16 @@ class Track {
 }
 
 // A baked clip layer streamed on the audio thread: a placed mono buffer with stereo gains.
-// `pos` counts samples elapsed since play started; `offset` is the lead-in (the clip's `at` time).
-interface ClipSlot { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean; pos: number }
+// One-shot: reads against the global processor `pos`; `offset` is the lead-in (the clip's `at` time).
+interface ClipSlot { samples: Float32Array; offset: number; gainL: number; gainR: number }
 
 class SynthProcessor extends AudioWorkletProcessor {
   private tracks: Track[] = [];
   private clips: ClipSlot[] = [];
   private playing = false;
   private ceiling: number | null = null; // null = no project master stage (song mode, M=1)
+  private pos = 0;
+  private projectLen: number | null = null;
   private drums = generateDrums(sampleRate);
   private noise = makeNoiseBuffer(sampleRate, 1);
   // shared scratch reused per track each block
@@ -215,11 +220,13 @@ class SynthProcessor extends AudioWorkletProcessor {
         this.tracks = (msg.layers ?? []).map((L: any) => {
           const t = new Track();
           t.gainL = L.gainL ?? 1; t.gainR = L.gainR ?? 1;
+          t.windows = L.windows ?? null;
           if (L.ir) t.load(L.ir);
           return t;
         });
         this.ceiling = msg.master ?? null;
-        this.clips = (msg.clips ?? []).map((c: any) => ({ samples: c.samples, offset: c.offset ?? 0, gainL: c.gainL ?? 1, gainR: c.gainR ?? 1, loop: !!c.loop, pos: 0 }));
+        this.projectLen = msg.projectLen ?? null;
+        this.clips = (msg.clips ?? []).map((c: any) => ({ samples: c.samples, offset: c.offset ?? 0, gainL: c.gainL ?? 1, gainR: c.gainR ?? 1 }));
         break;
       }
       case "updateLayer": {
@@ -234,7 +241,7 @@ class SynthProcessor extends AudioWorkletProcessor {
       }
       case "setMaster": this.ceiling = msg.value ?? null; break;
       case "setClipMix": { const c = this.clips[msg.index]; if (c) { c.gainL = msg.gainL ?? c.gainL; c.gainR = msg.gainR ?? c.gainR; } break; }
-      case "play": for (const t of this.tracks) t.resetForPlay(); for (const c of this.clips) c.pos = 0; this.playing = true; break;
+      case "play": for (const t of this.tracks) { t.resetForPlay(); t.winIdx = -1; } this.pos = 0; this.playing = true; break;
       case "stop": this.playing = false; for (const t of this.tracks) t.active = []; break;
     }
   }
@@ -249,6 +256,11 @@ class SynthProcessor extends AudioWorkletProcessor {
       for (let li = 0; li < this.tracks.length; li++) {
         const t = this.tracks[li];
         if (!t.ir) continue;
+        const w = t.windows ? activeWindow(t.windows, this.pos) : 0;   // null windows = always active (idx 0 semantics)
+        if (t.windows) {
+          if (w === -1) { if (t.winIdx !== -1) { t.active = []; t.winIdx = -1; } continue; }  // outside: cut + silent
+          if (w !== t.winIdx) { t.resetForPlay(); t.winIdx = w; }                              // entering: restart body
+        }
         t.render(this.trackL, this.trackR, this.sendBlock, this.reverbBlock, this.delayWetBlock, this.drums, this.noise,
           (stepInBar, posInSection, section, off) => {
             this.port.postMessage({ type: "step", layer: li, step: stepInBar, posInSection, section, when: currentTime + off / sampleRate });
@@ -260,15 +272,16 @@ class SynthProcessor extends AudioWorkletProcessor {
         const n = c.samples.length;
         if (n === 0) continue;
         for (let i = 0; i < BLOCK; i++) {
-          const t = c.pos + i - c.offset;
-          if (t < 0) continue;                          // lead-in silence (the clip's `at` time)
-          let s: number;
-          if (c.loop) s = c.samples[t % n];
-          else { if (t >= n) continue; s = c.samples[t]; } // one-shot: silent after the end
-          ch0[i] += s * c.gainL;
-          ch1[i] += s * c.gainR;
+          const t = this.pos + i - c.offset;
+          if (t < 0 || t >= n) continue;
+          ch0[i] += c.samples[t] * c.gainL;
+          ch1[i] += c.samples[t] * c.gainR;
         }
-        c.pos += BLOCK;
+      }
+      this.pos += BLOCK;
+      if (this.projectLen != null && this.pos >= this.projectLen) {
+        for (const t of this.tracks) t.resetForPlay();
+        this.pos = 0;
       }
       if (this.ceiling != null) {
         const c = this.ceiling;

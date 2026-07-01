@@ -20,13 +20,13 @@ describe("MultiTrackEngine (protocol)", () => {
   it("loadProject / updateLayer / setLayerMix / setMaster / play / stop post the right messages", () => {
     const p = fakePort();
     const eng = new MultiTrackEngine(p);
-    eng.loadProject([{ ir, gainL: 1, gainR: 1 }], [], 0.9);
+    eng.loadProject([{ ir, gainL: 1, gainR: 1, windows: null }], [], 0.9, null);
     eng.updateLayer(0, ir);
     eng.setLayerMix(0, 0.5, 0.7);
     eng.setMaster(0.8);
     eng.stop();
     expect(p.sent).toEqual([
-      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1 }], clips: [], master: 0.9 },
+      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1, windows: null }], clips: [], master: 0.9, projectLen: null },
       { type: "updateLayer", index: 0, ir },
       { type: "setLayerMix", index: 0, gainL: 0.5, gainR: 0.7 },
       { type: "setMaster", value: 0.8 },
@@ -37,11 +37,11 @@ describe("MultiTrackEngine (protocol)", () => {
   it("loadProject posts layers + clips + master; setClipMix posts mix; sampleRate defaults", () => {
     const p = fakePort();
     const eng = new MultiTrackEngine(p);
-    const clip = { samples: new Float32Array([0, 1]), offset: 10, gainL: 1, gainR: 1, loop: true };
-    eng.loadProject([{ ir, gainL: 1, gainR: 1 }], [clip], 0.9);
+    const clip = { samples: new Float32Array([0, 1]), offset: 10, gainL: 1, gainR: 1 };
+    eng.loadProject([{ ir, gainL: 1, gainR: 1, windows: null }], [clip], 0.9, null);
     eng.setClipMix(0, 0.5, 0.7);
     expect(p.sent).toEqual([
-      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1 }], clips: [clip], master: 0.9 },
+      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1, windows: null }], clips: [clip], master: 0.9, projectLen: null },
       { type: "setClipMix", index: 0, gainL: 0.5, gainR: 0.7 },
     ]);
     expect(eng.sampleRate).toBe(44100); // no AudioContext in the injected-port path → default

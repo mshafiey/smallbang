@@ -16,7 +16,7 @@ import { highlightGrid, clearGrid } from "./playhead";
 
 // A minimal slice of MultiTrackEngine, so tests can inject a fake without Web Audio.
 export interface StudioEngine {
-  loadProject(layers: { ir: SongIR; gainL: number; gainR: number }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }[], master: number | null): void;
+  loadProject(layers: { ir: SongIR; gainL: number; gainR: number; windows: null }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[], master: number | null, projectLen: null): void;
   setClipMix(index: number, gainL: number, gainR: number): void;
   sampleRate: number;
   updateLayer(index: number, ir: SongIR): void;
@@ -168,14 +168,14 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     try {
       const e = await ensureEngine();
       if (token !== playToken) return;
-      const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number; loop: boolean }[] = [];
+      const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[] = [];
       playingClips = [];
       const clipErrors: string[] = [];
       (b.clips ?? []).forEach((c) => {
         try {
           const baked = bakeClip(base64ToBytes(c.wav), { placement: { atBeat: c.atBeat, atSeconds: c.atSeconds, loop: c.loop, trim: c.trim, fade: c.fade }, laneGain: c.gain, lanePan: c.pan }, e.sampleRate, b.bpm);
           playingClips.push({ layerDocId: c.layerDocId, index: bakedClips.length });
-          bakedClips.push({ ...baked, loop: c.loop ?? false });
+          bakedClips.push(baked);
         } catch (err) {
           // Skip this clip so the rest still play, but surface why (e.g. non-16-bit WAV) instead
           // of failing silently — a silently-dropped clip is indistinguishable from a bug.
@@ -185,7 +185,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       if (clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${clipErrors.join("; ")}`));
       const total = built.length + bakedClips.length;
       $("#step").textContent = `playing ${total} layer(s)`;
-      e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR })), bakedClips, b.master);
+      e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR, windows: null })), bakedClips, b.master, null);
       await e.play();
     } catch (err) {
       playing = false;
@@ -223,7 +223,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       try {
         const e = await ensureEngine();
         if (token !== playToken) return; // superseded by a Stop or another Play
-        e.loadProject([{ ir: lastIr!, gainL: 1, gainR: 1 }], [], null);
+        e.loadProject([{ ir: lastIr!, gainL: 1, gainR: 1, windows: null }], [], null, null);
         await e.play();
       } catch (err) {
         playing = false;

@@ -12,6 +12,8 @@ export { panGains, bakeClip } from "./dsp/clip";
 export type { BakedClip, BakeParams } from "./dsp/clip";
 export { planLane, projectEndSamples } from "./dsp/placement";
 export type { PlannedPlacement } from "./dsp/placement";
+export { songLengthSamples } from "./engine/length";
+export type { ScheduleWindow } from "./worklet/schedule";
 
 export { resolveSong } from "./engine/resolveSong";
 export type { Resolver, ResolveResult } from "./engine/resolveSong";
