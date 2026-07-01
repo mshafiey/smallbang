@@ -211,22 +211,57 @@ class SynthProcessor extends AudioWorkletProcessor {
   private sendBlock = new Float32Array(BLOCK);
   private reverbBlock = new Float32Array(BLOCK);
   private delayWetBlock = new Float32Array(BLOCK);
+  // swap state
+  private pendingSwap: any = null;
+  private justSwapped = false;
 
   constructor() { super(); this.port.onmessage = (e: MessageEvent) => this.onMessage(e.data); }
+
+  // Rebuild tracks/clips/ceiling/projectLen from a loadProject or swapProject message payload.
+  // Does NOT touch this.pos.
+  private buildFromMsg(msg: any): void {
+    this.tracks = (msg.layers ?? []).map((L: any) => {
+      const t = new Track();
+      t.gainL = L.gainL ?? 1; t.gainR = L.gainR ?? 1;
+      t.windows = L.windows ?? null;
+      if (L.ir) t.load(L.ir);
+      return t;
+    });
+    this.ceiling = msg.master ?? null;
+    this.projectLen = msg.projectLen ?? null;
+    this.clips = (msg.clips ?? []).map((c: any) => ({ samples: c.samples, offset: c.offset ?? 0, gainL: c.gainL ?? 1, gainR: c.gainR ?? 1 }));
+  }
+
+  // Apply a swap while playing: rebuild state, then fast-forward windowed tracks so the next
+  // trigger lands at the right musical position relative to the kept global pos.
+  private applySwap(msg: any): void {
+    this.buildFromMsg(msg);
+    for (const t of this.tracks) {
+      if (t.windows) {
+        const w = activeWindow(t.windows, this.pos);
+        if (w >= 0) {
+          t.winIdx = w;
+          t.resetForPlay();
+          t.transport.fastForward(this.pos - t.windows[w].start);
+        }
+      }
+    }
+  }
 
   private onMessage(msg: any): void {
     switch (msg.type) {
       case "loadProject": {
-        this.tracks = (msg.layers ?? []).map((L: any) => {
-          const t = new Track();
-          t.gainL = L.gainL ?? 1; t.gainR = L.gainR ?? 1;
-          t.windows = L.windows ?? null;
-          if (L.ir) t.load(L.ir);
-          return t;
-        });
-        this.ceiling = msg.master ?? null;
-        this.projectLen = msg.projectLen ?? null;
-        this.clips = (msg.clips ?? []).map((c: any) => ({ samples: c.samples, offset: c.offset ?? 0, gainL: c.gainL ?? 1, gainR: c.gainR ?? 1 }));
+        this.buildFromMsg(msg);
+        break;
+      }
+      case "swapProject": {
+        // While playing: queue for the click-guard protocol in process().
+        // While stopped: apply immediately, exactly like loadProject.
+        if (this.playing) {
+          this.pendingSwap = msg;
+        } else {
+          this.buildFromMsg(msg);
+        }
         break;
       }
       case "updateLayer": {
@@ -246,46 +281,69 @@ class SynthProcessor extends AudioWorkletProcessor {
     }
   }
 
+  // Render one 128-sample block into ch0/ch1, advancing this.pos.
+  // Called from process() — must only be called while this.playing.
+  private renderPlayingBlock(ch0: Float32Array, ch1: Float32Array): void {
+    for (let li = 0; li < this.tracks.length; li++) {
+      const t = this.tracks[li];
+      if (!t.ir) continue;
+      const w = t.windows ? activeWindow(t.windows, this.pos) : 0;   // null windows = always active (idx 0 semantics)
+      if (t.windows) {
+        if (w === -1) { if (t.winIdx !== -1) { t.active = []; t.winIdx = -1; } continue; }  // outside: cut + silent
+        if (w !== t.winIdx) { t.resetForPlay(); t.winIdx = w; }                              // entering: restart body
+      }
+      t.render(this.trackL, this.trackR, this.sendBlock, this.reverbBlock, this.delayWetBlock, this.drums, this.noise,
+        (stepInBar, posInSection, section, off) => {
+          this.port.postMessage({ type: "step", layer: li, step: stepInBar, posInSection, section, when: currentTime + off / sampleRate });
+        });
+      const gl = t.gainL, gr = t.gainR;
+      for (let i = 0; i < BLOCK; i++) { ch0[i] += this.trackL[i] * gl; ch1[i] += this.trackR[i] * gr; }
+    }
+    for (const c of this.clips) {
+      const n = c.samples.length;
+      if (n === 0) continue;
+      for (let i = 0; i < BLOCK; i++) {
+        const t = this.pos + i - c.offset;
+        if (t < 0 || t >= n) continue;
+        ch0[i] += c.samples[t] * c.gainL;
+        ch1[i] += c.samples[t] * c.gainR;
+      }
+    }
+    this.pos += BLOCK;
+    if (this.projectLen != null && this.pos >= this.projectLen) {
+      for (const t of this.tracks) t.resetForPlay();
+      this.pos = 0;
+    }
+    if (this.ceiling != null) {
+      const c = this.ceiling;
+      for (let i = 0; i < BLOCK; i++) { ch0[i] = projectMasterSample(ch0[i], c); ch1[i] = projectMasterSample(ch1[i], c); }
+    }
+  }
+
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0];
     const ch0 = out[0];
     const ch1 = out[1];
     ch0.fill(0);
     ch1.fill(0);
+
+    // Click-guard swap: render the OLD state for this block with a 1→0 fade-out,
+    // then atomically swap to the new project state and arm the fade-in.
+    if (this.pendingSwap && this.playing) {
+      this.renderPlayingBlock(ch0, ch1);
+      for (let i = 0; i < BLOCK; i++) { const g = 1 - i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
+      this.applySwap(this.pendingSwap);
+      this.pendingSwap = null;
+      this.justSwapped = true;
+      return true;
+    }
+
     if (this.playing) {
-      for (let li = 0; li < this.tracks.length; li++) {
-        const t = this.tracks[li];
-        if (!t.ir) continue;
-        const w = t.windows ? activeWindow(t.windows, this.pos) : 0;   // null windows = always active (idx 0 semantics)
-        if (t.windows) {
-          if (w === -1) { if (t.winIdx !== -1) { t.active = []; t.winIdx = -1; } continue; }  // outside: cut + silent
-          if (w !== t.winIdx) { t.resetForPlay(); t.winIdx = w; }                              // entering: restart body
-        }
-        t.render(this.trackL, this.trackR, this.sendBlock, this.reverbBlock, this.delayWetBlock, this.drums, this.noise,
-          (stepInBar, posInSection, section, off) => {
-            this.port.postMessage({ type: "step", layer: li, step: stepInBar, posInSection, section, when: currentTime + off / sampleRate });
-          });
-        const gl = t.gainL, gr = t.gainR;
-        for (let i = 0; i < BLOCK; i++) { ch0[i] += this.trackL[i] * gl; ch1[i] += this.trackR[i] * gr; }
-      }
-      for (const c of this.clips) {
-        const n = c.samples.length;
-        if (n === 0) continue;
-        for (let i = 0; i < BLOCK; i++) {
-          const t = this.pos + i - c.offset;
-          if (t < 0 || t >= n) continue;
-          ch0[i] += c.samples[t] * c.gainL;
-          ch1[i] += c.samples[t] * c.gainR;
-        }
-      }
-      this.pos += BLOCK;
-      if (this.projectLen != null && this.pos >= this.projectLen) {
-        for (const t of this.tracks) t.resetForPlay();
-        this.pos = 0;
-      }
-      if (this.ceiling != null) {
-        const c = this.ceiling;
-        for (let i = 0; i < BLOCK; i++) { ch0[i] = projectMasterSample(ch0[i], c); ch1[i] = projectMasterSample(ch1[i], c); }
+      this.renderPlayingBlock(ch0, ch1);
+      // First block after a swap: apply 0→1 fade-in to suppress the click on the new state.
+      if (this.justSwapped) {
+        for (let i = 0; i < BLOCK; i++) { const g = i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
+        this.justSwapped = false;
       }
     }
     return true;

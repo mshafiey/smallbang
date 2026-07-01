@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MultiTrackEngine, type EnginePort } from "./multiTrackEngine";
 import type { SongIR } from "../ir/types";
+import { parseTrack } from "../parser/parser";
 
 const ir = { bpm: 120, beats: 4, steps: 16 } as unknown as SongIR;
 
@@ -54,5 +55,17 @@ describe("MultiTrackEngine (protocol)", () => {
     eng.setOnStep((i) => steps.push(i));
     p.fire({ type: "step", layer: 2, step: 3, posInSection: 5, section: "a", when: 1.5 });
     expect(steps).toEqual([{ layer: 2, step: 3, posInSection: 5, section: "a", when: 1.5 }]);
+  });
+
+  it("swapProject posts the swap message with projectLen", () => {
+    const p = fakePort();
+    const eng = new MultiTrackEngine(p);
+    const ir = parseTrack("bpm 120\nsteps 4\nkick x...").ir!;
+    eng.swapProject([{ ir, gainL: 1, gainR: 1, windows: [{ start: 0, end: 44100 }] }], [], 0.9, 88200);
+    expect(p.sent.at(-1)).toEqual({
+      type: "swapProject",
+      layers: [{ ir, gainL: 1, gainR: 1, windows: [{ start: 0, end: 44100 }] }],
+      clips: [], master: 0.9, projectLen: 88200,
+    });
   });
 });

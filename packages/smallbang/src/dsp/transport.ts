@@ -76,6 +76,10 @@ export class Transport {
     this.cursor = 0;
   }
 
+  // Advance by n samples firing NO triggers — used to re-enter a window mid-way after a swap.
+  // Delegates to process() with a no-op callback so all internal counters advance identically.
+  fastForward(n: number): void { this.process(n, () => {}); }
+
   process(count: number, onFire: (frame: Frame, stepInBar: number, offsetInBlock: number) => void): void {
     if (this.timeline.length === 0) {
       this.posSamples += count;

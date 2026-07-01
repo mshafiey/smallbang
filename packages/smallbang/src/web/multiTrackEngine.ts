@@ -41,6 +41,11 @@ export class MultiTrackEngine {
     this.port.postMessage({ type: "loadProject", layers, clips, master, projectLen });
   }
 
+  // Hot-swap the project while keeping the playhead (click-guard fade-out/fade-in handled in worklet).
+  swapProject(layers: LayerLoad[], clips: BakedClipLoad[], master: number | null, projectLen: number | null): void {
+    this.port.postMessage({ type: "swapProject", layers, clips, master, projectLen });
+  }
+
   setClipMix(index: number, gainL: number, gainR: number): void {
     this.port.postMessage({ type: "setClipMix", index, gainL, gainR });
   }
