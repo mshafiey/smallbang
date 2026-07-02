@@ -8,6 +8,8 @@ import { resolveProjectPacks } from "./projectPacks";
 
 function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
 
+const MAX_ASSET_BYTES = 32 * 1024 * 1024;
+
 interface RpcMsg { type: "rpc"; reqId: string; method: string; payload: any }
 
 export class StudioPanel {
@@ -16,9 +18,14 @@ export class StudioPanel {
   private applyChain: Promise<void> = Promise.resolve();
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
+  private watcher: vscode.FileSystemWatcher | undefined;
+  private watchedDir: string | undefined;
   constructor(private readonly ctx: vscode.ExtensionContext) {}
 
-  dispose(): void { this.disposed = true; clearTimeout(this.pushTimer); this.panel?.dispose(); this.panel = undefined; }
+  dispose(): void {
+    this.disposed = true; clearTimeout(this.pushTimer); this.panel?.dispose(); this.panel = undefined;
+    this.watcher?.dispose(); this.watcher = undefined;
+  }
 
   // Show the panel for `doc` and push its text. Creates the panel on first use.
   show(doc: vscode.TextDocument): void {
@@ -50,6 +57,24 @@ export class StudioPanel {
       type: "text", docId: uri.toString(), kind: docKind(uri),
       text: this.current.getText(),
     });
+    this.ensureWatcher();
+  }
+
+  // Watch the current project's folder for asset changes; the webview invalidates its caches.
+  private ensureWatcher(): void {
+    if (!this.panel || !this.current) return;
+    const dir = path.dirname(this.current.uri.fsPath);
+    if (this.watchedDir === dir) return;
+    this.watcher?.dispose();
+    this.watchedDir = dir;
+    this.watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, "**/*.{wav,track}"));
+    const post = (uri: vscode.Uri): void => {
+      const rel = safeRel(path.relative(dir, uri.fsPath));
+      if (rel != null) this.panel?.webview.postMessage({ type: "fileChanged", rel });
+    };
+    this.watcher.onDidChange(post);
+    this.watcher.onDidCreate(post);
+    this.watcher.onDidDelete(post);
   }
 
   private baseDir(): string {
@@ -97,6 +122,14 @@ export class StudioPanel {
     try {
       if (m.payload == null) throw new Error("rpc payload missing");
       if (m.method === "readProjectFile") { if (this.current) result = await this.readTextIn(this.baseDir(), m.payload.rel); }
+      else if (m.method === "readProjectBytes") {
+        if (this.current) {
+          try {
+            const bytes = await this.readBytesIn(this.baseDir(), m.payload.rel);
+            result = bytes.byteLength > MAX_ASSET_BYTES ? null : bytesToBase64(bytes);
+          } catch { result = null; } // missing file is an expected lane state, not an error toast
+        }
+      }
       else if (m.method === "checkPacks") {
         if (this.current && docKind(this.current.uri) === "project") {
           const baseDir = this.baseDir();

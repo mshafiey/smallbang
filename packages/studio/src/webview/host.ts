@@ -33,7 +33,8 @@ export interface BundleClip {
 export type InboundMessage =
   | { type: "text"; docId: string; kind: DocKind; text: string }
   | { type: "rpcResult"; reqId: string; result: unknown }
-  | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] };
+  | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }
+  | { type: "fileChanged"; rel: string };
 
 // Webview → extension.
 export type OutboundMessage =
@@ -45,7 +46,7 @@ export type OutboundMessage =
   | { type: "rpc"; reqId: string; method: RpcMethod; payload: unknown }
   | { type: "playProject"; docId: string };
 
-export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks";
+export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks" | "readProjectBytes";
 
 // The handle a live host exposes to the webview transport plumbing.
 export interface StudioHost {
