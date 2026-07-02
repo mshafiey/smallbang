@@ -26,6 +26,7 @@ export interface StudioEngine {
   stop(): void;
   now(): number;
   setOnStep(cb: (i: { layer: number; section: string; posInSection: number; step: number; when: number }) => void): void;
+  setOnPos(cb: (info: { pos: number; when: number }) => void): void;
 }
 
 export interface MountStudioOptions {

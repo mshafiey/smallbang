@@ -214,6 +214,7 @@ class SynthProcessor extends AudioWorkletProcessor {
   // swap state
   private pendingSwap: any = null;
   private justSwapped = false;
+  private blockCount = 0;
 
   constructor() { super(); this.port.onmessage = (e: MessageEvent) => this.onMessage(e.data); }
 
@@ -276,7 +277,7 @@ class SynthProcessor extends AudioWorkletProcessor {
       }
       case "setMaster": this.ceiling = msg.value ?? null; break;
       case "setClipMix": { const c = this.clips[msg.index]; if (c) { c.gainL = msg.gainL ?? c.gainL; c.gainR = msg.gainR ?? c.gainR; } break; }
-      case "play": for (const t of this.tracks) { t.resetForPlay(); t.winIdx = -1; } this.pos = 0; this.playing = true; break;
+      case "play": for (const t of this.tracks) { t.resetForPlay(); t.winIdx = -1; } this.pos = 0; this.blockCount = 0; this.playing = true; break;
       case "stop": this.playing = false; for (const t of this.tracks) t.active = []; break;
     }
   }
@@ -284,6 +285,11 @@ class SynthProcessor extends AudioWorkletProcessor {
   // Render one 128-sample block into ch0/ch1, advancing this.pos.
   // Called from process() — must only be called while this.playing.
   private renderPlayingBlock(ch0: Float32Array, ch1: Float32Array): void {
+    // Throttled playhead feed: ~every 23 ms at 44.1 kHz. Tiny message; the UI interpolates nothing —
+    // it just moves a line, so block-start granularity is plenty.
+    if (this.blockCount++ % 8 === 0) {
+      this.port.postMessage({ type: "pos", pos: this.pos, when: currentTime });
+    }
     for (let li = 0; li < this.tracks.length; li++) {
       const t = this.tracks[li];
       if (!t.ir) continue;

@@ -57,6 +57,15 @@ describe("MultiTrackEngine (protocol)", () => {
     expect(steps).toEqual([{ layer: 2, step: 3, posInSection: 5, section: "a", when: 1.5 }]);
   });
 
+  it("dispatches pos messages to setOnPos", () => {
+    const p = fakePort();
+    const eng = new MultiTrackEngine(p);
+    const seen: any[] = [];
+    eng.setOnPos((i) => seen.push(i));
+    p.fire({ type: "pos", pos: 1024, when: 1.5 });
+    expect(seen).toEqual([{ pos: 1024, when: 1.5 }]);
+  });
+
   it("swapProject posts the swap message with projectLen", () => {
     const p = fakePort();
     const eng = new MultiTrackEngine(p);

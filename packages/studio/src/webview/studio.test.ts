@@ -32,6 +32,8 @@ function fakeEngine() {
     stop: () => calls.push(["stop"]),
     now: () => 0,
     setOnStep() {},
+    onPos: undefined as undefined | ((i: any) => void),
+    setOnPos(cb: any) { (this as any).onPos = cb; },
   };
 }
 

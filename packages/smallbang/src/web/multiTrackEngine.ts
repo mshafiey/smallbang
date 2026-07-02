@@ -3,6 +3,7 @@ import type { ScheduleWindow } from "../worklet/schedule";
 import { addWorkletModule } from "./workletEngine";
 
 export interface MtStepInfo { layer: number; step: number; posInSection: number; section: string; when: number }
+export interface MtPosInfo { pos: number; when: number }   // absolute project sample + ctx time
 export interface LayerLoad { ir: SongIR; gainL: number; gainR: number; windows: ScheduleWindow[] | null }  // null = legacy loop-forever
 export interface BakedClipLoad { samples: Float32Array; offset: number; gainL: number; gainR: number }     // `loop` GONE
 
@@ -16,6 +17,7 @@ export interface EnginePort {
 // the message protocol is exercised through the injected port (testable without Web Audio).
 export class MultiTrackEngine {
   private onStep?: (info: MtStepInfo) => void;
+  private onPos?: (info: MtPosInfo) => void;
   private ctx?: AudioContext;
 
   constructor(private readonly port: EnginePort) {
@@ -23,6 +25,11 @@ export class MultiTrackEngine {
       const m = e.data as { type?: string } & MtStepInfo;
       if (m && m.type === "step" && this.onStep) {
         this.onStep({ layer: m.layer, step: m.step, posInSection: m.posInSection, section: m.section, when: m.when });
+        return;
+      }
+      if (m && (m as any).type === "pos" && this.onPos) {
+        this.onPos({ pos: (m as any).pos, when: (m as any).when });
+        return;
       }
     };
   }
@@ -75,6 +82,10 @@ export class MultiTrackEngine {
 
   setOnStep(cb: (info: MtStepInfo) => void): void {
     this.onStep = cb;
+  }
+
+  setOnPos(cb: (info: MtPosInfo) => void): void {
+    this.onPos = cb;
   }
 
   now(): number {
