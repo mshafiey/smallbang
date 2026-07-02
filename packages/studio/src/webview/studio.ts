@@ -12,6 +12,7 @@ import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
 import { mountProjectPanel } from "./panels/projectPanel";
+import type { TimelineAudition } from "./panels/timeline";
 import { highlightGrid, clearGrid } from "./playhead";
 
 // A minimal slice of MultiTrackEngine, so tests can inject a fake without Web Audio.
@@ -80,7 +81,10 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     mixer: mountMixer($("#p-mixer"), studio).render,
     arrangement: mountArrangement($("#p-arrangement"), studio).render,
   };
-  const projectPanel = mountProjectPanel($("#project-panel"), projectStudio, bridge);
+  let audition: TimelineAudition = { muted: new Set(), solo: new Set() };
+  const projectPanel = mountProjectPanel($("#project-panel"), projectStudio, bridge, {
+    onAudition: (a) => { audition = a; applyProjectMix(); },
+  });
 
   let activeTab = "grid";
   function renderActive(): void { panelRenders[activeTab]?.(); }
@@ -126,6 +130,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let enginePromise: Promise<StudioEngine> | undefined;
   let playing = false;
   let playToken = 0;
+  let playingBpm: number | null = null;
   let lastIr: SongIR | undefined;
   // When playing a project, maps step.layer indices → the originating layer doc.
   let playingLayers: { layerDocId: string; index: number }[] = [];
@@ -141,6 +146,9 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       if (isShown && activeTab === "grid") highlightGrid(studio, gridEl, i.section, i.posInSection);
       $("#step").textContent = `${i.section} · step ${i.step + 1}`;
     });
+    e.setOnPos((i) => {
+      if (playing && kind === "project" && playingBpm != null) projectPanel.setPlayheadBeat((i.pos / e.sampleRate) * (playingBpm / 60));
+    });
     engine = e; return e;
   }));
   async function reparse(text: string): Promise<void> {
@@ -153,6 +161,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     badge.textContent = `⚠ audio error: ${message}`;
     badge.removeAttribute("hidden");
     host.post({ type: "error", message });
+    projectPanel.setPlayheadBeat(null);
   }
 
   // Load + play a multi-track project from a bundle of layer texts + baked clips. Note layers
@@ -169,6 +178,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     playingLayers = built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
     const token = ++playToken;
     playing = true;
+    playingBpm = b.bpm;
     try {
       const e = await ensureEngine();
       if (token !== playToken) return;
@@ -207,6 +217,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       const total = built.length + bakedClips.length;
       $("#step").textContent = `playing ${total} layer(s)`;
       e.loadProject(layerLoads, bakedClips, b.master, projectEnd);
+      applyProjectMix();
       await e.play();
     } catch (err) {
       playing = false;
@@ -220,13 +231,15 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   // (matching how startProject indexed layers). projectStudio.model() gives gain/pan and a
   // master in dB (limitDb), so convert master with 10^(db/20).
   function applyProjectMix(): void {
+    if (!playing) return;
+    const audible = (name: string): boolean => (audition.solo.size > 0 ? audition.solo.has(name) : !audition.muted.has(name));
     const model = projectStudio.model();
     const note = model.layers.filter((l) => l.kind === "note");
     // Only live-update the mix when the .sb's layer set still lines up with the loaded set.
     // If they differ (e.g. a layer failed to parse at Play time and was dropped, or a layer was
     // added/removed), the compacted indices no longer align — skip; the mix re-syncs on next Play.
     if (note.length === playingLayers.length) {
-      note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
+      note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0) * (audible(l.name) ? 1 : 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
     }
     const clipModel = model.layers.filter((l) => l.kind === "clip");
     if (clipModel.length === clipSlotsByLane.length) {
@@ -234,8 +247,9 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       // stacking the lane gain with each slot's per-placement gain.
       clipModel.forEach((l, i) => {
         const [pl, pr] = panGains(l.pan ?? 0);
+        const mute = audible(l.name) ? 1 : 0;
         for (const s of clipSlotsByLane[i]) {
-          const g = dbToGain((l.gain ?? 0) + s.placementGain);
+          const g = dbToGain((l.gain ?? 0) + s.placementGain) * mute;
           engine?.setClipMix(s.slot, g * pl, g * pr);
         }
       });
@@ -263,12 +277,13 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 
   host.onMessage((m: InboundMessage) => {
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
+    if (m.type === "fileChanged") { projectPanel.fileChanged(m.rel); return; }
     if (m.type === "projectBundle") { void startProject(m); return; }
     if (m.type === "text") {
       docId = m.docId;

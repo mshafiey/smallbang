@@ -169,4 +169,55 @@ describe("mountStudio", () => {
     expect(eng.calls.some((c) => c[0] === "setClipMix" && c[1] === 0)).toBe(true);
     expect(eng.calls.some((c) => c[0] === "setClipMix" && c[1] === 1)).toBe(true);
   });
+
+  it("engine pos events drive the project playhead in beats", async () => {
+    const f = fakeHost(); const eng = fakeEngine();
+    mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+    f.send({ type: "text", docId: "file://p.sb", kind: "project", text: `bpm 120\nlayer d = "d.track"\n` });
+    (root.querySelector("#play") as HTMLButtonElement).click();
+    f.send({ type: "projectBundle", docId: "file://p.sb", master: 0.9, bpm: 120, clips: [], layers: [
+      { index: 0, name: "d", layerDocId: "file://d.track", trackText: "bpm 120\nsteps 16\n[a]\nkick x...x...x...x...\narrange a\n", gain: 0, pan: 0, kind: "note", placements: [{ atBeat: 0 }] },
+    ] });
+    await new Promise((r) => setTimeout(r, 0));
+    (eng as any).onPos({ pos: 44100, when: 1 });    // 1 s @ 120 bpm = 2 beats
+    const ph = root.querySelector(".tl-playhead") as HTMLElement;
+    expect(ph.hidden).toBe(false);
+    expect(ph.style.left).toBe("48px");             // 2 beats × 24 px/beat
+    (root.querySelector("#stop") as HTMLButtonElement).click();
+    expect((root.querySelector(".tl-playhead") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("muting a lane zeroes its live mix on the next applyProjectMix", async () => {
+    const f = fakeHost(); const eng = fakeEngine();
+    mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+    const trackText = "bpm 120\nsteps 16\n[a]\nkick x...x...x...x...\narrange a\n";
+    const sb = `bpm 120\nlayer a = "a.track"\nmix\n  a gain 0dB pan 0\n`;
+    f.send({ type: "text", docId: "file://p.sb", kind: "project", text: sb });
+    (root.querySelector("#play") as HTMLButtonElement).click();
+    f.send({ type: "projectBundle", docId: "file://p.sb", master: 0.9, bpm: 120, clips: [], layers: [
+      { index: 0, name: "a", layerDocId: "file://a.track", trackText, gain: 0, pan: 0, kind: "note", placements: [{ atBeat: 0 }] },
+    ] });
+    await new Promise((r) => setTimeout(r, 0));
+    eng.calls.length = 0;
+    (root.querySelector('button[data-mute="a"]') as HTMLButtonElement).click();
+    const mix = eng.calls.find((c) => c[0] === "setLayerMix" && c[1] === 0);
+    expect(mix).toBeTruthy();
+    expect(mix![2]).toBe(0);
+    expect(mix![3]).toBe(0);
+  });
+
+  it("a fileChanged message re-requests the asset", async () => {
+    const f = fakeHost(); const eng = fakeEngine();
+    mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+    f.send({ type: "text", docId: "file://p.sb", kind: "project", text: `bpm 120\nlayer v = clip "v.wav"\n` });
+    await new Promise((r) => setTimeout(r, 0));
+    const before = f.posted.filter((m) => m.type === "rpc" && (m as any).method === "readProjectBytes").length;
+    expect(before).toBeGreaterThan(0);
+    f.send({ type: "rpcResult", reqId: (f.posted.find((m) => m.type === "rpc" && (m as any).method === "readProjectBytes") as any).reqId, result: null });
+    await new Promise((r) => setTimeout(r, 0));      // entry settles to "missing"
+    f.send({ type: "fileChanged", rel: "v.wav" });
+    await new Promise((r) => setTimeout(r, 0));
+    const after = f.posted.filter((m) => m.type === "rpc" && (m as any).method === "readProjectBytes").length;
+    expect(after).toBeGreaterThan(before);
+  });
 });
