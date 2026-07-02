@@ -283,7 +283,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
 
   host.onMessage((m: InboundMessage) => {
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
-    if (m.type === "fileChanged") { projectPanel.fileChanged(m.rel); return; }
+    if (m.type === "fileChanged") { if (kind === "project") projectPanel.fileChanged(m.rel); return; }
     if (m.type === "projectBundle") { void startProject(m); return; }
     if (m.type === "text") {
       docId = m.docId;

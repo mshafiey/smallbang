@@ -23,6 +23,16 @@ describe("deriveTrackAsset", () => {
     expect(a).not.toBeNull();
     if (a) expect(a.preview.rows.length).toBeLessThanOrEqual(6);
   });
+  it("downsamples a >128-frame track: cols ≤ 128 and a trigger maps to floor(frame/stride)", () => {
+    const N = 256;
+    const stride = Math.max(1, Math.ceil(N / 128)); // = 2
+    const frameIdx = 100;
+    const pat = Array.from({ length: N }, (_, i) => (i === frameIdx ? "x" : ".")).join("");
+    const a = deriveTrackAsset(`bpm 120\nsteps ${N}\nkick ${pat}`)!;
+    expect(a).not.toBeNull();
+    expect(a.preview.cols).toBeLessThanOrEqual(128);
+    expect(a.preview.cells).toContainEqual([0, Math.floor(frameIdx / stride)]); // 100 → col 50
+  });
   it("a track with no rows floors lengthBeats at one step and yields an empty preview", () => {
     const a = deriveTrackAsset("bpm 120\nbeats 4\nsteps 4")!;
     expect(a).not.toBeNull();

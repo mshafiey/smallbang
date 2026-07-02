@@ -8,6 +8,10 @@ export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void }
 export interface Timeline { render(): void; setPlayheadBeat(beat: number | null): void }
 
 const LANE_H = 56, RULER_H = 22, MIN_PPB = 4, MAX_PPB = 200, ZOOM_STEP = 1.25;
+// Browsers silently blank a canvas whose backing width exceeds ~32,767px; stay well under it. The
+// block div keeps its true CSS width — only the canvas backing store is capped (drawBlocks reads
+// canvas.width, so it never draws past the cap).
+const MAX_CANVAS_PX = 8192;
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: AssetStore, opts: TimelineOptions = {}): Timeline {
@@ -28,25 +32,30 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     const cls = ["tl-block", lane.status === "loading" ? "shimmer" : "", lane.status === "missing" || lane.status === "error" ? "hatched" : "", p.loop ? "loop" : ""].filter(Boolean).join(" ");
     const fadePx = p.fade ? Math.min(width, p.fade.seconds * (m.bpm / 60) * pxPerBeat) : 0;
     const fade = p.fade ? `<div class="tl-fade ${p.fade.dir}" style="width:${fadePx}px"></div>` : "";
-    const badge = p.gainDb != null ? `<span class="tl-gain">${p.gainDb}dB</span>` : "";
+    const gainStr = p.gainDb != null ? p.gainDb.toFixed(1).replace(/\.0$/, "") : "";
+    const badge = p.gainDb != null ? `<span class="tl-gain">${gainStr}dB</span>` : "";
     const title = `${lane.file} · at ${p.atBeat}${p.loop ? " loop" : ""}${lane.status !== "ok" ? ` (${lane.status})` : ""}`;
-    return `<div class="${cls}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${Math.ceil(width)}" height="${LANE_H - 8}"></canvas>${fade}${badge}</div>`;
+    const canvasW = Math.min(MAX_CANVAS_PX, Math.ceil(width));
+    return `<div class="${cls}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${canvasW}" height="${LANE_H - 8}"></canvas>${fade}${badge}</div>`;
   }
 
-  function headHTML(l: TimelineLane): string {
+  function headHTML(l: TimelineLane, i: number, count: number): string {
     const on = (set: Set<string>): string => (set.has(l.name) ? " on" : "");
     return `<div class="tl-head" data-lane="${esc(l.name)}" style="height:${LANE_H}px">` +
       `<div class="tl-headrow"><b>${esc(l.name)}</b><span class="tag">${l.kind}</span>` +
       `<button class="tl-ms${on(muted)}" data-mute="${esc(l.name)}" title="mute">M</button>` +
       `<button class="tl-ms${on(solo)}" data-solo="${esc(l.name)}" title="solo">S</button>` +
-      `<button data-up="${esc(l.name)}">↑</button><button data-down="${esc(l.name)}">↓</button><button data-rm="${esc(l.name)}">✕</button></div>` +
+      `<button data-up="${esc(l.name)}"${i === 0 ? " disabled" : ""}>↑</button><button data-down="${esc(l.name)}"${i === count - 1 ? " disabled" : ""}>↓</button><button data-rm="${esc(l.name)}">✕</button></div>` +
       `<div class="tl-headrow"><input type="range" min="-24" max="6" step="0.5" value="${l.gainDb}" data-gain="${esc(l.name)}" title="gain ${l.gainDb}dB">` +
       `<input type="range" class="panr" min="-1" max="1" step="0.05" value="${l.pan}" data-pan="${esc(l.name)}" title="pan ${l.pan}"></div></div>`;
   }
 
   function render(): void {
     const m = currentModel();
-    if (!m) { el.innerHTML = `<div class="tl-empty">no layers yet — add one below</div>`; return; }
+    // Null model = no prior good view (empty/unparseable from the start); zero lanes = a valid but
+    // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
+    // prior good model keeps that model — currentModel returns lastModel — so the view is retained.)
+    if (!m || m.lanes.length === 0) { el.innerHTML = `<div class="tl-empty">no layers yet — add one below</div>`; return; }
     const scroller = el.querySelector(".tl-scroll") as HTMLElement | null;
     const keepScroll = scroller ? scroller.scrollLeft : 0;
     const contentBeats = Math.max(m.endBeat, 16) + 4;
@@ -56,7 +65,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     el.innerHTML =
       `<div class="tl-bar"><button data-zout title="zoom out">−</button><button data-zin title="zoom in">+</button><span class="tl-zoomlabel">${Math.round(pxPerBeat)} px/beat</span></div>` +
       `<div class="tl-main"><div class="tl-heads"><div class="tl-corner"></div>` +
-      m.lanes.map((l) => headHTML(l)).join("") +
+      m.lanes.map((l, i) => headHTML(l, i, m.lanes.length)).join("") +
       `</div><div class="tl-scroll"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
       `<div class="tl-ruler" style="width:${W}px">${bars.join("")}</div>` +
       m.lanes.map((l) => `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px">${l.placements.map((p) => blockHTML(p, m, l)).join("")}</div>`).join("") +
@@ -112,6 +121,8 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
           ctx.globalAlpha = 1;
         } else if (lane.kind === "note" && lane.preview && lane.preview.rows.length && lane.preview.cols > 0) {
           const { rows, cols, cells } = lane.preview;
+          // Trim squeezes the whole dot grid into the trim window (bodyPx spans the trimmed slice,
+          // not the full track) — plan-literal behavior; Phase 3 revisit for a windowed dot grid.
           const cellW = bodyPx / cols;
           const rowH = (H - 8) / rows.length;
           const inset = 2;

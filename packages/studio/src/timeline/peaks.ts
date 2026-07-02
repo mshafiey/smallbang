@@ -6,7 +6,7 @@ export interface ClipAsset { durationSec: number; peaks: Float32Array }
 // so draw cost stays flat regardless of WAV length.
 export function computePeaks(samples: Float32Array, buckets = 1024): Float32Array {
   if (samples.length === 0) return new Float32Array(0);
-  const n = Math.min(buckets, samples.length);
+  const n = Math.max(1, Math.min(buckets, samples.length)); // buckets ≤ 0 → one min/max pair, never empty/RangeError
   const out = new Float32Array(n * 2);
   for (let b = 0; b < n; b++) {
     const s = Math.floor((b / n) * samples.length);

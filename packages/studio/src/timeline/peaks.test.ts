@@ -13,6 +13,12 @@ describe("computePeaks", () => {
   it("empty input → empty output", () => {
     expect(computePeaks(new Float32Array(0)).length).toBe(0);
   });
+  it("buckets 0 clamps to one min/max pair", () => {
+    expect(computePeaks(new Float32Array([0.5, -0.5]), 0).length).toBe(2); // one bucket
+  });
+  it("negative buckets clamp to one min/max pair (no RangeError)", () => {
+    expect(computePeaks(new Float32Array([0.5, -0.5]), -8).length).toBe(2);
+  });
 });
 
 describe("deriveClipAsset", () => {

@@ -125,8 +125,12 @@ export class StudioPanel {
       else if (m.method === "readProjectBytes") {
         if (this.current) {
           try {
-            const bytes = await this.readBytesIn(this.baseDir(), m.payload.rel);
-            result = bytes.byteLength > MAX_ASSET_BYTES ? null : bytesToBase64(bytes);
+            const uri = this.fileUriIn(this.baseDir(), m.payload.rel);
+            if (!uri) { result = null; }
+            else {
+              const stat = await vscode.workspace.fs.stat(uri); // reject oversized files without reading them
+              result = stat.size > MAX_ASSET_BYTES ? null : bytesToBase64(await vscode.workspace.fs.readFile(uri));
+            }
           } catch { result = null; } // missing file is an expected lane state, not an error toast
         }
       }
@@ -237,7 +241,10 @@ export class StudioPanel {
     const workletUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "track-synth.js"));
     wv.html = this.html(wv, studioUri, cssUri, workletUri);
     wv.onDidReceiveMessage((m) => { void this.onMessage(m).catch((e) => vscode.window.showErrorMessage(`smallBANG: ${e instanceof Error ? e.message : String(e)}`)); });
-    panel.onDidDispose(() => { this.panel = undefined; });
+    panel.onDidDispose(() => {
+      this.panel = undefined;
+      this.watcher?.dispose(); this.watcher = undefined; this.watchedDir = undefined;
+    });
     this.panel = panel;
     return panel;
   }

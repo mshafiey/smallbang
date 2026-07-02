@@ -16,10 +16,14 @@ const host: StudioHost = {
   onMessage(cb) { onMsg = cb; },
 };
 
-// A no-op engine: the harness is for visuals, not audio.
+// A no-op engine: the harness is for visuals, not audio. Every StudioEngine member is present as an
+// inert stub so ensureEngine's unconditional wiring (setOnStep/setOnPos) and Play never throw.
 mountStudio(document.getElementById("root")!, host, {
   workletUri: "",
-  makeEngine: async () => ({ load() {}, update() {}, play: async () => {}, stop() {}, now: () => 0, setOnStep() {} }),
+  makeEngine: async () => ({
+    loadProject() {}, setClipMix() {}, sampleRate: 44100, updateLayer() {}, setLayerMix() {}, setMaster() {},
+    play: async () => {}, stop() {}, now: () => 0, setOnStep() {}, setOnPos() {},
+  }),
 });
 
 const pick = document.getElementById("pick") as HTMLSelectElement;

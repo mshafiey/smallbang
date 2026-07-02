@@ -82,6 +82,11 @@ describe("mountTimeline", () => {
     tl.setPlayheadBeat(null);
     expect(ph.hidden).toBe(true);
   });
+  it("a valid zero-layer project shows the empty state, not a bare ruler", () => {
+    const { el } = mount("bpm 120\n");
+    expect(el.querySelector(".tl-empty")).toBeTruthy();
+    expect(el.querySelector(".tl-lane")).toBeNull();
+  });
   it("an unparseable text keeps the last good render", () => {
     const el = document.createElement("div");
     document.body.appendChild(el);
