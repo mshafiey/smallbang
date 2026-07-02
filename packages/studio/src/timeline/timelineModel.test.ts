@@ -72,4 +72,12 @@ describe("deriveTimelineModel", () => {
     expect(m.lanes[0].preview).toBeNull();
     expect(m.lanes[1].preview).toEqual({ rows: [], cols: 0, cells: [] });
   });
+  it("records atIsSeconds and the layer line", () => {
+    const text = ["bpm 120", `layer vox = clip "v.wav"`, "  at 4s", `layer d = "d.track"`].join("\n");
+    const { spec } = parseProject(text, { source: true });
+    const m = deriveTimelineModel(spec!, () => ({ status: "ok", kind: "clip", durationSec: 2, peaks: new Float32Array([0, 0]) }));
+    expect(m.lanes[0].line).toBe(2);
+    expect(m.lanes[0].placements[0].atIsSeconds).toBe(true);
+    expect(m.lanes[1].placements[0].atIsSeconds).toBe(false); // default placement, atBeat
+  });
 });

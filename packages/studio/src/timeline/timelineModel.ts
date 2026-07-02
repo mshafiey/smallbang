@@ -10,6 +10,7 @@ export type AssetEntry =
 
 export interface TimelinePlacement {
   atBeat: number;
+  atIsSeconds: boolean;
   lengthBeats: number;
   bodyBeats: number;
   gainDb: number | null;
@@ -20,6 +21,7 @@ export interface TimelinePlacement {
 }
 export interface TimelineLane {
   name: string; kind: "note" | "clip"; file: string;
+  line: number | null;
   gainDb: number; pan: number;
   status: "loading" | "ok" | "missing" | "error";
   placements: TimelinePlacement[];
@@ -62,6 +64,7 @@ export function deriveTimelineModel(
       const natural = p.loop ? Math.max(0, endBeat - at) : body;
       return {
         atBeat: at,
+        atIsSeconds: p.atSeconds !== undefined,
         lengthBeats: Math.max(0, Math.min(natural, gap)),
         bodyBeats: body,
         gainDb: p.gain ?? null,
@@ -73,6 +76,7 @@ export function deriveTimelineModel(
     });
     return {
       name: l.name, kind: l.kind, file: l.file,
+      line: l.loc?.line ?? null,
       gainDb: l.gain ?? 0, pan: l.pan ?? 0,
       status: a == null || a.status === "loading" ? "loading" : a.status === "ok" ? "ok" : a.status,
       placements,

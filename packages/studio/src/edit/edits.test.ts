@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyEdit, isLineInsert } from "./edits";
+import { applyEdit, isLineInsert, isLineDelete, type Edit } from "./edits";
 
 describe("applyEdit", () => {
   it("replaces the span on the target line, leaving other lines untouched", () => {
@@ -36,5 +36,25 @@ describe("LineInsert", () => {
   it("isLineInsert discriminates", () => {
     expect(isLineInsert({ afterLine: 1, text: "x" })).toBe(true);
     expect(isLineInsert({ line: 1, startCol: 0, endCol: 1, text: "x" })).toBe(false);
+  });
+});
+
+describe("LineDelete", () => {
+  const text = "bpm 120\nlayer a = clip \"a.wav\"\n  at 0\n  at 8\n";
+  it("deletes the addressed line", () => {
+    expect(applyEdit(text, { deleteLine: 3 })).toBe("bpm 120\nlayer a = clip \"a.wav\"\n  at 8\n");
+  });
+  it("out-of-range line is a no-op (stale-span guard)", () => {
+    expect(applyEdit(text, { deleteLine: 99 })).toBe(text);
+    expect(applyEdit(text, { deleteLine: 0 })).toBe(text);
+  });
+  it("preserves CRLF separator", () => {
+    const crlf = "a\r\nb\r\nc";
+    expect(applyEdit(crlf, { deleteLine: 2 })).toBe("a\r\nc");
+  });
+  it("guard distinguishes the union", () => {
+    const e: Edit = { deleteLine: 1 };
+    expect(isLineDelete(e)).toBe(true);
+    expect(isLineDelete({ afterLine: 1, text: "" })).toBe(false);
   });
 });
