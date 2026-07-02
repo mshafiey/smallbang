@@ -23,4 +23,10 @@ describe("deriveTrackAsset", () => {
     expect(a).not.toBeNull();
     if (a) expect(a.preview.rows.length).toBeLessThanOrEqual(6);
   });
+  it("a track with no rows floors lengthBeats at one step and yields an empty preview", () => {
+    const a = deriveTrackAsset("bpm 120\nbeats 4\nsteps 4")!;
+    expect(a).not.toBeNull();
+    expect(a.lengthBeats).toBe(1); // beatsPerStep = 4/4 = 1
+    expect(a.preview).toEqual({ rows: [], cols: 0, cells: [] });
+  });
 });
