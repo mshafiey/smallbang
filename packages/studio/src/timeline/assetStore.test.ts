@@ -59,4 +59,34 @@ describe("createAssetStore", () => {
     s.invalidate("nope.wav");
     expect(onChange).not.toHaveBeenCalled();
   });
+  it("a stale load that settles after invalidate + reload does not clobber the fresh result", async () => {
+    // Manual resolvers so we can control settle order independent of call order.
+    const resolvers: Array<(v: Uint8Array | null) => void> = [];
+    const onChange = vi.fn();
+    const s = createAssetStore({
+      readProjectFile: async () => null,
+      readProjectBytes: () => new Promise((resolve) => resolvers.push(resolve)),
+    }, onChange);
+
+    expect(s.get("v.wav", "clip")).toEqual({ status: "loading" }); // load A in flight
+    s.invalidate("v.wav"); // A is now orphaned; cache entry gone
+    expect(s.get("v.wav", "clip")).toEqual({ status: "loading" }); // load B in flight
+    expect(resolvers).toHaveLength(2);
+
+    // B (fresh) settles first with a distinguishable duration.
+    resolvers[1](new Uint8Array(encodeWav(new Float32Array(1600).fill(0.25), 8000)));
+    await flush();
+    const fresh = s.get("v.wav", "clip");
+    expect(fresh).toMatchObject({ status: "ok", kind: "clip" });
+    if (fresh.status === "ok" && fresh.kind === "clip") expect(fresh.durationSec).toBeCloseTo(0.2, 5);
+    const onChangeCountAfterFresh = onChange.mock.calls.length;
+
+    // A (stale) settles late with different bytes; must be discarded silently.
+    resolvers[0](new Uint8Array(encodeWav(new Float32Array(800).fill(0.25), 8000)));
+    await flush();
+    expect(onChange.mock.calls.length).toBe(onChangeCountAfterFresh); // no extra onChange from the stale settle
+    const after = s.get("v.wav", "clip");
+    expect(after).toMatchObject({ status: "ok", kind: "clip" });
+    if (after.status === "ok" && after.kind === "clip") expect(after.durationSec).toBeCloseTo(0.2, 5);
+  });
 });
