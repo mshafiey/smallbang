@@ -36,6 +36,11 @@ describe("bakeClip", () => {
     const baked = bakeClip(pcm, { placement: { atBeat: 0, loop: true }, windowSamples: 10 }, 1000, 60);
     expect(Array.from(baked.samples)).toEqual([1, 2, 3, 4, 1, 2, 3, 4, 1, 2]);
   });
+  it("loop with a window SHORTER than the body cuts at the window (loop-until-next)", () => {
+    const pcm = new Float32Array([1, 2, 3, 4]);
+    const baked = bakeClip(pcm, { placement: { atBeat: 0, loop: true }, windowSamples: 3 }, 1000, 60);
+    expect(Array.from(baked.samples)).toEqual([1, 2, 3]);
+  });
   it("non-loop windowSamples cuts the body (overlap-cut)", () => {
     const pcm = new Float32Array([1, 2, 3, 4]);
     const baked = bakeClip(pcm, { placement: { atBeat: 0 }, windowSamples: 2 }, 1000, 60);

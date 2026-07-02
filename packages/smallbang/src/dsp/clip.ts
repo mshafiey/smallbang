@@ -81,10 +81,11 @@ export function bakeClip(
     pcm = trimPcm(pcm, startSample, endSample);
   }
 
-  // 2. loop or overlap-cut to the planned window
-  if (placement.loop && windowSamples != null) {
-    pcm = loopPcm(pcm, windowSamples);
-  } else if (!placement.loop && windowSamples != null) {
+  // 2. fit the planned window exactly: loop placements first extend by repetition, then BOTH
+  //    kinds cut at the window (a loop whose body outlasts the gap to the next placement is
+  //    cut just like an overlapping one-shot — loop-until-next).
+  if (windowSamples != null) {
+    if (placement.loop) pcm = loopPcm(pcm, windowSamples);
     pcm = trimPcm(pcm, 0, windowSamples);
   }
 
