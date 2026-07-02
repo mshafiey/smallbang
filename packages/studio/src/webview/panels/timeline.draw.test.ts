@@ -78,10 +78,12 @@ describe("timeline drawBlocks (recorded 2D context)", () => {
   });
 
   it("loop tiling past the first body draws at globalAlpha 0.35", () => {
-    // body = 4 beats × 24 px = 96px; lengthBeats = endBeat(8) → W = 192px. x<96 first body, x≥96 tiles.
+    // The lane spans endBeat (8 beats, pushed by the note lane); the clip body is 4 of them,
+    // so the first body ends at half the drawn canvas width regardless of px-per-beat.
     const rec = recFor(mount(), "loopclip");
-    const firstBody = rec.rects.filter((r) => r.x < 96);
-    const tiled = rec.rects.filter((r) => r.x >= 96);
+    const bodyPx = rec.canvas.width / 2;
+    const firstBody = rec.rects.filter((r) => r.x < bodyPx);
+    const tiled = rec.rects.filter((r) => r.x >= bodyPx);
     expect(firstBody.length).toBeGreaterThan(0);
     expect(tiled.length).toBeGreaterThan(0);
     expect(firstBody.every((r) => r.alpha === 1)).toBe(true);
@@ -89,9 +91,9 @@ describe("timeline drawBlocks (recorded 2D context)", () => {
   });
 
   it("the note lane draws one rect per preview cell within the body px range", () => {
-    // 8-beat body (bodyPx = W = 192px), no loop → a single tile of the 2 triggered cells.
+    // 8-beat body fills the whole lane (bodyPx = canvas width), no loop → a single tile of the 2 triggered cells.
     const rec = recFor(mount(), "beat");
     expect(rec.rects.length).toBe(2); // one per cell in entries["drums.track"].preview.cells
-    expect(rec.rects.every((r) => r.x >= 0 && r.x < 192 && r.alpha === 1)).toBe(true);
+    expect(rec.rects.every((r) => r.x >= 0 && r.x < rec.canvas.width && r.alpha === 1)).toBe(true);
   });
 });
