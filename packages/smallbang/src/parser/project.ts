@@ -1,4 +1,4 @@
-import type { ProjectSpec, LayerSpec, Placement } from "../ir/types";
+import type { ProjectSpec, LayerSpec, Placement, PlacementLocs } from "../ir/types";
 import type { ParseError } from "./errors";
 import type { SourceSpan } from "./source";
 import { leadingWs, tokenColumns } from "./source";
@@ -38,7 +38,9 @@ function scanPlacementOpts(
   line: number, noteOnly: boolean, source: boolean, errors: ParseError[],
   laneTarget?: LayerSpec,                       // inline form: gain/pan route to the lane
 ): void {
-  const locs = source ? (p.locs ??= { line, at: p.locs?.at ?? { line, startCol: 0, endCol: 0 } }) : undefined;
+  // `??=` only evaluates its right side when p.locs is still unset, so a fresh zero-width `at`
+  // span is the correct fallback (callers that parsed an at-value set p.locs beforehand).
+  const locs: PlacementLocs | undefined = source ? (p.locs ??= { line, at: { line, startCol: 0, endCol: 0 } }) : undefined;
   for (let k = k0; k < cols.length; ) {
     const key = cols[k].token;
     const span = (a: number, b: number): SourceSpan => ({ line, startCol: cols[a].startCol, endCol: cols[b].endCol });

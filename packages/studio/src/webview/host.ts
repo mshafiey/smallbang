@@ -1,5 +1,5 @@
 import type { Edit } from "../edit/edits";
-import type { PackStatus } from "smallbang";
+import type { PackStatus, Placement } from "smallbang";
 
 export type DocKind = "song" | "project";
 
@@ -11,24 +11,22 @@ export interface ProjectBundleLayer {
   gain: number; // dB
   pan: number;  // -1..1
   kind: "note" | "clip";
+  placements: Placement[];
 }
 
-// A clip layer's .wav bytes (base64) + placement/mix params, carried to the webview so it can bake
-// the clip (decode/resample/place via the shared bakeClip helper) at the AudioContext sample rate.
-// The bytes are base64 because the extension->webview postMessage boundary does not reliably
-// preserve a Uint8Array (it arrives as a plain object); see bytes.ts.
+// A clip layer's .wav bytes (base64) + lane mix params + every placement of the lane, carried to
+// the webview so it can bake the clip per placement (decode/resample/place via the shared bakeClip
+// helper) at the AudioContext sample rate. The bytes are base64 because the extension->webview
+// postMessage boundary does not reliably preserve a Uint8Array (it arrives as a plain object);
+// see bytes.ts.
 export interface BundleClip {
   index: number;
   name: string;
   layerDocId: string;
   wav: string; // base64-encoded .wav bytes
-  atBeat?: number;
-  atSeconds?: number;
   gain: number; // dB
   pan: number;  // -1..1
-  loop?: boolean;
-  trim?: { startBeat: number; endBeat: number };
-  fade?: { dir: "in" | "out"; seconds: number };
+  placements: Placement[];
 }
 
 // Extension → webview.

@@ -33,6 +33,12 @@ describe("deriveProjectModel", () => {
   it("is invalid for non-project text but never throws", () => {
     expect(deriveProjectModel("kick x...").valid).toBe(false);
   });
+  it("rawLine captures a layer's placement block so re-serialization keeps it", () => {
+    const sb = [`bpm 120`, `layer vox = clip "vox.wav"`, `  at 0 loop`, `  at 8 gain -3`, `layer d = "d.track"`].join("\n") + "\n";
+    const m = deriveProjectModel(sb);
+    expect(m.layers[0].rawLine).toBe([`layer vox = clip "vox.wav"`, `  at 0 loop`, `  at 8 gain -3`].join("\n"));
+    expect(m.layers[1].rawLine).toBe(`layer d = "d.track"`);
+  });
 });
 
 describe("serializeProject", () => {
@@ -45,5 +51,12 @@ describe("serializeProject", () => {
     expect(spec!.layers[1].gain).toBe(-3);
     expect(spec!.master?.limitDb).toBe(-1);
     expect(out).toContain("# my project"); // header preserved
+  });
+  it("preserves placement blocks through a structural re-serialize", () => {
+    const sb = [`bpm 120`, `layer vox = clip "vox.wav"`, `  at 0 loop`, `  at 8 gain -3`].join("\n") + "\n";
+    const out = serializeProject(deriveProjectModel(sb));
+    const { spec, errors } = parseProject(out);
+    expect(errors).toEqual([]);
+    expect(spec!.layers[0].placements).toEqual([{ atBeat: 0, loop: true }, { atBeat: 8, gain: -3 }]);
   });
 });

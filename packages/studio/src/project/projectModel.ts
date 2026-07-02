@@ -5,7 +5,9 @@ export interface ProjectLayerRow {
   name: string; kind: "note" | "clip"; file: string;
   gain: number; pan: number;
   gainLoc?: SourceSpan; panLoc?: SourceSpan;
-  rawLine: string; // the verbatim `layer ...` source line (preserved across structural edits)
+  // The verbatim `layer ...` source line PLUS its indented `at` placement block, if any
+  // (multi-line). Preserved across structural edits so re-serialization never drops placements.
+  rawLine: string;
 }
 export interface ProjectModel {
   layers: ProjectLayerRow[];
@@ -22,6 +24,13 @@ export function serializeLayerLine(row: { kind: "note" | "clip"; name: string; f
   return row.kind === "note" ? `layer ${row.name} = "${row.file}"` : `layer ${row.name} = clip "${row.file}" at 0`;
 }
 
+// The layer line at 1-based `line1` plus any indented `at ...` placement-block lines under it.
+function layerBlock(lines: string[], line1: number): string {
+  const out = [lines[line1 - 1]];
+  for (let j = line1; j < lines.length && /^[ \t]+at\b/.test(lines[j]); j++) out.push(lines[j]);
+  return out.join("\n");
+}
+
 export function deriveProjectModel(text: string): ProjectModel {
   const lines = text.split(/\r?\n/);
   const { spec, errors } = parseProject(text, { source: true });
@@ -31,7 +40,7 @@ export function deriveProjectModel(text: string): ProjectModel {
   const layers = spec.layers.map((l): ProjectLayerRow => ({
     name: l.name, kind: l.kind, file: l.file, gain: l.gain ?? 0, pan: l.pan ?? 0,
     gainLoc: spec.mixLocs?.[`${l.name}.gain`], panLoc: spec.mixLocs?.[`${l.name}.pan`],
-    rawLine: l.loc ? (lines[l.loc.line - 1] ?? serializeLayerLine(l)) : serializeLayerLine(l),
+    rawLine: l.loc && lines[l.loc.line - 1] != null ? layerBlock(lines, l.loc.line) : serializeLayerLine(l),
   }));
   return { layers, master: spec.master?.limitDb ?? null, masterLoc: spec.masterLoc, bpm: spec.bpm, headerLines, valid: errors.length === 0 };
 }

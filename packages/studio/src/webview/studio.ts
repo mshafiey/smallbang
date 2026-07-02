@@ -1,6 +1,6 @@
 // packages/studio/src/webview/studio.ts
 import "./theme.css";
-import { parseTrack, dbToGain, panGains, bakeClip, type SongIR } from "smallbang";
+import { parseTrack, dbToGain, panGains, bakeClip, planLane, projectEndSamples, songLengthSamples, type SongIR, type ScheduleWindow } from "smallbang";
 import { base64ToBytes } from "./bytes";
 import { createStudio } from "../index";
 import { createProjectStudio } from "../project/projectStudio";
@@ -16,7 +16,7 @@ import { highlightGrid, clearGrid } from "./playhead";
 
 // A minimal slice of MultiTrackEngine, so tests can inject a fake without Web Audio.
 export interface StudioEngine {
-  loadProject(layers: { ir: SongIR; gainL: number; gainR: number; windows: null }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[], master: number | null, projectLen: null): void;
+  loadProject(layers: { ir: SongIR; gainL: number; gainR: number; windows: ScheduleWindow[] | null }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[], master: number | null, projectLen: number | null): void;
   setClipMix(index: number, gainL: number, gainR: number): void;
   sampleRate: number;
   updateLayer(index: number, ir: SongIR): void;
@@ -128,7 +128,9 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let lastIr: SongIR | undefined;
   // When playing a project, maps step.layer indices → the originating layer doc.
   let playingLayers: { layerDocId: string; index: number }[] = [];
-  let playingClips: { layerDocId: string; index: number }[] = [];
+  // Per clip LANE (source order): the engine slot indices it occupies (one slot per planned
+  // placement) with each slot's per-placement gain, so applyProjectMix can re-derive all of them.
+  let clipSlotsByLane: { slot: number; placementGain: number }[][] = [];
   const ensureEngine = (): Promise<StudioEngine> => (enginePromise ??= makeEngine(opts.workletUri).then((e) => {
     e.setOnStep((i) => {
       lastStep = { section: i.section, posInSection: i.posInSection };
@@ -153,39 +155,57 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   }
 
   // Load + play a multi-track project from a bundle of layer texts + baked clips. Note layers
-  // play live (compacted note-only indices are what the worklet reports as step.layer); clip
-  // layers are baked here (decode/resample/place at the engine sample rate) and streamed too.
+  // play live (compacted note-only indices are what the worklet reports as step.layer) inside
+  // their planned placement windows; clip layers are decoded once and baked per planned placement
+  // (one engine slot each) at the engine sample rate. The whole project loops at projectEnd.
   async function startProject(b: { master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
     const note = b.layers.filter((l) => l.kind === "note");
     const built = note.map((l) => {
       const ir = parseTrack(l.trackText).ir;
       const g = dbToGain(l.gain); const [pl, pr] = panGains(l.pan);
-      return { layerDocId: l.layerDocId, ir, gainL: g * pl, gainR: g * pr };
-    }).filter((x) => x.ir) as { layerDocId: string; ir: SongIR; gainL: number; gainR: number }[];
+      return { layerDocId: l.layerDocId, ir, gainL: g * pl, gainR: g * pr, placements: l.placements ?? [{ atBeat: 0 }] };
+    }).filter((x) => x.ir) as { layerDocId: string; ir: SongIR; gainL: number; gainR: number; placements: ProjectBundleLayer["placements"] }[];
     playingLayers = built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
     const token = ++playToken;
     playing = true;
     try {
       const e = await ensureEngine();
       if (token !== playToken) return;
-      const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[] = [];
-      playingClips = [];
+      // Decode each clip lane's body ONCE (a placement-less probe bake yields the raw resampled
+      // body); a lane that fails to decode is skipped but surfaced (e.g. non-16-bit WAV) — a
+      // silently-dropped clip is indistinguishable from a bug.
       const clipErrors: string[] = [];
-      (b.clips ?? []).forEach((c) => {
-        try {
-          const baked = bakeClip(base64ToBytes(c.wav), { placement: { atBeat: c.atBeat, atSeconds: c.atSeconds, loop: c.loop, trim: c.trim, fade: c.fade }, laneGain: c.gain, lanePan: c.pan }, e.sampleRate, b.bpm);
-          playingClips.push({ layerDocId: c.layerDocId, index: bakedClips.length });
-          bakedClips.push(baked);
-        } catch (err) {
-          // Skip this clip so the rest still play, but surface why (e.g. non-16-bit WAV) instead
-          // of failing silently — a silently-dropped clip is indistinguishable from a bug.
-          clipErrors.push(`${c.name}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      });
+      const clipLanes: { c: BundleClip; body: Float32Array }[] = [];
+      for (const c of b.clips ?? []) {
+        try { clipLanes.push({ c, body: bakeClip(base64ToBytes(c.wav), { placement: {} }, e.sampleRate, b.bpm).samples }); }
+        catch (err) { clipErrors.push(`${c.name}: ${err instanceof Error ? err.message : String(err)}`); }
+      }
       if (clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${clipErrors.join("; ")}`));
+      // Plan every lane against the shared project end (loop-until-next / overlap-cut windows).
+      const noteLanes = built.map((l) => ({ placements: l.placements, bodyLen: songLengthSamples(l.ir, e.sampleRate) }));
+      const clipLaneBodies = clipLanes.map(({ c, body }) => ({ placements: c.placements ?? [{ atBeat: 0 }], bodyLen: body.length }));
+      const projectEnd = projectEndSamples([...noteLanes, ...clipLaneBodies], b.bpm, e.sampleRate);
+      const layerLoads = built.map((l, i) => ({
+        ir: l.ir, gainL: l.gainL, gainR: l.gainR,
+        windows: planLane(noteLanes[i], b.bpm, e.sampleRate, projectEnd)
+          .filter((pp) => pp.window > 0)
+          .map((pp) => ({ start: pp.offset, end: pp.offset + pp.window })),
+      }));
+      const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[] = [];
+      clipSlotsByLane = [];
+      clipLanes.forEach(({ c, body }, laneIdx) => {
+        const slots: { slot: number; placementGain: number }[] = [];
+        for (const pp of planLane(clipLaneBodies[laneIdx], b.bpm, e.sampleRate, projectEnd)) {
+          if (pp.window <= 0) continue;
+          const baked = bakeClip(body, { placement: pp.placement, laneGain: c.gain, lanePan: c.pan, windowSamples: pp.window }, e.sampleRate, b.bpm);
+          slots.push({ slot: bakedClips.length, placementGain: pp.placement.gain ?? 0 });
+          bakedClips.push(baked);
+        }
+        clipSlotsByLane.push(slots);
+      });
       const total = built.length + bakedClips.length;
       $("#step").textContent = `playing ${total} layer(s)`;
-      e.loadProject(built.map((l) => ({ ir: l.ir, gainL: l.gainL, gainR: l.gainR, windows: null })), bakedClips, b.master, null);
+      e.loadProject(layerLoads, bakedClips, b.master, projectEnd);
       await e.play();
     } catch (err) {
       playing = false;
@@ -201,14 +221,23 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   function applyProjectMix(): void {
     const model = projectStudio.model();
     const note = model.layers.filter((l) => l.kind === "note");
-    // Only live-update the mix when the .sb's note-layer set still lines up with the loaded set.
+    // Only live-update the mix when the .sb's layer set still lines up with the loaded set.
     // If they differ (e.g. a layer failed to parse at Play time and was dropped, or a layer was
     // added/removed), the compacted indices no longer align — skip; the mix re-syncs on next Play.
-    if (note.length !== playingLayers.length) return;
-    note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
+    if (note.length === playingLayers.length) {
+      note.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setLayerMix(i, g * pl, g * pr); });
+    }
     const clipModel = model.layers.filter((l) => l.kind === "clip");
-    if (clipModel.length === playingClips.length) {
-      clipModel.forEach((l, i) => { const g = dbToGain(l.gain ?? 0); const [pl, pr] = panGains(l.pan ?? 0); engine?.setClipMix(i, g * pl, g * pr); });
+    if (clipModel.length === clipSlotsByLane.length) {
+      // A clip lane owns one slot per planned placement; the lane fader re-derives every slot,
+      // stacking the lane gain with each slot's per-placement gain.
+      clipModel.forEach((l, i) => {
+        const [pl, pr] = panGains(l.pan ?? 0);
+        for (const s of clipSlotsByLane[i]) {
+          const g = dbToGain((l.gain ?? 0) + s.placementGain);
+          engine?.setClipMix(s.slot, g * pl, g * pr);
+        }
+      });
     }
     if (model.master != null) engine?.setMaster(Math.pow(10, model.master / 20));
   }
@@ -218,7 +247,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     const token = ++playToken;
     playing = true;
     playingLayers = []; // song mode: single centered layer, no project routing
-    playingClips = [];
+    clipSlotsByLane = [];
     void (async () => {
       try {
         const e = await ensureEngine();
@@ -233,7 +262,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; playingClips = []; clearGrid(gridEl); lastStep = undefined; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 
@@ -244,7 +273,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       docId = m.docId;
       if (m.kind !== kind) applyKind(m.kind);
       renderText(m.text);
-      if (playing && playingLayers.length) {
+      if (playing && (playingLayers.length || clipSlotsByLane.length)) {
         const pl = playingLayers.find((l) => l.layerDocId === docId);
         if (pl) { const { ir, errors } = parseTrack(m.text); if (ir && !errors.length) engine?.updateLayer(pl.index, ir); }
         else if (kind === "project") applyProjectMix();

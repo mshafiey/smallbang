@@ -1,6 +1,6 @@
 import * as path from "path";
 import { applyEdit, type Edit } from "@track/studio";
-import { parseProject } from "smallbang";
+import { parseProject, type Placement } from "smallbang";
 
 // Compute the next full document text after applying one studio edit. Pure.
 export function applyEditToText(text: string, edit: Edit): string { return applyEdit(text, edit); }
@@ -24,26 +24,19 @@ export interface ProjectLayerInfo {
 
 export interface ProjectClipInfo {
   index: number; name: string; file: string;
-  atBeat?: number; atSeconds?: number; gain: number; pan: number;
-  loop?: boolean; trim?: { startBeat: number; endBeat: number }; fade?: { dir: "in" | "out"; seconds: number };
+  gain: number; pan: number;                  // lane
+  placements: Placement[];
 }
 
-// Parse a .sb into an indexed list of clip layers. [] if it doesn't parse or has no clips.
+// Parse a .sb into an indexed list of clip layers (bytes are read once per layer by the caller;
+// every placement of the lane rides along). [] if it doesn't parse or has no clips.
 export function projectClipList(projectText: string): ProjectClipInfo[] {
   const { spec } = parseProject(projectText);
   if (!spec) return [];
   const out: ProjectClipInfo[] = [];
   spec.layers.forEach((l, index) => {
     if (l.kind !== "clip") return;
-    const p0 = l.placements[0];  // Task 6 replaces this with full multi-placement plumbing
-    out.push({
-      index, name: l.name, file: l.file,
-      ...(p0.atSeconds != null ? { atSeconds: p0.atSeconds } : { atBeat: p0.atBeat ?? 0 }),
-      gain: l.gain ?? 0, pan: l.pan ?? 0,
-      ...(p0.loop ? { loop: true } : {}),
-      ...(p0.trim ? { trim: p0.trim } : {}),
-      ...(p0.fade ? { fade: p0.fade } : {}),
-    });
+    out.push({ index, name: l.name, file: l.file, gain: l.gain ?? 0, pan: l.pan ?? 0, placements: l.placements });
   });
   return out;
 }

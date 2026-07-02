@@ -135,14 +135,15 @@ export class StudioPanel {
     const infos = projectLayerList(text);
     const layers: any[] = [];
     for (const info of infos) {
+      const placements = spec.layers[info.index]?.placements ?? [{ atBeat: 0 }];
       if (info.kind !== "note") {
-        layers.push({ index: info.index, name: info.name, layerDocId: "", trackText: "", gain: info.gain, pan: info.pan, kind: info.kind });
+        layers.push({ index: info.index, name: info.name, layerDocId: "", trackText: "", gain: info.gain, pan: info.pan, kind: info.kind, placements });
         continue;
       }
       const trackText = await this.readTextIn(baseDir, info.file);
       if (trackText == null) continue;
       const layerDocId = (this.fileUriIn(baseDir, info.file) ?? this.current.uri).toString();
-      layers.push({ index: info.index, name: info.name, layerDocId, trackText, gain: info.gain, pan: info.pan, kind: info.kind });
+      layers.push({ index: info.index, name: info.name, layerDocId, trackText, gain: info.gain, pan: info.pan, kind: info.kind, placements });
     }
     const clips: any[] = [];
     for (const ci of projectClipList(text)) {
@@ -150,9 +151,7 @@ export class StudioPanel {
       try { wav = await this.readBytesIn(baseDir, ci.file); } catch { continue; } // unreadable → skip
       const layerDocId = (this.fileUriIn(baseDir, ci.file) ?? this.current.uri).toString();
       clips.push({ index: ci.index, name: ci.name, layerDocId, wav: bytesToBase64(wav),
-        ...(ci.atSeconds != null ? { atSeconds: ci.atSeconds } : { atBeat: ci.atBeat }),
-        gain: ci.gain, pan: ci.pan, ...(ci.loop ? { loop: true } : {}),
-        ...(ci.trim ? { trim: ci.trim } : {}), ...(ci.fade ? { fade: ci.fade } : {}) });
+        gain: ci.gain, pan: ci.pan, placements: ci.placements });
     }
     this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, bpm: spec.bpm, layers, clips });
   }

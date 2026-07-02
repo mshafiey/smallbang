@@ -39,11 +39,15 @@ describe("projectLayerList", () => {
 });
 
 describe("projectClipList", () => {
-  it("returns clip layers with file/at/gain/pan/loop from a .sb", () => {
+  it("returns clip layers with file, lane gain/pan, and placements from a .sb", () => {
     const sb = `bpm 120\nlayer drums = "drums.track"\nlayer vox = clip "vocal.wav" at 0 gain -3 pan 0.2 loop\n`;
     expect(projectClipList(sb)).toEqual([
-      { index: 1, name: "vox", file: "vocal.wav", atBeat: 0, gain: -3, pan: 0.2, loop: true },
+      { index: 1, name: "vox", file: "vocal.wav", gain: -3, pan: 0.2, placements: [{ atBeat: 0, loop: true }] },
     ]);
+  });
+  it("carries all placements for a block-form clip", () => {
+    const text = [`bpm 120`, `layer v = clip "v.wav"`, `  at 0`, `  at 8 gain -3`].join("\n");
+    expect(projectClipList(text)[0].placements).toEqual([{ atBeat: 0 }, { atBeat: 8, gain: -3 }]);
   });
   it("returns [] when no clip layers / unparseable", () => {
     expect(projectClipList(`bpm 120\nlayer a = "a.track"\n`)).toEqual([]);
