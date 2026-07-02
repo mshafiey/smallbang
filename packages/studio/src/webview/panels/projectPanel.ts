@@ -2,24 +2,29 @@ import type { ProjectStudio } from "../../project/projectStudio";
 import { referencedPacks } from "../../project/referencedPacks";
 import type { PackStatus } from "smallbang";
 import type { PanelBridge } from "../panelBridge";
+import { createAssetStore } from "../../timeline/assetStore";
+import { mountTimeline, type TimelineAudition } from "./timeline";
 
-export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge): { render(): void } {
+export function mountProjectPanel(
+  el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge,
+  opts: { onAudition?: (a: TimelineAudition) => void } = {},
+): { render(): void; setPlayheadBeat(beat: number | null): void; fileChanged(rel: string): void } {
   const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let renderToken = 0;
-  function rowHTML(l: { name: string; kind: string; file: string; gain: number; pan: number }, i: number, n: number): string {
-    return `<div class="lrow"><div class="lname">${l.name} <span class="tag">${l.kind}</span><small>${esc(l.file)}</small></div>` +
-      `<input type="range" min="-24" max="6" step="0.5" value="${l.gain}" data-gain="${l.name}" title="gain ${l.gain}dB">` +
-      `<input type="range" class="panr" min="-1" max="1" step="0.05" value="${l.pan}" data-pan="${l.name}" title="pan ${l.pan}">` +
-      `<div class="rctl"><button data-up="${l.name}" ${i === 0 ? "disabled" : ""}>↑</button>` +
-      `<button data-down="${l.name}" ${i === n - 1 ? "disabled" : ""}>↓</button>` +
-      `<button data-rm="${l.name}">✕</button></div></div>`;
-  }
-  function render(): void {
+
+  // Static skeleton, built ONCE: the timeline owns the top slot (and rebuilds its own innerHTML on
+  // each render); the bottom bar (add / master / assets) is re-rendered separately below.
+  el.innerHTML = `<div class="tl-slot"></div><div class="pp-bottom"></div>`;
+  const slot = el.querySelector(".tl-slot") as HTMLElement;
+  const bottom = el.querySelector(".pp-bottom") as HTMLElement;
+
+  const assets = createAssetStore(bridge, () => timeline.render());
+  const timeline = mountTimeline(slot, studio, assets, opts);
+
+  function renderBottom(): void {
     const m = studio.model();
     const token = ++renderToken;
-    el.innerHTML =
-      `<div class="ph"><span class="dot"></span>Layers</div>` +
-      m.layers.map((l, i) => rowHTML(l, i, m.layers.length)).join("") +
+    bottom.innerHTML =
       `<div class="add"><button data-add="note">+ note layer <small>.track</small></button>` +
       `<button data-add="clip">+ clip layer <small>.wav</small></button></div>` +
       `<div class="master">master limit <input type="range" min="-24" max="0" step="0.5" value="${m.master ?? 0}" data-master> <b>${m.master ?? "off"}${m.master != null ? " dB" : ""}</b></div>` +
@@ -41,7 +46,7 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
       if (!text) continue;
       for (const p of referencedPacks(text)) { byPack.set(p, [...(byPack.get(p) ?? []), l.name]); }
     }
-    const list = el.querySelector("#assetlist");
+    const list = bottom.querySelector("#assetlist");
     if (!list || token !== renderToken) return; // superseded by a newer render
     if (byPack.size === 0) { list.innerHTML = `<div class="assethint">No sample packs referenced.</div>`; return; }
     const status = await bridge.checkPacks(studio.text());
@@ -51,27 +56,21 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
       `<div class="lrow"><div class="lname">${esc(pack)} <span class="tag">pack</span><small>needed by ${esc(refs.join(", "))}</small></div>` +
       packBadge(byId.get(pack)) + `</div>`).join("");
   }
-  // Commit on "change" (pointer release), not "input": each edit re-renders the panel, so reacting
-  // per drag-tick would destroy the slider mid-drag. The native thumb still moves live during the drag.
-  el.addEventListener("change", (e) => {
+
+  function render(): void { timeline.render(); renderBottom(); }
+
+  // Bottom-bar gestures only — the timeline owns its own header/zoom/audition events.
+  // Commit on "change" (pointer release), not "input": each edit re-renders, so reacting per
+  // drag-tick would destroy the slider mid-drag. The native thumb still moves live during the drag.
+  bottom.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
-    if (t.dataset.gain) studio.setGain(t.dataset.gain, Number(t.value));
-    else if (t.dataset.pan) studio.setPan(t.dataset.pan, Number(t.value));
-    else if (t.hasAttribute("data-master")) studio.setMaster(Number(t.value));
+    if (t.hasAttribute("data-master")) studio.setMaster(Number(t.value));
   });
-  el.addEventListener("click", (e) => {
+  bottom.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
     if (!b) return;
     const m = studio.model();
-    if (b.dataset.rm) studio.removeLayer(b.dataset.rm);
-    else if (b.dataset.up || b.dataset.down) {
-      const name = (b.dataset.up ?? b.dataset.down)!;
-      const order = m.layers.map((l) => l.name);
-      const i = order.indexOf(name); const j = b.dataset.up ? i - 1 : i + 1;
-      if (j < 0 || j >= order.length) return;
-      [order[i], order[j]] = [order[j], order[i]];
-      studio.reorderLayers(order);
-    } else if (b.dataset.add) {
+    if (b.dataset.add) {
       const kind = b.dataset.add as "note" | "clip";
       void bridge.pickLayerFile(kind).then((r) => {
         if (!r) return;
@@ -81,5 +80,10 @@ export function mountProjectPanel(el: HTMLElement, studio: ProjectStudio, bridge
       });
     }
   });
-  return { render };
+
+  return {
+    render,
+    setPlayheadBeat: (beat) => timeline.setPlayheadBeat(beat),
+    fileChanged: (rel) => assets.invalidate(rel),
+  };
 }

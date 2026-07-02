@@ -1,0 +1,177 @@
+import { parseProject } from "smallbang";
+import type { ProjectStudio } from "../../project/projectStudio";
+import type { AssetStore } from "../../timeline/assetStore";
+import { deriveTimelineModel, type TimelineModel, type TimelineLane, type TimelinePlacement } from "../../timeline/timelineModel";
+
+export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
+export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void }
+export interface Timeline { render(): void; setPlayheadBeat(beat: number | null): void }
+
+const LANE_H = 56, RULER_H = 22, MIN_PPB = 4, MAX_PPB = 200, ZOOM_STEP = 1.25;
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: AssetStore, opts: TimelineOptions = {}): Timeline {
+  let pxPerBeat = 24;
+  let playheadBeat: number | null = null;
+  let lastModel: TimelineModel | null = null;
+  const muted = new Set<string>(), solo = new Set<string>();
+  el.classList.add("tl");
+
+  function currentModel(): TimelineModel | null {
+    const { spec, errors } = parseProject(studio.text(), { source: true });
+    if (!spec || errors.length) return lastModel;               // mid-typing: keep the last good view
+    return (lastModel = deriveTimelineModel(spec, (rel, kind) => assets.get(rel, kind)));
+  }
+
+  function blockHTML(p: TimelinePlacement, m: TimelineModel, lane: TimelineLane): string {
+    const left = p.atBeat * pxPerBeat, width = Math.max(2, p.lengthBeats * pxPerBeat);
+    const cls = ["tl-block", lane.status === "loading" ? "shimmer" : "", lane.status === "missing" || lane.status === "error" ? "hatched" : "", p.loop ? "loop" : ""].filter(Boolean).join(" ");
+    const fadePx = p.fade ? Math.min(width, p.fade.seconds * (m.bpm / 60) * pxPerBeat) : 0;
+    const fade = p.fade ? `<div class="tl-fade ${p.fade.dir}" style="width:${fadePx}px"></div>` : "";
+    const badge = p.gainDb != null ? `<span class="tl-gain">${p.gainDb}dB</span>` : "";
+    const title = `${lane.file} · at ${p.atBeat}${p.loop ? " loop" : ""}${lane.status !== "ok" ? ` (${lane.status})` : ""}`;
+    return `<div class="${cls}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${Math.ceil(width)}" height="${LANE_H - 8}"></canvas>${fade}${badge}</div>`;
+  }
+
+  function headHTML(l: TimelineLane): string {
+    const on = (set: Set<string>): string => (set.has(l.name) ? " on" : "");
+    return `<div class="tl-head" data-lane="${esc(l.name)}" style="height:${LANE_H}px">` +
+      `<div class="tl-headrow"><b>${esc(l.name)}</b><span class="tag">${l.kind}</span>` +
+      `<button class="tl-ms${on(muted)}" data-mute="${esc(l.name)}" title="mute">M</button>` +
+      `<button class="tl-ms${on(solo)}" data-solo="${esc(l.name)}" title="solo">S</button>` +
+      `<button data-up="${esc(l.name)}">↑</button><button data-down="${esc(l.name)}">↓</button><button data-rm="${esc(l.name)}">✕</button></div>` +
+      `<div class="tl-headrow"><input type="range" min="-24" max="6" step="0.5" value="${l.gainDb}" data-gain="${esc(l.name)}" title="gain ${l.gainDb}dB">` +
+      `<input type="range" class="panr" min="-1" max="1" step="0.05" value="${l.pan}" data-pan="${esc(l.name)}" title="pan ${l.pan}"></div></div>`;
+  }
+
+  function render(): void {
+    const m = currentModel();
+    if (!m) { el.innerHTML = `<div class="tl-empty">no layers yet — add one below</div>`; return; }
+    const scroller = el.querySelector(".tl-scroll") as HTMLElement | null;
+    const keepScroll = scroller ? scroller.scrollLeft : 0;
+    const contentBeats = Math.max(m.endBeat, 16) + 4;
+    const W = Math.ceil(contentBeats * pxPerBeat);
+    const bars: string[] = [];
+    for (let b = 0; b < contentBeats; b += 4) bars.push(`<span class="tl-bartick" style="left:${b * pxPerBeat}px">${b / 4 + 1}</span>`);
+    el.innerHTML =
+      `<div class="tl-bar"><button data-zout title="zoom out">−</button><button data-zin title="zoom in">+</button><span class="tl-zoomlabel">${Math.round(pxPerBeat)} px/beat</span></div>` +
+      `<div class="tl-main"><div class="tl-heads"><div class="tl-corner"></div>` +
+      m.lanes.map((l) => headHTML(l)).join("") +
+      `</div><div class="tl-scroll"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
+      `<div class="tl-ruler" style="width:${W}px">${bars.join("")}</div>` +
+      m.lanes.map((l) => `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px">${l.placements.map((p) => blockHTML(p, m, l)).join("")}</div>`).join("") +
+      `<div class="tl-playhead" ${playheadBeat == null ? "hidden" : ""} style="left:${(playheadBeat ?? 0) * pxPerBeat}px"></div>` +
+      `</div></div></div>`;
+    const sc = el.querySelector(".tl-scroll") as HTMLElement;
+    sc.scrollLeft = keepScroll;
+    drawBlocks(m);
+  }
+
+  // Guarded 2D-canvas render of each block's body. Clips draw a min/max waveform column-per-pixel;
+  // note layers draw a dot grid. Loops (lengthBeats > bodyBeats) tile the first body's drawing at
+  // globalAlpha 0.35 until the block end. Trim windows the clip's peak buckets to the trimmed slice
+  // of the FULL body — the bucket range [startBeat/fullBodyBeats, endBeat/fullBodyBeats), where
+  // fullBodyBeats = durationSec × bpm/60 (from the cached asset entry).
+  function drawBlocks(m: TimelineModel): void {
+    const laneEls = el.querySelectorAll<HTMLElement>(".tl-lane");
+    m.lanes.forEach((lane, li) => {
+      const laneEl = laneEls[li];
+      if (!laneEl) return;
+      const blockEls = laneEl.querySelectorAll<HTMLElement>(".tl-block");
+      lane.placements.forEach((p, pi) => {
+        const blockEl = blockEls[pi];
+        if (!blockEl) return;
+        const canvas = blockEl.querySelector("canvas") as HTMLCanvasElement | null;
+        if (!canvas) return;
+        let ctx: CanvasRenderingContext2D | null = null;
+        try { ctx = canvas.getContext?.("2d") ?? null; } catch { ctx = null; } // headless: unavailable
+        if (!ctx) return;
+        const W = canvas.width, H = canvas.height;
+        const bodyPx = Math.max(1, p.bodyBeats * pxPerBeat);
+
+        if (lane.kind === "clip" && lane.peaks && lane.peaks.length >= 2) {
+          const peaks = lane.peaks;
+          const bucketCount = peaks.length / 2;
+          const entry = assets.get(lane.file, lane.kind);
+          const fullBodyBeats = entry.status === "ok" && entry.kind === "clip" && entry.durationSec > 0
+            ? entry.durationSec * (m.bpm / 60) : p.bodyBeats;
+          const startFrac = p.trim && fullBodyBeats > 0 ? p.trim.startBeat / fullBodyBeats : 0;
+          const endFrac = p.trim && fullBodyBeats > 0 ? p.trim.endBeat / fullBodyBeats : 1;
+          const span = endFrac - startFrac;
+          const mid = H / 2, amp = H / 2 - 2;
+          ctx.fillStyle = "rgba(150,190,255,0.9)";
+          for (let x = 0; x < W; x++) {
+            ctx.globalAlpha = x < bodyPx ? 1 : 0.35;              // loop tiles dim past the first body
+            const frac = (x / bodyPx) % 1;
+            let bucket = Math.floor((startFrac + frac * span) * bucketCount);
+            if (bucket < 0) bucket = 0; else if (bucket >= bucketCount) bucket = bucketCount - 1;
+            const mn = peaks[bucket * 2], mx = peaks[bucket * 2 + 1];
+            const y1 = mid - mx * amp, y2 = mid - mn * amp;
+            ctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+          }
+          ctx.globalAlpha = 1;
+        } else if (lane.kind === "note" && lane.preview && lane.preview.rows.length && lane.preview.cols > 0) {
+          const { rows, cols, cells } = lane.preview;
+          const cellW = bodyPx / cols;
+          const rowH = (H - 8) / rows.length;
+          const inset = 2;
+          ctx.fillStyle = "rgba(120,230,140,0.9)";
+          for (let ox = 0; ox < W; ox += bodyPx) {                // tile the grid for loops
+            ctx.globalAlpha = ox < bodyPx ? 1 : 0.35;
+            for (const [r, c] of cells) {
+              const x = ox + c * cellW + inset;
+              if (x >= W) continue;
+              const y = 4 + r * rowH + inset;
+              ctx.fillRect(x, y, Math.max(1, cellW - inset * 2), Math.max(1, rowH - inset * 2));
+            }
+          }
+          ctx.globalAlpha = 1;
+        }
+      });
+    });
+  }
+
+  el.addEventListener("change", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.gain) studio.setGain(t.dataset.gain, Number(t.value));
+    else if (t.dataset.pan) studio.setPan(t.dataset.pan, Number(t.value));
+  });
+  el.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
+    if (!b) return;
+    const zin = b.hasAttribute("data-zin"), zout = b.hasAttribute("data-zout");
+    if (zin || zout) {                                          // valueless data-* → presence, not value
+      pxPerBeat = Math.min(MAX_PPB, Math.max(MIN_PPB, pxPerBeat * (zin ? ZOOM_STEP : 1 / ZOOM_STEP)));
+      render(); return;
+    }
+    const toggle = (set: Set<string>, name: string): void => { set.has(name) ? set.delete(name) : set.add(name); opts.onAudition?.({ muted, solo }); render(); };
+    if (b.dataset.mute) toggle(muted, b.dataset.mute);
+    else if (b.dataset.solo) toggle(solo, b.dataset.solo);
+    else if (b.dataset.rm) studio.removeLayer(b.dataset.rm);
+    else if (b.dataset.up || b.dataset.down) {
+      const name = (b.dataset.up ?? b.dataset.down)!;
+      const order = (lastModel?.lanes ?? []).map((l) => l.name);
+      const i = order.indexOf(name); const j = b.dataset.up ? i - 1 : i + 1;
+      if (i === -1 || j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      studio.reorderLayers(order);
+    }
+  });
+  el.addEventListener("wheel", (e) => {
+    if (!(e as WheelEvent).ctrlKey) return;
+    e.preventDefault();
+    pxPerBeat = Math.min(MAX_PPB, Math.max(MIN_PPB, pxPerBeat * ((e as WheelEvent).deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP)));
+    render();
+  }, { passive: false });
+
+  return {
+    render,
+    setPlayheadBeat(beat) {
+      playheadBeat = beat;
+      const ph = el.querySelector(".tl-playhead") as HTMLElement | null;
+      if (!ph) return;
+      ph.hidden = beat == null;
+      if (beat != null) ph.style.left = `${beat * pxPerBeat}px`;
+    },
+  };
+}
