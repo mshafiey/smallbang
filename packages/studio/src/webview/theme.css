@@ -123,7 +123,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .tl-block{position:absolute;top:4px;background:rgba(120,170,255,.16);border:1px solid rgba(120,170,255,.5);border-radius:4px;overflow:hidden}
 .tl-block.loop{border-right-style:dashed}
 .tl-block.sel{border-color:rgba(150,200,255,.95);box-shadow:0 0 0 1px rgba(150,200,255,.9),0 0 8px rgba(120,170,255,.5);z-index:2}
-.tl-scroll:focus{outline:none}
+.tl:focus,.tl-scroll:focus{outline:none}
 .tl-block canvas{display:block}
 .tl-block.shimmer{animation:tlsh 1.2s linear infinite;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.14),rgba(255,255,255,.05));background-size:200% 100%}
 @keyframes tlsh{from{background-position:200% 0}to{background-position:-200% 0}}

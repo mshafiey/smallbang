@@ -4,7 +4,7 @@ import type { AssetStore } from "../../timeline/assetStore";
 import { deriveTimelineModel, type TimelineModel, type TimelineLane, type TimelinePlacement } from "../../timeline/timelineModel";
 import { movePlacement, deletePlacement, duplicatePlacement } from "../../timeline/placementGestures";
 import { snapUnit } from "../../timeline/snap";
-import type { Edit } from "../../edit/edits";
+import { applyEdit, type Edit } from "../../edit/edits";
 
 export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
 export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void }
@@ -26,9 +26,15 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   // One gesture edit per text round-trip. The keydown handler computes edits from `lastModel`/`sel`,
   // which only refresh when the extension's debounced text re-push arrives and triggers render().
   // Until then the spans are stale, so a second edit computed against them corrupts text. Set on
-  // post, cleared in render() (the point at which a fresh model exists).
+  // post; released in render() ONLY once the text differs from `pendingText` (the text the pending
+  // edit was computed against) — the round-trip render carries new text, whereas zoom / mute-solo /
+  // ctrl-wheel / async asset-load renders reuse the same text and must keep the lock.
   let pendingEdit = false;
+  let pendingText = "";
   el.classList.add("tl");
+  el.tabIndex = 0;                                              // stable focus target: survives innerHTML rebuilds
+                                                               // (a per-render `.tl-scroll[tabindex]` is destroyed
+                                                               // by render(), dropping focus to <body> in a real browser)
 
   function currentModel(): TimelineModel | null {
     const { spec, errors } = parseProject(studio.text(), { source: true });
@@ -61,7 +67,11 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   }
 
   function render(): void {
-    pendingEdit = false;                                        // fresh model → gestures unlocked
+    // Release the gesture lock only when the text has actually changed since the edit was posted:
+    // the debounced round-trip render carries the edited text (new model → safe to unlock), while
+    // zoom / mute-solo / ctrl-wheel / async asset-load renders reuse the pre-edit text and must
+    // keep the lock so a second gesture can't recompute against still-stale spans.
+    if (pendingEdit && studio.text() !== pendingText) pendingEdit = false;
     const m = currentModel();
     // Null model = no prior good view (empty/unparseable from the start); zero lanes = a valid but
     // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
@@ -83,7 +93,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       `<div class="tl-bar"><button data-zout title="zoom out">−</button><button data-zin title="zoom in">+</button><span class="tl-zoomlabel">${Math.round(pxPerBeat)} px/beat</span></div>` +
       `<div class="tl-main"><div class="tl-heads"><div class="tl-corner"></div>` +
       m.lanes.map((l, i) => headHTML(l, i, m.lanes.length)).join("") +
-      `</div><div class="tl-scroll" tabindex="0"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
+      `</div><div class="tl-scroll"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
       `<div class="tl-ruler" style="width:${W}px">${bars.join("")}</div>` +
       m.lanes.map((l) => `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px">${l.placements.map((p, pi) => blockHTML(p, m, l, pi)).join("")}</div>`).join("") +
       `<div class="tl-playhead" ${playheadBeat == null ? "hidden" : ""} style="left:${(playheadBeat ?? 0) * pxPerBeat}px"></div>` +
@@ -169,7 +179,11 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     if (blk) {                                                  // click a block → select it
       const laneName = (blk.closest(".tl-lane") as HTMLElement | null)?.dataset.lane;
       const idx = Number(blk.dataset.idx);
-      if (laneName != null && Number.isFinite(idx)) { sel = { lane: laneName, idx }; render(); }
+      if (laneName != null && Number.isFinite(idx)) {
+        sel = { lane: laneName, idx }; render();
+        el.focus();                                             // keep focus on the stable root so keydowns
+                                                               // bubble to this listener after render() rebuilt the DOM
+      }
       return;
     }
     const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
@@ -228,10 +242,16 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     else return;
     e.preventDefault();
     if (!edit) return;                                          // null gesture (e.g. default-form): no post
+    // A gesture that produces byte-identical text (e.g. ArrowLeft on a placement already at 0) must be
+    // a true no-op: don't post, don't lock, don't drop `sel`. Otherwise a suppressed change event would
+    // never round-trip and the lock would stick permanently.
+    const curText = studio.text();
+    if (applyEdit(curText, edit) === curText) return;
     // The selected placement is being deleted; drop `sel` now so a follow-up Delete can't re-target
     // the sibling that shifts into this index (render()'s clamp only fires when idx goes out of range).
     if (isDelete) sel = null;
-    pendingEdit = true;                                         // one edit per round-trip; cleared in render()
+    pendingEdit = true;                                         // one edit per round-trip; released in render()
+    pendingText = curText;                                      // the text this edit was computed against
     opts.onEdit(edit);
   });
 
