@@ -84,6 +84,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let audition: TimelineAudition = { muted: new Set(), solo: new Set() };
   const projectPanel = mountProjectPanel($("#project-panel"), projectStudio, bridge, {
     onAudition: (a) => { audition = a; applyProjectMix(); },
+    onEdit: (edit) => { if (docId) host.post({ type: "edit", docId, edit }); },
   });
 
   let activeTab = "grid";

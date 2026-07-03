@@ -2,9 +2,12 @@ import { parseProject } from "smallbang";
 import type { ProjectStudio } from "../../project/projectStudio";
 import type { AssetStore } from "../../timeline/assetStore";
 import { deriveTimelineModel, type TimelineModel, type TimelineLane, type TimelinePlacement } from "../../timeline/timelineModel";
+import { movePlacement, deletePlacement, duplicatePlacement } from "../../timeline/placementGestures";
+import { snapUnit } from "../../timeline/snap";
+import type { Edit } from "../../edit/edits";
 
 export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
-export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void }
+export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void }
 export interface Timeline { render(): void; setPlayheadBeat(beat: number | null): void }
 
 const LANE_H = 56, RULER_H = 22, MIN_PPB = 4, MAX_PPB = 200, ZOOM_STEP = 1.25;
@@ -19,6 +22,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   let playheadBeat: number | null = null;
   let lastModel: TimelineModel | null = null;
   const muted = new Set<string>(), solo = new Set<string>();
+  let sel: { lane: string; idx: number } | null = null;
   el.classList.add("tl");
 
   function currentModel(): TimelineModel | null {
@@ -27,16 +31,17 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     return (lastModel = deriveTimelineModel(spec, (rel, kind) => assets.get(rel, kind)));
   }
 
-  function blockHTML(p: TimelinePlacement, m: TimelineModel, lane: TimelineLane): string {
+  function blockHTML(p: TimelinePlacement, m: TimelineModel, lane: TimelineLane, idx: number): string {
     const left = p.atBeat * pxPerBeat, width = Math.max(2, p.lengthBeats * pxPerBeat);
-    const cls = ["tl-block", lane.status === "loading" ? "shimmer" : "", lane.status === "missing" || lane.status === "error" ? "hatched" : "", p.loop ? "loop" : ""].filter(Boolean).join(" ");
+    const selected = sel != null && sel.lane === lane.name && sel.idx === idx;
+    const cls = ["tl-block", lane.status === "loading" ? "shimmer" : "", lane.status === "missing" || lane.status === "error" ? "hatched" : "", p.loop ? "loop" : "", selected ? "sel" : ""].filter(Boolean).join(" ");
     const fadePx = p.fade ? Math.min(width, p.fade.seconds * (m.bpm / 60) * pxPerBeat) : 0;
     const fade = p.fade ? `<div class="tl-fade ${p.fade.dir}" style="width:${fadePx}px"></div>` : "";
     const gainStr = p.gainDb != null ? p.gainDb.toFixed(1).replace(/\.0$/, "") : "";
     const badge = p.gainDb != null ? `<span class="tl-gain">${gainStr}dB</span>` : "";
     const title = `${lane.file} · at ${p.atBeat}${p.loop ? " loop" : ""}${lane.status !== "ok" ? ` (${lane.status})` : ""}`;
     const canvasW = Math.min(MAX_CANVAS_PX, Math.ceil(width));
-    return `<div class="${cls}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${canvasW}" height="${LANE_H - 8}"></canvas>${fade}${badge}</div>`;
+    return `<div class="${cls}" data-idx="${idx}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${canvasW}" height="${LANE_H - 8}"></canvas>${fade}${badge}</div>`;
   }
 
   function headHTML(l: TimelineLane, i: number, count: number): string {
@@ -56,6 +61,12 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
     // prior good model keeps that model — currentModel returns lastModel — so the view is retained.)
     if (!m || m.lanes.length === 0) { el.innerHTML = `<div class="tl-empty">no layers yet — add one below</div>`; return; }
+    // A Delete shrinks the lane's placement list; drop a now-dangling selection so it can't
+    // re-target a different block (or emit against a stale index) on the next gesture.
+    if (sel) {
+      const selLane = m.lanes.find((l) => l.name === sel!.lane);
+      if (!selLane || sel.idx >= selLane.placements.length) sel = null;
+    }
     const scroller = el.querySelector(".tl-scroll") as HTMLElement | null;
     const keepScroll = scroller ? scroller.scrollLeft : 0;
     const contentBeats = Math.max(m.endBeat, 16) + 4;
@@ -66,9 +77,9 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       `<div class="tl-bar"><button data-zout title="zoom out">−</button><button data-zin title="zoom in">+</button><span class="tl-zoomlabel">${Math.round(pxPerBeat)} px/beat</span></div>` +
       `<div class="tl-main"><div class="tl-heads"><div class="tl-corner"></div>` +
       m.lanes.map((l, i) => headHTML(l, i, m.lanes.length)).join("") +
-      `</div><div class="tl-scroll"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
+      `</div><div class="tl-scroll" tabindex="0"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
       `<div class="tl-ruler" style="width:${W}px">${bars.join("")}</div>` +
-      m.lanes.map((l) => `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px">${l.placements.map((p) => blockHTML(p, m, l)).join("")}</div>`).join("") +
+      m.lanes.map((l) => `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px">${l.placements.map((p, pi) => blockHTML(p, m, l, pi)).join("")}</div>`).join("") +
       `<div class="tl-playhead" ${playheadBeat == null ? "hidden" : ""} style="left:${(playheadBeat ?? 0) * pxPerBeat}px"></div>` +
       `</div></div></div>`;
     const sc = el.querySelector(".tl-scroll") as HTMLElement;
@@ -148,6 +159,13 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     else if (t.dataset.pan) studio.setPan(t.dataset.pan, Number(t.value));
   });
   el.addEventListener("click", (e) => {
+    const blk = (e.target as HTMLElement).closest(".tl-block") as HTMLElement | null;
+    if (blk) {                                                  // click a block → select it
+      const laneName = (blk.closest(".tl-lane") as HTMLElement | null)?.dataset.lane;
+      const idx = Number(blk.dataset.idx);
+      if (laneName != null && Number.isFinite(idx)) { sel = { lane: laneName, idx }; render(); }
+      return;
+    }
     const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
     if (!b) return;
     const zin = b.hasAttribute("data-zin"), zout = b.hasAttribute("data-zout");
@@ -174,6 +192,26 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     pxPerBeat = Math.min(MAX_PPB, Math.max(MIN_PPB, pxPerBeat * ((e as WheelEvent).deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP)));
     render();
   }, { passive: false });
+  // Keyboard editing on the selected placement. Gestures are suppressed while the studio has a
+  // parse error: the model shown is the last good one, so its source spans are stale and would
+  // write edits against the wrong offsets — never emit against a stale span.
+  el.addEventListener("keydown", (e) => {
+    const s = sel;
+    if (!s || !lastModel || studio.hasError() || !opts.onEdit) return;
+    const lane = lastModel.lanes.find((l) => l.name === s.lane);
+    const p = lane?.placements[s.idx];
+    if (!lane || !p) return;
+    const ctx = { lane, p, bpm: lastModel.bpm };
+    const unit = snapUnit(pxPerBeat);
+    let edit: Edit | null = null;
+    if (e.key === "Delete" || e.key === "Backspace") edit = deletePlacement(ctx);
+    else if (e.key === "ArrowLeft") edit = movePlacement(ctx, Math.max(0, p.atBeat - unit));
+    else if (e.key === "ArrowRight") edit = movePlacement(ctx, p.atBeat + unit);
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") edit = duplicatePlacement(ctx, p.atBeat + p.lengthBeats);
+    else return;
+    e.preventDefault();
+    if (edit) opts.onEdit(edit);
+  });
 
   return {
     render,
