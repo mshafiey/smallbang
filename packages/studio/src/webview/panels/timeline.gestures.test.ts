@@ -68,6 +68,71 @@ describe("selection + keyboard", () => {
     expect(out).toContain("  at 12 gain -3");
     expect(parseProject(out).errors).toEqual([]);
   });
+  it("Cmd+D (metaKey) duplicates right after the source block", () => {
+    const { el, onEdit } = mount();
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "d", { metaKey: true });
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 12 gain -3");
+  });
+  it("Backspace is an alias for Delete", () => {
+    const { el, onEdit } = mount();
+    block(el, "vox", 0).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "Backspace");
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 8 gain -3'].join("\n") + "\n");
+  });
+  it("a rapid second keydown does NOT emit a second edit before the round-trip re-renders", () => {
+    // Regression for the stale-lastModel corruption: without the pending-edit lock the second
+    // ArrowRight recomputes from the same pre-edit span and would double the nudge/corrupt text.
+    const { el, onEdit } = mount();
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "ArrowRight");
+    key(el, "ArrowRight"); // no render()/round-trip in between → must be ignored
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+  it("a re-render (round-trip) unlocks the next gesture", () => {
+    const { el, tl, onEdit } = mount();
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "ArrowRight");
+    tl.render(); // simulates the debounced text push arriving → model re-derived
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "ArrowRight");
+    expect(onEdit).toHaveBeenCalledTimes(2);
+  });
+  it("ignores auto-repeat keydowns (e.repeat)", () => {
+    const { el, onEdit } = mount();
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "ArrowRight", { repeat: true });
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+  it("a null gesture (default-form placement Delete) posts nothing", () => {
+    // A layer with no `at` lines gets a synthetic default placement (no source span); Delete on it
+    // returns a null edit, so nothing must be posted.
+    const solo = ['bpm 120', 'layer solo = clip "v.wav"'].join("\n") + "\n";
+    const { el, onEdit } = mount(solo);
+    block(el, "solo", 0).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "Delete");
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+  it("clears the selection after a delete gesture (a follow-up Delete can't hit a sibling)", () => {
+    const { el, tl, onEdit } = mount();
+    block(el, "vox", 0).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    key(el, "Delete");
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    tl.render(); // round-trip; text is static in the test so both placements still exist
+    expect(el.querySelector(".tl-block.sel")).toBeNull(); // selection dropped, not re-targeted
+    key(el, "Delete"); // no selection → no edit
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+  it("a keydown originating from a lane-head slider does not move the placement", () => {
+    const { el, onEdit } = mount();
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true })); // sel is set
+    const slider = el.querySelector('input[data-gain="vox"]') as HTMLElement;
+    slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(onEdit).not.toHaveBeenCalled();
+  });
   it("no edits while the studio has a parse error", () => {
     const { onEdit } = mount();
     const studioErr = fakeStudio(); studioErr.hasError = () => true;

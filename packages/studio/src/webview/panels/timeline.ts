@@ -23,6 +23,11 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   let lastModel: TimelineModel | null = null;
   const muted = new Set<string>(), solo = new Set<string>();
   let sel: { lane: string; idx: number } | null = null;
+  // One gesture edit per text round-trip. The keydown handler computes edits from `lastModel`/`sel`,
+  // which only refresh when the extension's debounced text re-push arrives and triggers render().
+  // Until then the spans are stale, so a second edit computed against them corrupts text. Set on
+  // post, cleared in render() (the point at which a fresh model exists).
+  let pendingEdit = false;
   el.classList.add("tl");
 
   function currentModel(): TimelineModel | null {
@@ -56,6 +61,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   }
 
   function render(): void {
+    pendingEdit = false;                                        // fresh model → gestures unlocked
     const m = currentModel();
     // Null model = no prior good view (empty/unparseable from the start); zero lanes = a valid but
     // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
@@ -198,19 +204,35 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   el.addEventListener("keydown", (e) => {
     const s = sel;
     if (!s || !lastModel || studio.hasError() || !opts.onEdit) return;
+    // Focus scoping: the listener lives on the whole timeline element, so a bubbled keydown from a
+    // lane-head control (gain/pan `<input type=range>`, M/S/reorder buttons) would otherwise move
+    // the placement and preventDefault the control. Only the timeline surface drives gestures.
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(tgt.tagName)) return;
+    // Auto-repeat (held key) and rapid double-taps re-fire this handler before the debounced text
+    // round-trip refreshes `lastModel`/`sel`, so each extra edit is computed against the SAME stale
+    // spans and corrupts text (`at 10` → `at 100`) or cascades deletes. Block repeats outright and
+    // lock further gestures until render() re-derives the model.
+    if (e.repeat || pendingEdit) return;
     const lane = lastModel.lanes.find((l) => l.name === s.lane);
     const p = lane?.placements[s.idx];
     if (!lane || !p) return;
     const ctx = { lane, p, bpm: lastModel.bpm };
     const unit = snapUnit(pxPerBeat);
     let edit: Edit | null = null;
-    if (e.key === "Delete" || e.key === "Backspace") edit = deletePlacement(ctx);
+    let isDelete = false;
+    if (e.key === "Delete" || e.key === "Backspace") { edit = deletePlacement(ctx); isDelete = true; }
     else if (e.key === "ArrowLeft") edit = movePlacement(ctx, Math.max(0, p.atBeat - unit));
     else if (e.key === "ArrowRight") edit = movePlacement(ctx, p.atBeat + unit);
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") edit = duplicatePlacement(ctx, p.atBeat + p.lengthBeats);
     else return;
     e.preventDefault();
-    if (edit) opts.onEdit(edit);
+    if (!edit) return;                                          // null gesture (e.g. default-form): no post
+    // The selected placement is being deleted; drop `sel` now so a follow-up Delete can't re-target
+    // the sibling that shifts into this index (render()'s clamp only fires when idx goes out of range).
+    if (isDelete) sel = null;
+    pendingEdit = true;                                         // one edit per round-trip; cleared in render()
+    opts.onEdit(edit);
   });
 
   return {
