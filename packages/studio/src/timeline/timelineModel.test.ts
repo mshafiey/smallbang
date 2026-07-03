@@ -72,6 +72,14 @@ describe("deriveTimelineModel", () => {
     expect(m.lanes[0].preview).toBeNull();
     expect(m.lanes[1].preview).toEqual({ rows: [], cols: 0, cells: [] });
   });
+  it("gainFromMix distinguishes mix-block gain from inline / absent gain", () => {
+    const mix = model([`bpm 120`, `layer v = clip "v.wav"`, `mix`, `  v gain -6dB`].join("\n"), { "v.wav": clipOk(1) });
+    expect(mix.lanes[0]).toMatchObject({ gainDb: -6, gainFromMix: true });
+    const inline = model([`bpm 120`, `layer v = clip "v.wav" at 0 gain -6`].join("\n"), { "v.wav": clipOk(1) });
+    expect(inline.lanes[0]).toMatchObject({ gainDb: -6, gainFromMix: false });
+    const none = model([`bpm 120`, `layer v = clip "v.wav"`].join("\n"), { "v.wav": clipOk(1) });
+    expect(none.lanes[0]).toMatchObject({ gainDb: 0, gainFromMix: false });
+  });
   it("records atIsSeconds and the layer line", () => {
     const text = ["bpm 120", `layer vox = clip "v.wav"`, "  at 4s", `layer d = "d.track"`].join("\n");
     const { spec } = parseProject(text, { source: true });

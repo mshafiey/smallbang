@@ -58,10 +58,12 @@ export function duplicatePlacement(ctx: PlacementCtx, newAtBeat: number): Edit |
   }
   // inline → block conversion + insert, as ONE TextEdit spanning the layer line (text contains newlines).
   // Inline `gain` parses onto the lane, not the placement (project.ts: laneTarget.gain = g on the inline
-  // path), while lane gain and placement gain stack additively in the DSP (renderProject.ts). Since inline
-  // form has exactly one placement and can't coexist with a separate `mix` block on the same lane, fold the
-  // lane's gain back into the placement here so it isn't dropped when materialized as an explicit block line.
-  const gainDb = p.gainDb ?? (lane.gainDb !== 0 ? lane.gainDb : null);
+  // path), while lane gain and placement gain stack additively in the DSP (renderProject.ts). Fold the
+  // lane's gain back into the placement so an inline gain isn't dropped when materialized as a block line.
+  // But ONLY when the gain is genuinely inline: inline gain and mix gain share `layer.gain`, and a mix
+  // block survives this conversion — folding a mix gain would double-count it (mix + folded placement).
+  const inlineGain = !lane.gainFromMix && lane.gainDb !== 0 ? lane.gainDb : null;
+  const gainDb = p.gainDb ?? inlineGain;
   const inlineCtx: PlacementCtx = { ...ctx, p: { ...p, gainDb } };
   const original = placementLine(inlineCtx, fmtAt(ctx, p.atBeat));
   const copy = placementLine(inlineCtx, fmtAt(ctx, newAtBeat));

@@ -23,6 +23,9 @@ export interface TimelineLane {
   name: string; kind: "note" | "clip"; file: string;
   line: number | null;
   gainDb: number; pan: number;
+  // True when `gainDb` was written by a `mix` block (not an inline layer-line gain). Inline gain and
+  // mix gain share `layer.gain`; only a mix block leaves a `<name>.gain` entry in spec.mixLocs.
+  gainFromMix: boolean;
   status: "loading" | "ok" | "missing" | "error";
   placements: TimelinePlacement[];
   peaks: Float32Array | null;
@@ -78,6 +81,7 @@ export function deriveTimelineModel(
       name: l.name, kind: l.kind, file: l.file,
       line: l.loc?.line ?? null,
       gainDb: l.gain ?? 0, pan: l.pan ?? 0,
+      gainFromMix: spec.mixLocs?.[`${l.name}.gain`] !== undefined,
       status: a == null || a.status === "loading" ? "loading" : a.status === "ok" ? "ok" : a.status,
       placements,
       peaks: a?.status === "ok" && a.kind === "clip" ? a.peaks : null,

@@ -20,7 +20,7 @@ describe("snap", () => {
 import { parseProject } from "smallbang"; // match the import specifier used by timelineModel.ts
 import { deriveTimelineModel, type AssetEntry } from "./timelineModel";
 import { applyEdit } from "../edit/edits";
-import { movePlacement, deletePlacement, duplicatePlacement } from "./placementGestures";
+import { movePlacement, deletePlacement, duplicatePlacement, formOf, fmtNum } from "./placementGestures";
 
 const clipOk: AssetEntry = { status: "ok", kind: "clip", durationSec: 2, peaks: new Float32Array([0, 0]) }; // 4 beats @120
 const noteOk: AssetEntry = { status: "ok", kind: "note", lengthBeats: 8, preview: { rows: ["k"], cols: 8, cells: [[0, 0]] } };
@@ -89,11 +89,20 @@ describe("duplicatePlacement", () => {
       '  at 8 trim 1 3 fade out 0.5 loop', '  at 16 trim 1 3 fade out 0.5 loop'].join("\n") + "\n");
     assertRoundTrip(out);
   });
-  it("inline form: converts to block form + insert as ONE edit", () => {
+  it("inline form: converts to block form + insert as ONE edit, folding the genuinely-inline gain", () => {
     const e = duplicatePlacement(ctxFor(INLINE, 0, 0), 12)!;
     expect("line" in e && !("afterLine" in e)).toBe(true); // single TextEdit
     const out = applyEdit(INLINE, e);
     expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 4 gain -3', '  at 12 gain -3'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("inline form with a mix-block gain: fold is suppressed so the mix gain isn't double-counted", () => {
+    // Inline gain and mix gain share layer.gain; the mix block survives the inline→block conversion, so
+    // folding lane.gainDb (= the mix value) would stack a second gain on top of it. The placement lines
+    // must carry NO gain; the surviving mix block stays the single gain source.
+    const INLINE_MIX = ['bpm 120', 'layer vox = clip "v.wav" at 4 gain -3', 'mix', '  vox gain -6dB'].join("\n") + "\n";
+    const out = applyEdit(INLINE_MIX, duplicatePlacement(ctxFor(INLINE_MIX, 0, 0), 12)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 4', '  at 12', 'mix', '  vox gain -6dB'].join("\n") + "\n");
     assertRoundTrip(out);
   });
   it("default placement: materializes both the original and the copy", () => {
@@ -105,5 +114,24 @@ describe("duplicatePlacement", () => {
     const t = ['bpm 120', 'layer d = "d.track"', '  at 0 gain -6'].join("\n") + "\n";
     const out = applyEdit(t, duplicatePlacement(ctxFor(t, 0, 0), 8)!);
     expect(out).toBe(['bpm 120', 'layer d = "d.track"', '  at 0 gain -6', '  at 8 gain -6'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+});
+
+describe("formOf", () => {
+  it("classifies inline, block, and default placements", () => {
+    expect(formOf(ctxFor(INLINE, 0, 0).lane, ctxFor(INLINE, 0, 0).p)).toBe("inline");
+    expect(formOf(ctxFor(BLOCK, 0, 0).lane, ctxFor(BLOCK, 0, 0).p)).toBe("block");
+    expect(formOf(ctxFor(BARE, 0, 0).lane, ctxFor(BARE, 0, 0).p)).toBe("default"); // no locs → default
+  });
+});
+
+describe("fmtNum", () => {
+  it("prints integers bare and rounds fractionals to 4 decimals", () => {
+    expect(fmtNum(4)).toBe("4");
+    expect(fmtNum(-3)).toBe("-3");
+    expect(fmtNum(0.5)).toBe("0.5");
+    expect(fmtNum(1 / 3)).toBe("0.3333");
+    expect(fmtNum(2.00001)).toBe("2"); // rounds and drops trailing zeros
   });
 });
