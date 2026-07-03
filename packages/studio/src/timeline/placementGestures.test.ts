@@ -21,6 +21,7 @@ import { parseProject } from "smallbang"; // match the import specifier used by 
 import { deriveTimelineModel, type AssetEntry } from "./timelineModel";
 import { applyEdit } from "../edit/edits";
 import { movePlacement, deletePlacement, duplicatePlacement, formOf, fmtNum } from "./placementGestures";
+import { setTrim, insertLoop, removeLoop, setFade, MIN_TRIM_BEATS } from "./placementGestures";
 
 const clipOk: AssetEntry = { status: "ok", kind: "clip", durationSec: 2, peaks: new Float32Array([0, 0]) }; // 4 beats @120
 const noteOk: AssetEntry = { status: "ok", kind: "note", lengthBeats: 8, preview: { rows: ["k"], cols: 8, cells: [[0, 0]] } };
@@ -133,5 +134,68 @@ describe("fmtNum", () => {
     expect(fmtNum(0.5)).toBe("0.5");
     expect(fmtNum(1 / 3)).toBe("0.3333");
     expect(fmtNum(2.00001)).toBe("2"); // rounds and drops trailing zeros
+  });
+});
+
+const PLAIN = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0'].join("\n") + "\n";
+const TRIMMED = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 1 3'].join("\n") + "\n";
+const LOOPED = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop', '  at 16'].join("\n") + "\n";
+const FADED = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 fade out 0.5'].join("\n") + "\n";
+
+describe("setTrim", () => {
+  it("exposes the minimum trim window width used by callers to clamp", () => {
+    expect(MIN_TRIM_BEATS).toBe(0.25);
+  });
+  it("replaces existing trim value tokens only", () => {
+    const out = applyEdit(TRIMMED, setTrim(ctxFor(TRIMMED, 0, 0), 0.5, 2.5)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 0.5 2.5'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("inserts trim after the at value when absent", () => {
+    const out = applyEdit(PLAIN, setTrim(ctxFor(PLAIN, 0, 0), 1, 4)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 1 4'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("null on note lanes and default placements", () => {
+    expect(setTrim(ctxFor(BARE, 0, 0), 0, 4)).toBeNull();
+    const noteAt = ['bpm 120', 'layer d = "d.track"', '  at 0'].join("\n") + "\n";
+    expect(setTrim(ctxFor(noteAt, 0, 0), 0, 4)).toBeNull();
+  });
+});
+
+describe("loop", () => {
+  it("insertLoop appends after trim when present, after at otherwise", () => {
+    const a = applyEdit(TRIMMED, insertLoop(ctxFor(TRIMMED, 0, 0))!);
+    expect(a).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 1 3 loop'].join("\n") + "\n");
+    const b = applyEdit(PLAIN, insertLoop(ctxFor(PLAIN, 0, 0))!);
+    expect(b).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop'].join("\n") + "\n");
+    assertRoundTrip(a); assertRoundTrip(b);
+  });
+  it("insertLoop is null when already looping; removeLoop null when not", () => {
+    expect(insertLoop(ctxFor(LOOPED, 0, 0))).toBeNull();
+    expect(removeLoop(ctxFor(PLAIN, 0, 0))).toBeNull();
+  });
+  it("removeLoop deletes the keyword and its leading space", () => {
+    const out = applyEdit(LOOPED, removeLoop(ctxFor(LOOPED, 0, 0))!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0', '  at 16'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+});
+
+describe("setFade", () => {
+  it("replaces the existing fade span (dir + value)", () => {
+    const out = applyEdit(FADED, setFade(ctxFor(FADED, 0, 0), "out", 0.25)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 fade out 0.25'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("setting the other direction replaces the single fade (grammar: one fade per placement)", () => {
+    const out = applyEdit(FADED, setFade(ctxFor(FADED, 0, 0), "in", 0.1)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 fade in 0.1'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("inserts fade after the at value when absent", () => {
+    const out = applyEdit(PLAIN, setFade(ctxFor(PLAIN, 0, 0), "in", 0.2)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 fade in 0.2'].join("\n") + "\n");
+    assertRoundTrip(out);
   });
 });

@@ -69,3 +69,44 @@ export function duplicatePlacement(ctx: PlacementCtx, newAtBeat: number): Edit |
   const copy = placementLine(inlineCtx, fmtAt(ctx, newAtBeat));
   return { line: lane.line, startCol: 0, endCol: Number.MAX_SAFE_INTEGER, text: `${bareLayerLine(lane)}\n${original}\n${copy}` } as TextEdit;
 }
+
+export const MIN_TRIM_BEATS = 0.25;
+
+function clipEditable(ctx: PlacementCtx): boolean {
+  return ctx.lane.kind === "clip" && formOf(ctx.lane, ctx.p) !== "default";
+}
+
+// Insert point for a new param: right after the trim span if present, else after the at value token.
+function appendAfter(ctx: PlacementCtx): { line: number; col: number } {
+  const locs = ctx.p.locs!;
+  const anchor = locs.trim ?? locs.at;
+  return { line: anchor.line, col: anchor.endCol };
+}
+
+export function setTrim(ctx: PlacementCtx, startBeat: number, endBeat: number): Edit | null {
+  if (!clipEditable(ctx)) return null;
+  const text = `${fmtNum(startBeat)} ${fmtNum(endBeat)}`;
+  const locs = ctx.p.locs!;
+  if (locs.trim) return spanToEdit(locs.trim, text);
+  return { line: locs.at.line, startCol: locs.at.endCol, endCol: locs.at.endCol, text: ` trim ${text}` };
+}
+
+export function insertLoop(ctx: PlacementCtx): Edit | null {
+  if (!clipEditable(ctx) || ctx.p.loop) return null;
+  const at = appendAfter(ctx);
+  return { line: at.line, startCol: at.col, endCol: at.col, text: " loop" };
+}
+
+export function removeLoop(ctx: PlacementCtx): Edit | null {
+  if (!clipEditable(ctx) || !ctx.p.loop) return null;
+  const span = ctx.p.locs!.loop!;
+  return { line: span.line, startCol: Math.max(0, span.startCol - 1), endCol: span.endCol, text: "" };
+}
+
+export function setFade(ctx: PlacementCtx, dir: "in" | "out", seconds: number): Edit | null {
+  if (!clipEditable(ctx)) return null;
+  const text = `${dir} ${fmtNum(seconds)}`;
+  const locs = ctx.p.locs!;
+  if (locs.fade) return spanToEdit(locs.fade, text);
+  return { line: locs.at.line, startCol: locs.at.endCol, endCol: locs.at.endCol, text: ` fade ${text}` };
+}
