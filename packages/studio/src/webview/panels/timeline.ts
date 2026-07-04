@@ -31,6 +31,12 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   // ctrl-wheel / async asset-load renders reuse the same text and must keep the lock.
   let pendingEdit = false;
   let pendingText = "";
+  // Move/duplicate destination of the last posted gesture. Placements are sorted by atBeat, so a
+  // reordering move leaves an index-based selection on a SIBLING after the round-trip; when the
+  // unlock render arrives, re-target `sel` to the placement nearest this beat — but only while the
+  // selection is still the exact object the gesture posted against (a click meanwhile wins).
+  let pendingSelBeat: number | null = null;
+  let pendingSelRef: { lane: string; idx: number } | null = null;
   // In-flight pointer drag. pointer-move only mutates inline styles (preview); the ONE edit is
   // computed and posted on pointer-up. `moved` flips once travel exceeds the 4px click threshold.
   interface DragState {
@@ -85,7 +91,8 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // the debounced round-trip render carries the edited text (new model → safe to unlock), while
     // zoom / mute-solo / ctrl-wheel / async asset-load renders reuse the pre-edit text and must
     // keep the lock so a second gesture can't recompute against still-stale spans.
-    if (pendingEdit && studio.text() !== pendingText) pendingEdit = false;
+    const unlocked = pendingEdit && studio.text() !== pendingText;
+    if (unlocked) pendingEdit = false;
     const m = currentModel();
     // Null model = no prior good view (empty/unparseable from the start); zero lanes = a valid but
     // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
@@ -96,6 +103,22 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     if (sel) {
       const selLane = m.lanes.find((l) => l.name === sel!.lane);
       if (!selLane || sel.idx >= selLane.placements.length) sel = null;
+    }
+    // The round-trip after a move/dup re-sorts placements; follow the gesture to its destination
+    // beat so the highlight (and the next keyboard nudge) stays on the block the user moved.
+    if (unlocked) {
+      if (pendingSelBeat != null && sel !== null && sel === pendingSelRef) {
+        const selLane = m.lanes.find((l) => l.name === sel!.lane);
+        if (selLane && selLane.placements.length > 0) {
+          let best = 0;
+          selLane.placements.forEach((pp, i) => {
+            if (Math.abs(pp.atBeat - pendingSelBeat!) < Math.abs(selLane.placements[best].atBeat - pendingSelBeat!)) best = i;
+          });
+          sel = { lane: sel.lane, idx: best };
+        }
+      }
+      pendingSelBeat = null;
+      pendingSelRef = null;
     }
     const scroller = el.querySelector(".tl-scroll") as HTMLElement | null;
     const keepScroll = scroller ? scroller.scrollLeft : 0;
@@ -189,6 +212,11 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   // never round-trip and the lock would stick permanently. Returns whether the edit was posted.
   function postEdit(edit: Edit | null): boolean {
     if (!edit || !opts.onEdit) return false;
+    // Enforce one in-flight edit at the choke point, not just at the entry checks: keydown and
+    // pointerdown each test the lock on ENTRY, which misses the interleave where a drag starts
+    // unlocked and a keyboard gesture posts mid-drag — the pointer-up commit was computed against
+    // pre-edit line numbers and would land on the wrong (shifted) line after the first edit applies.
+    if (pendingEdit) return false;
     const curText = studio.text();
     if (applyEdit(curText, edit) === curText) return false;
     pendingEdit = true;                                         // one edit per round-trip; released in render()
@@ -267,10 +295,11 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     const unit = snapUnit(pxPerBeat);
     let edit: Edit | null = null;
     let isDelete = false;
+    let targetBeat: number | null = null;                       // move/dup destination, for sel re-targeting
     if (e.key === "Delete" || e.key === "Backspace") { edit = deletePlacement(ctx); isDelete = true; }
-    else if (e.key === "ArrowLeft") edit = movePlacement(ctx, Math.max(0, p.atBeat - unit));
-    else if (e.key === "ArrowRight") edit = movePlacement(ctx, p.atBeat + unit);
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") edit = duplicatePlacement(ctx, p.atBeat + p.lengthBeats);
+    else if (e.key === "ArrowLeft") { targetBeat = Math.max(0, p.atBeat - unit); edit = movePlacement(ctx, targetBeat); }
+    else if (e.key === "ArrowRight") { targetBeat = p.atBeat + unit; edit = movePlacement(ctx, targetBeat); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { targetBeat = p.atBeat + p.lengthBeats; edit = duplicatePlacement(ctx, targetBeat); }
     else return;
     e.preventDefault();
     // Null gestures (e.g. default-form) and byte-identical no-ops post nothing and keep `sel`.
@@ -278,6 +307,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // The selected placement is being deleted; drop `sel` now so a follow-up Delete can't re-target
     // the sibling that shifts into this index (render()'s clamp only fires when idx goes out of range).
     if (isDelete) sel = null;
+    else if (targetBeat != null) { pendingSelBeat = targetBeat; pendingSelRef = sel; }
   });
 
   // ---- Pointer drags: body move / Alt-duplicate / trim & loop edges / fade handles. ----
@@ -300,7 +330,18 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     };
     window.addEventListener("pointermove", onDragMove);
     window.addEventListener("pointerup", onDragUp);
+    window.addEventListener("pointercancel", onDragCancel);
   });
+
+  // A canceled pointer (browser gesture takeover, pointer released outside the window) never fires
+  // pointerup — without this the drag state and preview styles dangle until the next pointerdown.
+  // Discard the drag without committing anything; render() restores the true geometry.
+  function onDragCancel(): void {
+    window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragUp);
+    window.removeEventListener("pointercancel", onDragCancel);
+    if (drag) { drag = null; render(); }
+  }
 
   // NOTE: handlers read only clientX/altKey (MouseEvent fields) — jsdom has no PointerEvent, and the
   // tests dispatch plain MouseEvents under pointer-event names.
@@ -327,6 +368,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   function onDragUp(e: MouseEvent): void {
     window.removeEventListener("pointermove", onDragMove);
     window.removeEventListener("pointerup", onDragUp);
+    window.removeEventListener("pointercancel", onDragCancel);
     const d = drag;
     drag = null;
     if (!d) return;
@@ -344,8 +386,9 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     const noSnap = e.altKey;
     const snap = (b: number): number => (noSnap ? Math.max(0, b) : snapBeat(b, unit));
     let edit: Edit | null = null;
-    if (d.kind === "move") edit = movePlacement(ctx, snap(p.atBeat + dxBeats));
-    else if (d.kind === "dup") edit = duplicatePlacement(ctx, snap(p.atBeat + dxBeats));
+    let targetBeat: number | null = null;                       // move/dup destination, for sel re-targeting
+    if (d.kind === "move") { targetBeat = snap(p.atBeat + dxBeats); edit = movePlacement(ctx, targetBeat); }
+    else if (d.kind === "dup") { targetBeat = snap(p.atBeat + dxBeats); edit = duplicatePlacement(ctx, targetBeat); }
     else if (d.kind === "trim-l") {
       // setTrim is deliberately unguarded — the caller owns clamping. Clamp BOTH before and after
       // snapping so the snap can't re-create an inverted/degenerate window (start > end − MIN).
@@ -356,9 +399,11 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       if (p.loop) {
         // Loop length isn't stored in text (it runs to the next placement or song end), so the right
         // edge of a looping block only supports pulling the cut-point back inside one body window,
-        // which drops the `loop` flag. Growing it is a no-op.
+        // which drops the `loop` flag. Growing it is a no-op — dxBeats must be leftward: a loop
+        // gap-capped by an adjacent placement can already sit under one window (lengthBeats <
+        // winLen), and without the sign check a small rightward GROW drag would drop its loop flag.
         const winLen = (p.trim?.endBeat ?? p.bodyBeats) - (p.trim?.startBeat ?? 0);
-        if (p.lengthBeats + dxBeats <= winLen) edit = removeLoop(ctx);
+        if (dxBeats < 0 && p.lengthBeats + dxBeats <= winLen) edit = removeLoop(ctx);
       } else {
         // Bounds are in FULL-SOURCE beats: p.bodyBeats is the trim WINDOW length, so a trimmed
         // placement (start > 0) needs the real source length or shrinking would read as "past end".
@@ -384,7 +429,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     }
     render();                                                   // drop the preview styles; the edit lands via the round-trip
     el.focus();                                                 // keep keydowns flowing to the stable root
-    postEdit(edit);
+    if (postEdit(edit) && targetBeat != null) { pendingSelBeat = targetBeat; pendingSelRef = sel; }
   }
 
   return {

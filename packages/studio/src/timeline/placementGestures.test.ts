@@ -117,6 +117,35 @@ describe("duplicatePlacement", () => {
     expect(out).toBe(['bpm 120', 'layer d = "d.track"', '  at 0 gain -6', '  at 8 gain -6'].join("\n") + "\n");
     assertRoundTrip(out);
   });
+  it("inline pan moves to a mix block on inline→block conversion (pan is illegal on at-lines)", () => {
+    const IP = ['bpm 120', 'layer vox = clip "v.wav" at 4 pan 0.5'].join("\n") + "\n";
+    const out = applyEdit(IP, duplicatePlacement(ctxFor(IP, 0, 0), 12)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 4', '  at 12', 'mix', '  vox pan 0.5'].join("\n") + "\n");
+    assertRoundTrip(out);
+    const { spec } = parseProject(out);
+    expect(spec!.layers[0].pan).toBe(0.5); // the value survives, not just the parse
+  });
+  it("a mix-block pan is NOT re-emitted (the surviving mix block already carries it)", () => {
+    const MP = ['bpm 120', 'layer vox = clip "v.wav" at 4', 'mix', '  vox pan -0.25'].join("\n") + "\n";
+    const out = applyEdit(MP, duplicatePlacement(ctxFor(MP, 0, 0), 12)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 4', '  at 12', 'mix', '  vox pan -0.25'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("explicit inline `gain 0` survives the conversion (presence, not value, drives the fold)", () => {
+    const G0 = ['bpm 120', 'layer vox = clip "v.wav" at 4 gain 0'].join("\n") + "\n";
+    const out = applyEdit(G0, duplicatePlacement(ctxFor(G0, 0, 0), 12)!);
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 4 gain 0', '  at 12 gain 0'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("gestures are null when the layer has no source line (parsed without source locs)", () => {
+    const { spec, errors } = parseProject(BARE); // no {source:true} → no locs anywhere
+    expect(errors).toEqual([]);
+    const m = deriveTimelineModel(spec!, asset);
+    const ctx = { lane: m.lanes[0], p: m.lanes[0].placements[0], bpm: m.bpm };
+    expect(m.lanes[0].line).toBeNull();
+    expect(movePlacement(ctx, 4)).toBeNull();
+    expect(duplicatePlacement(ctx, 4)).toBeNull();
+  });
 });
 
 describe("formOf", () => {
@@ -155,6 +184,24 @@ describe("setTrim", () => {
     const out = applyEdit(PLAIN, setTrim(ctxFor(PLAIN, 0, 0), 1, 4)!);
     expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 1 4'].join("\n") + "\n");
     assertRoundTrip(out);
+  });
+  it("inline form: inserts trim on the layer line after the at value", () => {
+    const out = applyEdit(INLINE, setTrim(ctxFor(INLINE, 0, 0), 1, 3)!);
+    // inline gain routes to the lane (no locs.gain), so the anchor is the at value.
+    expect(out).toBe(['bpm 120', 'layer vox = clip "v.wav" at 4 trim 1 3 gain -3'].join("\n") + "\n");
+    assertRoundTrip(out);
+  });
+  it("inserts keep the canonical order at gain trim fade loop", () => {
+    const G = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 gain -3'].join("\n") + "\n";
+    const a = applyEdit(G, setTrim(ctxFor(G, 0, 0), 1, 3)!);
+    expect(a).toContain("  at 0 gain -3 trim 1 3");
+    const T = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 1 3'].join("\n") + "\n";
+    const b = applyEdit(T, setFade(ctxFor(T, 0, 0), "in", 0.2)!);
+    expect(b).toContain("  at 0 trim 1 3 fade in 0.2");
+    const F = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 fade in 0.2'].join("\n") + "\n";
+    const c = applyEdit(F, insertLoop(ctxFor(F, 0, 0))!);
+    expect(c).toContain("  at 0 fade in 0.2 loop");
+    [a, b, c].forEach(assertRoundTrip);
   });
   it("null on note lanes and default placements", () => {
     expect(setTrim(ctxFor(BARE, 0, 0), 0, 4)).toBeNull();

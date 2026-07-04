@@ -355,4 +355,60 @@ describe("drags", () => {
     expect(b.querySelector(".tl-eh")).toBeNull();
     expect(b.querySelector(".tl-fh")).toBeNull();
   });
+  it("a keyboard gesture posted mid-drag blocks the drag commit (one edit per round-trip)", () => {
+    // The entry checks (keydown/pointerdown) each test the lock, but a drag STARTED unlocked can
+    // interleave with a keyboard post; the pointer-up commit was computed against pre-edit line
+    // numbers and would land on a shifted line. postEdit itself must refuse while locked.
+    const { el, onEdit } = mount();
+    block(el, "vox", 0).dispatchEvent(new MouseEvent("click", { bubbles: true }));       // sel = block 0
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, bubbles: true }));
+    key(el, "Delete");                                     // posts block 0's delete, takes the lock
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 100, bubbles: true }));
+    expect(onEdit).toHaveBeenCalledTimes(1);               // the drag's commit must NOT post
+  });
+  it("a rightward (grow) drag on a gap-capped loop keeps the loop flag", () => {
+    // lengthBeats is capped to the gap (2) while the body window is 4; without the direction check
+    // the grow drag still satisfies length+dx <= window and spuriously removes the loop.
+    const SBC = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop', '  at 2'].join("\n") + "\n";
+    const { el, onEdit } = mount(SBC);
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 48, 72);        // +1 beat, rightward
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+  it("pointercancel discards the drag without posting and re-arms gestures", () => {
+    const { el, onEdit } = mount();
+    block(el, "vox", 0).dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 100, bubbles: true }));  // stale up after cancel
+    expect(onEdit).not.toHaveBeenCalled();
+    drag(block(el, "vox", 0), 0, 100);                     // a fresh drag still commits
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+  it("selection follows the moved placement across the round-trip reorder", () => {
+    const { el, tl, onEdit, studio } = mount();            // placements at 0 and at 8
+    drag(block(el, "vox", 0), 0, 240);                     // at 0 → at 10, past its sibling
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    studio.setText(applyEdit(SB, onEdit.mock.calls[0][0]));
+    tl.render();                                           // round-trip: placements re-sort, moved block is now idx 1
+    const selEl = el.querySelector(".tl-block.sel") as HTMLElement;
+    expect(selEl.dataset.idx).toBe("1");                   // still the dragged block (at 10), not the sibling (at 8)
+  });
+  it("a click during the pending round-trip wins over gesture re-targeting", async () => {
+    // Re-targeting only applies while the selection is still the exact object the gesture posted
+    // against; a click meanwhile (here: another lane) must win. bass has a placement near the
+    // gesture's destination beat (12 ≈ 10), so a wrongly-applied retarget would visibly move sel.
+    const TWO = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0', '  at 8',
+      'layer bass = clip "v.wav"', '  at 0', '  at 12'].join("\n") + "\n";
+    const { el, tl, onEdit, studio } = mount(TWO);
+    drag(block(el, "vox", 0), 0, 240);                     // vox at 0 → at 10 (posts, locks)
+    await new Promise((r) => setTimeout(r, 0));            // the drag's one-shot click suppression expires
+    block(el, "bass", 0).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    studio.setText(applyEdit(TWO, onEdit.mock.calls[0][0]));
+    tl.render();                                           // unlock: retarget must be skipped
+    const selEl = el.querySelector(".tl-block.sel") as HTMLElement;
+    expect((selEl.closest(".tl-lane") as HTMLElement).dataset.lane).toBe("bass");
+    expect(selEl.dataset.idx).toBe("0");                   // not re-targeted to bass's at-12 block
+  });
 });

@@ -1,8 +1,8 @@
 // packages/studio/src/index.ts
 export { createStudio } from "./studio";
 export type { Studio, StudioOptions } from "./studio";
-export type { TextEdit, LineInsert, Edit } from "./edit/edits";
-export { applyEdit, spanToEdit, isLineInsert } from "./edit/edits";
+export type { TextEdit, LineInsert, LineDelete, Edit } from "./edit/edits";
+export { applyEdit, spanToEdit, isLineInsert, isLineDelete } from "./edit/edits";
 export { createProjectStudio } from "./project/projectStudio";
 export type { ProjectStudio, ProjectStudioOptions } from "./project/projectStudio";
 export { deriveProjectModel, serializeProject } from "./project/projectModel";

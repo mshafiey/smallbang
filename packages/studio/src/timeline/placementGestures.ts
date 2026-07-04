@@ -62,12 +62,19 @@ export function duplicatePlacement(ctx: PlacementCtx, newAtBeat: number): Edit |
   // lane's gain back into the placement so an inline gain isn't dropped when materialized as a block line.
   // But ONLY when the gain is genuinely inline: inline gain and mix gain share `layer.gain`, and a mix
   // block survives this conversion — folding a mix gain would double-count it (mix + folded placement).
-  const inlineGain = !lane.gainFromMix && lane.gainDb !== 0 ? lane.gainDb : null;
+  const inlineGain = !lane.gainFromMix && lane.gainExplicit ? lane.gainDb : null;
   const gainDb = p.gainDb ?? inlineGain;
   const inlineCtx: PlacementCtx = { ...ctx, p: { ...p, gainDb } };
   const original = placementLine(inlineCtx, fmtAt(ctx, p.atBeat));
   const copy = placementLine(inlineCtx, fmtAt(ctx, newAtBeat));
-  return { line: lane.line, startCol: 0, endCol: Number.MAX_SAFE_INTEGER, text: `${bareLayerLine(lane)}\n${original}\n${copy}` } as TextEdit;
+  // Inline `pan` also routes to the lane, but unlike gain it is ILLEGAL on block at-lines, and the
+  // bare layer line ignores trailing options (the parser only scans them after an `at`) — the only
+  // legal home left is a mix block, appended inside this same one-line TextEdit. Safe: the next
+  // non-blank line after the rewrite is guaranteed non-indented (an indented line here was already
+  // a parse error under the inline form), so the appended block can't capture foreign lines. When
+  // the pan already comes FROM a mix block, that block survives the rewrite — emit nothing.
+  const panBlock = !lane.panFromMix && lane.panExplicit ? `\nmix\n  ${lane.name} pan ${fmtNum(lane.pan)}` : "";
+  return { line: lane.line, startCol: 0, endCol: Number.MAX_SAFE_INTEGER, text: `${bareLayerLine(lane)}\n${original}\n${copy}${panBlock}` } as TextEdit;
 }
 
 export const MIN_TRIM_BEATS = 0.25;
@@ -76,10 +83,14 @@ function clipEditable(ctx: PlacementCtx): boolean {
   return ctx.lane.kind === "clip" && formOf(ctx.lane, ctx.p) !== "default";
 }
 
-// Insert point for a new param: right after the trim span if present, else after the at value token.
-function appendAfter(ctx: PlacementCtx): { line: number; col: number } {
+// Insert point for a new param, keeping the canonical order `at gain trim fade loop`: anchor to
+// the end of the last existing param that canonically precedes the one being inserted. The parser
+// is order-independent, so this is purely about emitting tidy text.
+function appendAfter(ctx: PlacementCtx, inserting: "trim" | "fade" | "loop"): { line: number; col: number } {
   const locs = ctx.p.locs!;
-  const anchor = locs.trim ?? locs.at;
+  const anchor = (inserting === "loop" ? locs.fade : undefined)
+    ?? (inserting !== "trim" ? locs.trim : undefined)
+    ?? locs.gain ?? locs.at;
   return { line: anchor.line, col: anchor.endCol };
 }
 
@@ -88,12 +99,13 @@ export function setTrim(ctx: PlacementCtx, startBeat: number, endBeat: number): 
   const text = `${fmtNum(startBeat)} ${fmtNum(endBeat)}`;
   const locs = ctx.p.locs!;
   if (locs.trim) return spanToEdit(locs.trim, text);
-  return { line: locs.at.line, startCol: locs.at.endCol, endCol: locs.at.endCol, text: ` trim ${text}` };
+  const at = appendAfter(ctx, "trim");
+  return { line: at.line, startCol: at.col, endCol: at.col, text: ` trim ${text}` };
 }
 
 export function insertLoop(ctx: PlacementCtx): Edit | null {
   if (!clipEditable(ctx) || ctx.p.loop) return null;
-  const at = appendAfter(ctx);
+  const at = appendAfter(ctx, "loop");
   return { line: at.line, startCol: at.col, endCol: at.col, text: " loop" };
 }
 
@@ -108,5 +120,6 @@ export function setFade(ctx: PlacementCtx, dir: "in" | "out", seconds: number): 
   const text = `${dir} ${fmtNum(seconds)}`;
   const locs = ctx.p.locs!;
   if (locs.fade) return spanToEdit(locs.fade, text);
-  return { line: locs.at.line, startCol: locs.at.endCol, endCol: locs.at.endCol, text: ` fade ${text}` };
+  const at = appendAfter(ctx, "fade");
+  return { line: at.line, startCol: at.col, endCol: at.col, text: ` fade ${text}` };
 }

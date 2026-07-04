@@ -80,6 +80,14 @@ describe("deriveTimelineModel", () => {
     const none = model([`bpm 120`, `layer v = clip "v.wav"`].join("\n"), { "v.wav": clipOk(1) });
     expect(none.lanes[0]).toMatchObject({ gainDb: 0, gainFromMix: false });
   });
+  it("explicit-presence flags separate written gain/pan 0 from absent, and mix pan from inline", () => {
+    const zero = model([`bpm 120`, `layer v = clip "v.wav" at 0 gain 0 pan 0`].join("\n"), { "v.wav": clipOk(1) });
+    expect(zero.lanes[0]).toMatchObject({ gainDb: 0, gainExplicit: true, pan: 0, panExplicit: true, panFromMix: false });
+    const none = model([`bpm 120`, `layer v = clip "v.wav"`].join("\n"), { "v.wav": clipOk(1) });
+    expect(none.lanes[0]).toMatchObject({ gainExplicit: false, panExplicit: false, panFromMix: false });
+    const mixPan = model([`bpm 120`, `layer v = clip "v.wav"`, `mix`, `  v pan 0.5`].join("\n"), { "v.wav": clipOk(1) });
+    expect(mixPan.lanes[0]).toMatchObject({ pan: 0.5, panExplicit: true, panFromMix: true });
+  });
   it("records atIsSeconds and the layer line", () => {
     const text = ["bpm 120", `layer vox = clip "v.wav"`, "  at 4s", `layer d = "d.track"`].join("\n");
     const { spec } = parseProject(text, { source: true });
