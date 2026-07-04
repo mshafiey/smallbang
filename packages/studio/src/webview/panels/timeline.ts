@@ -52,6 +52,16 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   let drag: DragState | null = null;
   let suppressClick = false;                                    // a drag's trailing click must not re-run selection
   el.classList.add("tl");
+  console.log("[smallbang-timeline] editing build active (Phase 3, ext 1.0.6)");
+  // On-screen pipeline status (build stamp + edit round-trip state + last JS error): lets a user
+  // report exactly what the panel is doing without opening developer tools.
+  let statusMsg = "editing v1.0.6";
+  function setStatus(s: string): void {
+    statusMsg = s;
+    const sp = el.querySelector(".tl-status");
+    if (sp) sp.textContent = s;
+  }
+  window.addEventListener("error", (e) => setStatus(`⚠ error: ${e.message}`));
   el.tabIndex = 0;                                              // stable focus target: survives innerHTML rebuilds
                                                                // (a per-render `.tl-scroll[tabindex]` is destroyed
                                                                // by render(), dropping focus to <body> in a real browser)
@@ -98,7 +108,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // zoom / mute-solo / ctrl-wheel / async asset-load renders reuse the pre-edit text and must
     // keep the lock so a second gesture can't recompute against still-stale spans.
     const unlocked = pendingEdit && studio.text() !== pendingText;
-    if (unlocked) { pendingEdit = false; clearTimeout(pendingTimer); console.log("[smallbang-timeline] round-trip landed, unlocked"); }
+    if (unlocked) { pendingEdit = false; clearTimeout(pendingTimer); console.log("[smallbang-timeline] round-trip landed, unlocked"); statusMsg = "✓ edit applied"; }
     const m = currentModel();
     // Null model = no prior good view (empty/unparseable from the start); zero lanes = a valid but
     // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
@@ -133,7 +143,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     const bars: string[] = [];
     for (let b = 0; b < contentBeats; b += 4) bars.push(`<span class="tl-bartick" style="left:${b * pxPerBeat}px">${b / 4 + 1}</span>`);
     el.innerHTML =
-      `<div class="tl-bar"><button data-zout title="zoom out">−</button><button data-zin title="zoom in">+</button><span class="tl-zoomlabel">${Math.round(pxPerBeat)} px/beat</span></div>` +
+      `<div class="tl-bar"><button data-zout title="zoom out">−</button><button data-zin title="zoom in">+</button><span class="tl-zoomlabel">${Math.round(pxPerBeat)} px/beat</span><span class="tl-status">${esc(statusMsg)}</span></div>` +
       `<div class="tl-main"><div class="tl-heads"><div class="tl-corner"></div>` +
       m.lanes.map((l, i) => headHTML(l, i, m.lanes.length)).join("") +
       `</div><div class="tl-scroll"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
@@ -231,10 +241,12 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     pendingTimer = setTimeout(() => {
       if (!pendingEdit) return;
       console.log("[smallbang-timeline] edit round-trip timed out — unlocking (was the edit applied?)");
+      setStatus("⚠ editor did not respond — unlocked");
       pendingEdit = false;
       render();
     }, 1500);
     console.log("[smallbang-timeline] posted edit", JSON.stringify(edit));
+    setStatus("✎ waiting for editor…");
     opts.onEdit(edit);
     return true;
   }
