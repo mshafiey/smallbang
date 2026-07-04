@@ -55,7 +55,8 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   console.log("[smallbang-timeline] editing build active (Phase 3, ext 1.0.6)");
   // On-screen pipeline status (build stamp + edit round-trip state + last JS error): lets a user
   // report exactly what the panel is doing without opening developer tools.
-  let statusMsg = "editing v1.0.6";
+  const IDLE_STATUS = "editing v1.0.6";
+  let statusMsg = IDLE_STATUS;
   function setStatus(s: string): void {
     statusMsg = s;
     const sp = el.querySelector(".tl-status");
@@ -370,7 +371,14 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     window.removeEventListener("pointermove", onDragMove);
     window.removeEventListener("pointerup", onDragUp);
     window.removeEventListener("pointercancel", onDragCancel);
-    if (drag) { drag = null; render(); }
+    if (drag) {
+      drag = null;
+      // The drag readout ("move → at 12" …) previewed a gesture that is now discarded — put the
+      // status back so it doesn't keep implying an edit. A round-trip already in flight keeps its
+      // truthful "waiting" message instead.
+      setStatus(pendingEdit ? "✎ waiting for editor…" : IDLE_STATUS);
+      render();
+    }
   }
 
   // NOTE: handlers read only clientX/altKey (MouseEvent fields) — jsdom has no PointerEvent, and the
@@ -479,7 +487,12 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     }
     render();                                                   // drop the preview styles; the edit lands via the round-trip
     el.focus();                                                 // keep keydowns flowing to the stable root
-    if (postEdit(edit) && targetBeat != null) { pendingSelBeat = targetBeat; pendingSelRef = sel; }
+    const posted = postEdit(edit);
+    if (posted && targetBeat != null) { pendingSelBeat = targetBeat; pendingSelRef = sel; }
+    // Nothing posted (no-op gesture, byte-identical text, or the lock ate it): the drag readout
+    // ("trim end → 5" …) would otherwise stay on screen forever, implying an edit that never
+    // happened. Restore the truthful state — "waiting" if another edit is still in flight.
+    if (!posted) setStatus(pendingEdit ? "✎ waiting for editor…" : IDLE_STATUS);
   }
 
   return {

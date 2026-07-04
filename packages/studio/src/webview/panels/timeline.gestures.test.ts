@@ -412,3 +412,62 @@ describe("drags", () => {
     expect(selEl.dataset.idx).toBe("0");                   // not re-targeted to bass's at-12 block
   });
 });
+
+const status = (el: HTMLElement) => (el.querySelector(".tl-status") as HTMLElement).textContent;
+
+describe("edit-lock watchdog + status readout", () => {
+  it("a lost round-trip unlocks after the watchdog fires; gestures work again and the status says so", () => {
+    // Regression for the "bricked gestures" bug the watchdog exists to fix: an edit posts, the
+    // editor never responds (no text round-trip), and without the timer every later gesture is
+    // eaten by the lock until the panel is closed. After 1.5s the lock must fail open.
+    vi.useFakeTimers();
+    try {
+      const { el, onEdit } = mount();
+      block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      key(el, "ArrowRight");                               // posts, locks
+      expect(onEdit).toHaveBeenCalledTimes(1);
+      expect(status(el)).toBe("✎ waiting for editor…");
+      key(el, "ArrowRight");                               // still locked → eaten
+      expect(onEdit).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1500);                        // no round-trip ever arrives
+      expect(status(el)).toBe("⚠ editor did not respond — unlocked");
+      key(el, "ArrowRight");                               // fail-open: gestures are live again
+      expect(onEdit).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a round-trip that lands in time disarms the watchdog (no spurious timeout warning later)", () => {
+    vi.useFakeTimers();
+    try {
+      const { el, tl, onEdit, studio } = mount();
+      block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      key(el, "ArrowRight");
+      studio.setText(applyEdit(SB, onEdit.mock.calls[0][0]));
+      tl.render();                                         // round-trip lands → unlock + disarm
+      expect(status(el)).toBe("✓ edit applied");
+      vi.advanceTimersByTime(1500);                        // stale timer must NOT fire a warning
+      expect(status(el)).toBe("✓ edit applied");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a no-op drag resets the live readout instead of leaving it on screen", () => {
+    // Regression: growing a looping block's right edge posts nothing, but onDragMove already wrote
+    // "trim end → …" into the status. It must not stay there implying an edit that never happened.
+    const SBL = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop'].join("\n") + "\n";
+    const { el, onEdit } = mount(SBL);
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 96, 200);       // rightward grow → documented no-op
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(status(el)).toMatch(/^editing /);               // back to the idle build stamp
+  });
+  it("a cancelled drag resets the live readout too", () => {
+    const { el, onEdit } = mount();
+    block(el, "vox", 0).dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, bubbles: true }));
+    expect(status(el)).toMatch(/^move → /);                // live readout during the drag
+    window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(status(el)).toMatch(/^editing /);
+  });
+});
