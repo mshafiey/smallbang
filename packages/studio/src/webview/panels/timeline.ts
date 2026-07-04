@@ -7,7 +7,7 @@ import { snapUnit, snapBeat } from "../../timeline/snap";
 import { applyEdit, type Edit } from "../../edit/edits";
 
 export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
-export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void }
+export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void; onSeek?: (beat: number) => void }
 export interface Timeline { render(): void; setPlayheadBeat(beat: number | null): void }
 
 const LANE_H = 56, RULER_H = 22, MIN_PPB = 4, MAX_PPB = 200, ZOOM_STEP = 1.25;
@@ -266,6 +266,17 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // (selection for sub-threshold drags, edit+selection for real ones) the trailing click must not
     // re-select/re-render/re-focus. One-shot flag, also cleared on the next tick.
     if (suppressClick) { suppressClick = false; return; }
+    const ruler = (e.target as HTMLElement).closest(".tl-ruler") as HTMLElement | null;
+    if (ruler) {                                                // click the ruler → seek / set start
+      const rect = ruler.getBoundingClientRect();               // ruler spans the full beat width, so
+      const raw = Math.max(0, (e.clientX - rect.left) / pxPerBeat); // scroll offset is already baked in
+      const beat = e.altKey ? raw : snapBeat(raw, snapUnit(pxPerBeat));
+      playheadBeat = beat;                                      // optimistic: the engine's pos feed
+      const ph = el.querySelector(".tl-playhead") as HTMLElement | null; // overwrites within ~23ms
+      if (ph) { ph.hidden = false; ph.style.left = `${beat * pxPerBeat}px`; }
+      opts.onSeek?.(beat);
+      return;
+    }
     const blk = (e.target as HTMLElement).closest(".tl-block") as HTMLElement | null;
     if (blk) {                                                  // click a block → select it
       const laneName = (blk.closest(".tl-lane") as HTMLElement | null)?.dataset.lane;

@@ -317,4 +317,33 @@ describe("live rebuild + swap", () => {
       expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });
+
+  it("ruler click while playing → engine.seek at the right sample position", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      const ruler = root.querySelector("#project-panel .tl-ruler") as HTMLElement;
+      expect(ruler).toBeTruthy();
+      ruler.dispatchEvent(new MouseEvent("click", { clientX: 96, bubbles: true })); // 4 beats @24ppb
+      // 4 beats @120bpm = 2s @44100 = 88200 samples
+      expect(eng.calls.at(-1)).toEqual(["seek", 88200]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("ruler click while stopped sets the start point; the next Play starts from it", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+      f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB });
+      const ruler = root.querySelector("#project-panel .tl-ruler") as HTMLElement;
+      ruler.dispatchEvent(new MouseEvent("click", { clientX: 96, bubbles: true }));
+      expect(eng.calls.some((c) => c[0] === "seek")).toBe(false);   // stopped: no live seek
+      (root.querySelector("#play") as HTMLButtonElement).click();
+      f.send(bundle());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eng.calls.find((c) => c[0] === "play")![1]).toBe(88200);
+    } finally { vi.useRealTimers(); }
+  });
 });

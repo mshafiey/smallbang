@@ -8,7 +8,7 @@ import type { Edit } from "../../edit/edits";
 
 export function mountProjectPanel(
   el: HTMLElement, studio: ProjectStudio, bridge: PanelBridge,
-  opts: { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void } = {},
+  opts: { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void; onSeek?: (beat: number) => void } = {},
 ): { render(): void; setPlayheadBeat(beat: number | null): void; fileChanged(rel: string): void } {
   const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let renderToken = 0;

@@ -140,6 +140,14 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   const projectPanel = mountProjectPanel($("#project-panel"), projectStudio, bridge, {
     onAudition: (a) => { audition = a; applyProjectMix(); },
     onEdit: (edit) => { if (docId) host.post({ type: "edit", docId, edit }); },
+    onSeek: (beat) => {
+      if (playing && kind === "project" && playingBpm != null && engine) {
+        engine.seek(Math.round(beat * (60 / playingBpm) * engine.sampleRate));
+      } else {
+        startAtBeat = beat;                    // remembered for the next Play
+        projectPanel.setPlayheadBeat(beat);    // park the line where playback will start
+      }
+    },
   });
 
   let activeTab = "grid";
@@ -190,6 +198,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   const REBUILD_DEBOUNCE_MS = 250;
   let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
   let playingDocId = "";          // the .sb whose bundle is loaded; "" when stopped
+  let startAtBeat = 0;   // play-from-here start point chosen while stopped (ruler click)
   let playingFingerprint = "";    // structure of the playing text; updated when a swap LANDS,
                                   // so a lost rebuild request self-heals on the next text push
   let lastIr: SongIR | undefined;
@@ -247,7 +256,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       $("#step").textContent = `playing ${total} layer(s)`;
       e.loadProject(baked.layerLoads, baked.bakedClips, b.master, baked.projectEnd);
       applyProjectMix();
-      await e.play();
+      await e.play(startAtBeat > 0 ? Math.round(startAtBeat * (60 / b.bpm) * e.sampleRate) : 0);
     } catch (err) {
       playing = false;
       engine = undefined;

@@ -117,7 +117,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .tl-ms.on{background:var(--accent,#e8b339);color:#000}
 .tl-scroll{flex:1;overflow-x:auto;overflow-y:hidden;position:relative}
 .tl-canvas{position:relative}
-.tl-ruler{height:22px;border-bottom:1px solid var(--line);position:relative;background:var(--panel)}
+.tl-ruler{height:22px;border-bottom:1px solid var(--line);position:relative;background:var(--panel);cursor:pointer}
 .tl-bartick{position:absolute;top:3px;font-size:10px;opacity:.6;border-left:1px solid var(--line);padding-left:3px;height:100%}
 .tl-lane{position:relative;border-bottom:1px solid var(--line)}
 .tl-lane:nth-of-type(even){background:rgba(255,255,255,.03)}

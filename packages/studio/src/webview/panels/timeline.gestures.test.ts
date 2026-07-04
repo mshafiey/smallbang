@@ -20,12 +20,13 @@ const fakeStudio = (text = SB) => {
 
 function mount(text = SB) {
   const onEdit = vi.fn();
+  const onSeek = vi.fn();
   const el = document.createElement("div");
   document.body.appendChild(el);
   const studio = fakeStudio(text);
-  const tl = mountTimeline(el, studio, fakeAssets() as any, { onEdit });
+  const tl = mountTimeline(el, studio, fakeAssets() as any, { onEdit, onSeek });
   tl.render();
-  return { el, tl, onEdit, studio };
+  return { el, tl, onEdit, onSeek, studio };
 }
 const block = (el: HTMLElement, lane: string, idx: number) =>
   el.querySelector(`.tl-lane[data-lane="${lane}"] .tl-block[data-idx="${idx}"]`) as HTMLElement;
@@ -469,5 +470,31 @@ describe("edit-lock watchdog + status readout", () => {
     window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
     expect(onEdit).not.toHaveBeenCalled();
     expect(status(el)).toMatch(/^editing /);
+  });
+});
+
+describe("ruler seek", () => {
+  it("clicking the ruler reports the snapped beat and moves the playhead optimistically", () => {
+    const { el, onSeek } = mount();
+    const ruler = el.querySelector(".tl-ruler") as HTMLElement;
+    // jsdom rects are all-zero, so clientX maps 1:1 to ruler-local px. 100px @ 24px/beat ≈ 4.17 → snaps to 4.
+    ruler.dispatchEvent(new MouseEvent("click", { clientX: 100, bubbles: true }));
+    expect(onSeek).toHaveBeenCalledWith(4);
+    expect((el.querySelector(".tl-playhead") as HTMLElement).style.left).toBe(`${4 * 24}px`);
+    expect((el.querySelector(".tl-playhead") as HTMLElement).hidden).toBe(false);
+  });
+  it("Alt-click seeks unsnapped; clicks left of beat 0 clamp to 0", () => {
+    const { el, onSeek } = mount();
+    const ruler = el.querySelector(".tl-ruler") as HTMLElement;
+    ruler.dispatchEvent(new MouseEvent("click", { clientX: 100, altKey: true, bubbles: true }));
+    expect(onSeek.mock.calls[0][0]).toBeCloseTo(100 / 24, 5);
+    ruler.dispatchEvent(new MouseEvent("click", { clientX: -30, bubbles: true }));
+    expect(onSeek.mock.calls[1][0]).toBe(0);
+  });
+  it("a ruler click does not disturb the block selection", () => {
+    const { el } = mount();
+    block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    (el.querySelector(".tl-ruler") as HTMLElement).dispatchEvent(new MouseEvent("click", { clientX: 50, bubbles: true }));
+    expect(block(el, "vox", 1).classList.contains("sel")).toBe(true);
   });
 });
