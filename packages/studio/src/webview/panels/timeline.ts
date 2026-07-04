@@ -2,8 +2,8 @@ import { parseProject } from "smallbang";
 import type { ProjectStudio } from "../../project/projectStudio";
 import type { AssetStore } from "../../timeline/assetStore";
 import { deriveTimelineModel, type TimelineModel, type TimelineLane, type TimelinePlacement } from "../../timeline/timelineModel";
-import { movePlacement, deletePlacement, duplicatePlacement } from "../../timeline/placementGestures";
-import { snapUnit } from "../../timeline/snap";
+import { movePlacement, deletePlacement, duplicatePlacement, setTrim, insertLoop, removeLoop, setFade, formOf, MIN_TRIM_BEATS } from "../../timeline/placementGestures";
+import { snapUnit, snapBeat } from "../../timeline/snap";
 import { applyEdit, type Edit } from "../../edit/edits";
 
 export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
@@ -31,6 +31,14 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   // ctrl-wheel / async asset-load renders reuse the same text and must keep the lock.
   let pendingEdit = false;
   let pendingText = "";
+  // In-flight pointer drag. pointer-move only mutates inline styles (preview); the ONE edit is
+  // computed and posted on pointer-up. `moved` flips once travel exceeds the 4px click threshold.
+  interface DragState {
+    kind: "move" | "dup" | "trim-l" | "trim-r" | "fade-in" | "fade-out";
+    lane: string; idx: number; startX: number; el: HTMLElement; origLeft: number; origWidth: number; moved: boolean;
+  }
+  let drag: DragState | null = null;
+  let suppressClick = false;                                    // a drag's trailing click must not re-run selection
   el.classList.add("tl");
   el.tabIndex = 0;                                              // stable focus target: survives innerHTML rebuilds
                                                                // (a per-render `.tl-scroll[tabindex]` is destroyed
@@ -52,7 +60,13 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     const badge = p.gainDb != null ? `<span class="tl-gain">${gainStr}dB</span>` : "";
     const title = `${lane.file} · at ${p.atBeat}${p.loop ? " loop" : ""}${lane.status !== "ok" ? ` (${lane.status})` : ""}`;
     const canvasW = Math.min(MAX_CANVAS_PX, Math.ceil(width));
-    return `<div class="${cls}" data-idx="${idx}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${canvasW}" height="${LANE_H - 8}"></canvas>${fade}${badge}</div>`;
+    // Edge (trim/loop) and fade handles only where the gestures can emit: clip lanes with a real
+    // source line (setTrim/insertLoop/setFade bail on note lanes and default-form placements).
+    const editable = lane.kind === "clip" && formOf(lane, p) !== "default";
+    const handles = editable
+      ? `<div class="tl-eh l"></div><div class="tl-eh r"></div><div class="tl-fh in" title="fade in"></div><div class="tl-fh out" title="fade out"></div>`
+      : "";
+    return `<div class="${cls}" data-idx="${idx}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${canvasW}" height="${LANE_H - 8}"></canvas>${fade}${badge}${handles}</div>`;
   }
 
   function headHTML(l: TimelineLane, i: number, count: number): string {
@@ -169,12 +183,30 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     });
   }
 
+  // Single posting path for keyboard AND drag gestures. A gesture that produces byte-identical text
+  // (e.g. ArrowLeft on a placement already at 0, or a snapped drag back onto its own beat) must be a
+  // true no-op: don't post, don't lock, don't touch `sel` — otherwise a suppressed change event would
+  // never round-trip and the lock would stick permanently. Returns whether the edit was posted.
+  function postEdit(edit: Edit | null): boolean {
+    if (!edit || !opts.onEdit) return false;
+    const curText = studio.text();
+    if (applyEdit(curText, edit) === curText) return false;
+    pendingEdit = true;                                         // one edit per round-trip; released in render()
+    pendingText = curText;                                      // the text this edit was computed against
+    opts.onEdit(edit);
+    return true;
+  }
+
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.gain) studio.setGain(t.dataset.gain, Number(t.value));
     else if (t.dataset.pan) studio.setPan(t.dataset.pan, Number(t.value));
   });
   el.addEventListener("click", (e) => {
+    // A click always trails pointer-up; when the pointer-up path already handled this gesture
+    // (selection for sub-threshold drags, edit+selection for real ones) the trailing click must not
+    // re-select/re-render/re-focus. One-shot flag, also cleared on the next tick.
+    if (suppressClick) { suppressClick = false; return; }
     const blk = (e.target as HTMLElement).closest(".tl-block") as HTMLElement | null;
     if (blk) {                                                  // click a block → select it
       const laneName = (blk.closest(".tl-lane") as HTMLElement | null)?.dataset.lane;
@@ -241,19 +273,119 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") edit = duplicatePlacement(ctx, p.atBeat + p.lengthBeats);
     else return;
     e.preventDefault();
-    if (!edit) return;                                          // null gesture (e.g. default-form): no post
-    // A gesture that produces byte-identical text (e.g. ArrowLeft on a placement already at 0) must be
-    // a true no-op: don't post, don't lock, don't drop `sel`. Otherwise a suppressed change event would
-    // never round-trip and the lock would stick permanently.
-    const curText = studio.text();
-    if (applyEdit(curText, edit) === curText) return;
+    // Null gestures (e.g. default-form) and byte-identical no-ops post nothing and keep `sel`.
+    if (!postEdit(edit)) return;
     // The selected placement is being deleted; drop `sel` now so a follow-up Delete can't re-target
     // the sibling that shifts into this index (render()'s clamp only fires when idx goes out of range).
     if (isDelete) sel = null;
-    pendingEdit = true;                                         // one edit per round-trip; released in render()
-    pendingText = curText;                                      // the text this edit was computed against
-    opts.onEdit(edit);
   });
+
+  // ---- Pointer drags: body move / Alt-duplicate / trim & loop edges / fade handles. ----
+  // Same stale-span rules as keydown: never START a drag against an erroring studio (the visible
+  // model is the last good one — its spans are stale) or while an edit is pending its round-trip.
+  el.addEventListener("pointerdown", (e) => {
+    if (studio.hasError() || pendingEdit || !opts.onEdit) return; // click-select still works via the click handler
+    const t = e.target as HTMLElement;
+    const blockEl = t.closest(".tl-block") as HTMLElement | null;
+    const laneName = (t.closest(".tl-lane") as HTMLElement | null)?.dataset.lane;
+    if (!blockEl || laneName == null) return;
+    // Alt read #1 (pointer-DOWN): an alt-STARTED body drag is a duplicate-drag. Independent of the
+    // Alt read at pointer-up, which only controls snapping.
+    const kind = t.classList.contains("tl-eh") ? (t.classList.contains("l") ? "trim-l" : "trim-r")
+      : t.classList.contains("tl-fh") ? (t.classList.contains("in") ? "fade-in" : "fade-out")
+      : e.altKey ? "dup" : "move";
+    drag = {
+      kind, lane: laneName, idx: Number(blockEl.dataset.idx), startX: e.clientX,
+      el: blockEl, origLeft: parseFloat(blockEl.style.left), origWidth: parseFloat(blockEl.style.width), moved: false,
+    };
+    window.addEventListener("pointermove", onDragMove);
+    window.addEventListener("pointerup", onDragUp);
+  });
+
+  // NOTE: handlers read only clientX/altKey (MouseEvent fields) — jsdom has no PointerEvent, and the
+  // tests dispatch plain MouseEvents under pointer-event names.
+  function onDragMove(e: MouseEvent): void {
+    const d = drag;
+    if (!d) return;
+    const dx = e.clientX - d.startX;
+    if (Math.abs(dx) > 3) d.moved = true;                       // < 4px total travel = click
+    // A render mid-drag (async asset load) rebuilt the DOM and detached d.el; skip the preview —
+    // pointer-up still commits correctly, it reads lastModel, never d.el.
+    if (!d.el.isConnected) return;
+    if (d.kind === "move" || d.kind === "dup") {
+      d.el.style.left = `${d.origLeft + dx}px`;
+      if (d.kind === "dup") d.el.style.opacity = "0.6";         // ghost: the original stays put on commit
+    } else if (d.kind === "trim-r") {
+      d.el.style.width = `${Math.max(2, d.origWidth + dx)}px`;
+    } else if (d.kind === "trim-l") {
+      // Trim-start cuts CONTENT, not position: the block stays anchored at its at-beat, so the
+      // left-handle preview only narrows the width (counterintuitive but matches the text semantics).
+      d.el.style.width = `${Math.max(2, d.origWidth - dx)}px`;
+    }                                                           // fades: no geometry preview
+  }
+
+  function onDragUp(e: MouseEvent): void {
+    window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragUp);
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    suppressClick = true;                                       // pointer-up owns this gesture end-to-end
+    setTimeout(() => { suppressClick = false; }, 0);            // don't let the one-shot leak past this gesture
+    const lane = lastModel?.lanes.find((l) => l.name === d.lane);
+    const p = lane?.placements[d.idx];
+    if (!lastModel || !lane || !p) { render(); return; }
+    sel = { lane: d.lane, idx: d.idx };                         // dragging (or clicking) a block selects it
+    if (!d.moved) { render(); el.focus(); return; }             // sub-threshold drag = click: select only
+    const ctx = { lane, p, bpm: lastModel.bpm };
+    const dxBeats = (e.clientX - d.startX) / pxPerBeat;
+    const unit = snapUnit(pxPerBeat);
+    // Alt read #2 (pointer-UP): disables grid snapping for the drop, whatever the drag kind.
+    const noSnap = e.altKey;
+    const snap = (b: number): number => (noSnap ? Math.max(0, b) : snapBeat(b, unit));
+    let edit: Edit | null = null;
+    if (d.kind === "move") edit = movePlacement(ctx, snap(p.atBeat + dxBeats));
+    else if (d.kind === "dup") edit = duplicatePlacement(ctx, snap(p.atBeat + dxBeats));
+    else if (d.kind === "trim-l") {
+      // setTrim is deliberately unguarded — the caller owns clamping. Clamp BOTH before and after
+      // snapping so the snap can't re-create an inverted/degenerate window (start > end − MIN).
+      const end = p.trim?.endBeat ?? p.bodyBeats;               // no trim yet → window ends at the body end
+      const clampL = (b: number): number => Math.min(end - MIN_TRIM_BEATS, Math.max(0, b));
+      edit = setTrim(ctx, clampL(snap(clampL((p.trim?.startBeat ?? 0) + dxBeats))), end);
+    } else if (d.kind === "trim-r") {
+      if (p.loop) {
+        // Loop length isn't stored in text (it runs to the next placement or song end), so the right
+        // edge of a looping block only supports pulling the cut-point back inside one body window,
+        // which drops the `loop` flag. Growing it is a no-op.
+        const winLen = (p.trim?.endBeat ?? p.bodyBeats) - (p.trim?.startBeat ?? 0);
+        if (p.lengthBeats + dxBeats <= winLen) edit = removeLoop(ctx);
+      } else {
+        // Bounds are in FULL-SOURCE beats: p.bodyBeats is the trim WINDOW length, so a trimmed
+        // placement (start > 0) needs the real source length or shrinking would read as "past end".
+        const entry = assets.get(lane.file, lane.kind);
+        const fullBody = entry.status === "ok" && entry.kind === "clip" && entry.durationSec > 0
+          ? entry.durationSec * (lastModel.bpm / 60)
+          : (p.trim ? Math.max(p.trim.endBeat, p.bodyBeats) : p.bodyBeats);
+        const start = p.trim?.startBeat ?? 0;
+        const rawEnd = (p.trim?.endBeat ?? p.bodyBeats) + dxBeats;
+        if (rawEnd > fullBody) edit = insertLoop(ctx);          // dragged past the source end → loop, trim untouched
+        else {
+          const clampR = (b: number): number => Math.max(start + MIN_TRIM_BEATS, Math.min(fullBody, b));
+          edit = setTrim(ctx, start, clampR(snap(clampR(rawEnd))));
+        }
+      }
+    } else {
+      const dir = d.kind === "fade-in" ? "in" : "out";
+      const orig = p.fade?.dir === dir ? p.fade.seconds : 0;
+      // Fade-out grows leftward from the right edge — hence the sign flip. Fades never snap.
+      const dSec = dxBeats * (60 / lastModel.bpm) * (dir === "in" ? 1 : -1);
+      const maxSec = p.lengthBeats * (60 / lastModel.bpm);
+      edit = setFade(ctx, dir, Math.min(maxSec, Math.max(0, +(orig + dSec).toFixed(4))));
+    }
+    render();                                                   // drop the preview styles; the edit lands via the round-trip
+    el.focus();                                                 // keep keydowns flowing to the stable root
+    postEdit(edit);
+  }
 
   return {
     render,

@@ -132,6 +132,12 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .tl-fade.in{left:0;background:linear-gradient(90deg,var(--bg,#111),transparent)}
 .tl-fade.out{right:0;background:linear-gradient(90deg,transparent,var(--bg,#111))}
 .tl-gain{position:absolute;right:3px;top:2px;font-size:9px;opacity:.7}
+.tl-eh{position:absolute;top:0;bottom:0;width:6px;cursor:ew-resize;z-index:2}
+.tl-eh.l{left:0}.tl-eh.r{right:0}
+.tl-eh:hover{background:rgba(150,200,255,.35)}
+.tl-fh{position:absolute;top:2px;width:9px;height:9px;border-radius:50%;background:rgba(150,200,255,.9);opacity:0;cursor:ew-resize;z-index:2}
+.tl-fh.in{left:1px}.tl-fh.out{right:1px}
+.tl-block:hover .tl-fh,.tl-block.sel .tl-fh{opacity:.8}
 .tl-playhead{position:absolute;top:0;bottom:0;width:1px;background:#ff5252;z-index:3;pointer-events:none}
 .tl-empty{opacity:.5;padding:18px;text-align:center}
 .pp-bottom{margin-top:4px}

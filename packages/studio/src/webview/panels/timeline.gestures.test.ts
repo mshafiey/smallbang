@@ -179,3 +179,180 @@ describe("selection + keyboard", () => {
     expect(onEdit).not.toHaveBeenCalled();
   });
 });
+
+// jsdom has no PointerEvent constructor; the handlers only read clientX/altKey, which plain
+// MouseEvents named "pointerdown"/"pointermove"/"pointerup" carry just fine.
+function drag(target: HTMLElement, fromX: number, toX: number, init: MouseEventInit = {}) {
+  target.dispatchEvent(new MouseEvent("pointerdown", { clientX: fromX, bubbles: true, ...init }));
+  window.dispatchEvent(new MouseEvent("pointermove", { clientX: toX, bubbles: true, ...init }));
+  window.dispatchEvent(new MouseEvent("pointerup", { clientX: toX, bubbles: true, ...init }));
+}
+const handle = (el: HTMLElement, lane: string, idx: number, sel: string) =>
+  block(el, lane, idx).querySelector(sel) as HTMLElement;
+
+describe("drags", () => {
+  it("body drag moves the block, snapped to the beat grid (24px/beat default → 1 beat unit)", () => {
+    const { el, onEdit } = mount();
+    drag(block(el, "vox", 0), 0, 100); // 100px ≈ 4.17 beats → snaps to 4
+    expect(onEdit).toHaveBeenCalledTimes(1); // exactly ONE edit per drag
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 4\n");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("Alt held only at pointer-up disables snap (still a move, lands unsnapped)", () => {
+    // Two DIFFERENT Alt reads: Alt at pointer-DOWN chooses duplicate mode; Alt at pointer-UP
+    // disables snap. Explicit sequence: down/move without Alt, up with Alt → plain move, no snap.
+    const { el, onEdit } = mount();
+    block(el, "vox", 0).dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 100, bubbles: true, altKey: true }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    const { spec, errors } = parseProject(out);
+    expect(errors).toEqual([]);
+    const at = spec!.layers[0].placements[0].atBeat; // was the "at 0" line
+    expect(at).toBeCloseTo(100 / 24, 3); // ≈ 4.1667 — NOT snapped to 4
+    expect(at).not.toBe(4);
+  });
+  it("alt-started drag duplicates at the unsnapped drop position", () => {
+    const { el, onEdit } = mount();
+    drag(block(el, "vox", 1), 0, 96, { altKey: true }); // at 8 + 4 beats = at 12
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 8 gain -3");  // original survives
+    expect(out).toContain("  at 12 gain -3"); // copy
+    expect(parseProject(out).errors).toEqual([]); // duplicate output round-trips
+  });
+  it("sub-4px drag is only a selection", () => {
+    const { el, onEdit } = mount();
+    drag(block(el, "vox", 0), 10, 12);
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(block(el, "vox", 0).classList.contains("sel")).toBe(true);
+  });
+  it("body drag leaves the block selected and the root focused", () => {
+    const { el, onEdit } = mount();
+    drag(block(el, "vox", 0), 0, 100);
+    expect(onEdit).toHaveBeenCalledTimes(1); // the trailing click must not double-handle
+    expect(block(el, "vox", 0).classList.contains("sel")).toBe(true);
+    const active = document.activeElement as HTMLElement;
+    expect(active === el || el.contains(active)).toBe(true);
+  });
+  it("right-edge drag sets the trim end", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 96, 72); // body 4 beats = 96px → end 3
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 trim 0 3");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("right-edge drag past the body end inserts loop (trim untouched)", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 96, 200);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 loop");
+    expect(out).not.toContain("trim");
+  });
+  it("right-edge drag clamps the end to start + MIN_TRIM_BEATS and round-trips", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 96, 0); // raw end 0 → clamped to 0.25
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 trim 0 0.25");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("right-edge drag shrinks a trim whose start is > 0 (bound is full source length, not window length)", () => {
+    const SBT = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 trim 2 4'].join("\n") + "\n";
+    const { el, onEdit } = mount(SBT);
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 48, 24); // window 2 beats = 48px; −1 beat → end 3
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SBT, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 trim 2 3");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("left-edge drag sets the trim start (block stays anchored at its at-beat)", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-eh.l"), 0, 24); // → start 1
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 trim 1 4");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("left-edge drag clamps the start to end − MIN_TRIM_BEATS and round-trips", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-eh.l"), 0, 500); // way past the end → 4 − 0.25 = 3.75
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 trim 3.75 4");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("right-edge drag on a looping block back inside one body window removes the loop", () => {
+    const SBL = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop'].join("\n") + "\n";
+    const { el, onEdit } = mount(SBL);
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 96, 48); // loop spans 4 beats here; cut back to 2
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const out = applyEdit(SBL, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0\n");
+    expect(out).not.toContain("loop");
+  });
+  it("growing a looping block's right edge is a no-op (loop already runs to next placement/end)", () => {
+    const SBL = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop'].join("\n") + "\n";
+    const { el, onEdit } = mount(SBL);
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 96, 200);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+  it("fade-in handle drag inserts a fade in seconds", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-fh.in"), 0, 24); // 24px = 1 beat = 0.5s @120
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 fade in 0.5");
+    expect(parseProject(out).errors).toEqual([]);
+  });
+  it("fade-out handle drag grows leftward (negative dx = longer fade)", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-fh.out"), 96, 72);
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 fade out 0.5");
+  });
+  it("fade seconds clamp to the block length", () => {
+    const { el, onEdit } = mount();
+    drag(handle(el, "vox", 0, ".tl-fh.in"), 0, 500); // ~10.4s → clamped to 2s (4 beats @120)
+    const out = applyEdit(SB, onEdit.mock.calls[0][0]);
+    expect(out).toContain("  at 0 fade in 2");
+  });
+  it("a second drag before the round-trip does not emit (pending-edit lock)", () => {
+    const { el, tl, onEdit, studio } = mount();
+    drag(block(el, "vox", 0), 0, 100);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    drag(block(el, "vox", 1), 0, 48); // lock held → pointerdown bails, no second edit
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    // The round-trip releases the lock; drags are live again.
+    studio.setText(applyEdit(SB, onEdit.mock.calls[0][0]));
+    tl.render();
+    drag(block(el, "vox", 1), 0, 48);
+    expect(onEdit).toHaveBeenCalledTimes(2);
+  });
+  it("no drag edits while the studio has a parse error", () => {
+    const studioErr = fakeStudio(); studioErr.hasError = () => true;
+    const el2 = document.createElement("div"); document.body.appendChild(el2);
+    const onEdit2 = vi.fn();
+    const tl2 = mountTimeline(el2, studioErr, fakeAssets() as any, { onEdit: onEdit2 });
+    tl2.render();
+    drag(block(el2, "vox", 0), 0, 100);
+    expect(onEdit2).not.toHaveBeenCalled();
+  });
+  it("note lanes render no edge or fade handles", () => {
+    const t = ['bpm 120', 'layer d = "d.track"', '  at 0'].join("\n") + "\n";
+    const entriesN: Record<string, AssetEntry> = { "d.track": { status: "ok", kind: "note", lengthBeats: 8, preview: { rows: ["k"], cols: 8, cells: [[0, 0]] } } };
+    const el = document.createElement("div"); document.body.appendChild(el);
+    const tl = mountTimeline(el, fakeStudio(t), { get: () => entriesN["d.track"], invalidate: vi.fn() } as any, {});
+    tl.render();
+    const b = el.querySelector(".tl-block") as HTMLElement;
+    expect(b.querySelector(".tl-eh")).toBeNull();
+    expect(b.querySelector(".tl-fh")).toBeNull();
+  });
+  it("a default-form clip placement (no at line) renders no handles", () => {
+    const solo = ['bpm 120', 'layer solo = clip "v.wav"'].join("\n") + "\n";
+    const { el } = mount(solo);
+    const b = block(el, "solo", 0);
+    expect(b.querySelector(".tl-eh")).toBeNull();
+    expect(b.querySelector(".tl-fh")).toBeNull();
+  });
+});
