@@ -236,9 +236,13 @@ export class StudioPanel {
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [root] });
     const wv = panel.webview;
-    const studioUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "studio.js"));
-    const cssUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "studio.css"));
-    const workletUri = wv.asWebviewUri(vscode.Uri.joinPath(root, "track-synth.js"));
+    // Version query defeats the webview service-worker cache: without it an extension update can
+    // serve a stale resource next to a fresh one (old CSS + new JS) until every window restarts.
+    const ver = encodeURIComponent(String(this.ctx.extension.packageJSON.version ?? "0"));
+    const bust = (u: vscode.Uri): vscode.Uri => wv.asWebviewUri(u).with({ query: `v=${ver}` });
+    const studioUri = bust(vscode.Uri.joinPath(root, "studio.js"));
+    const cssUri = bust(vscode.Uri.joinPath(root, "studio.css"));
+    const workletUri = bust(vscode.Uri.joinPath(root, "track-synth.js"));
     wv.html = this.html(wv, studioUri, cssUri, workletUri);
     wv.onDidReceiveMessage((m) => { void this.onMessage(m).catch((e) => vscode.window.showErrorMessage(`smallBANG: ${e instanceof Error ? e.message : String(e)}`)); });
     panel.onDidDispose(() => {
@@ -252,7 +256,10 @@ export class StudioPanel {
   private html(wv: vscode.Webview, studio: vscode.Uri, css: vscode.Uri, worklet: vscode.Uri): string {
     const nonce = randomBytes(16).toString("hex");
     const csp = [
-      `default-src 'none'`, `style-src ${wv.cspSource} 'nonce-${nonce}'`,
+      // style-src must be 'unsafe-inline' WITHOUT a nonce: the timeline positions every block and
+      // lane via style="" attributes, and the mere presence of a nonce/hash makes browsers ignore
+      // 'unsafe-inline' entirely — blocking all inline style attributes and collapsing the layout.
+      `default-src 'none'`, `style-src ${wv.cspSource} 'unsafe-inline'`,
       // blob: is needed by both directives: the AudioWorklet module is loaded from a blob: URL
       // (see WorkletEngine.addWorkletModule) and browsers govern worklet module loads under
       // script-src in some versions and worker-src in others. connect-src allows fetching the
@@ -261,7 +268,7 @@ export class StudioPanel {
     ].join("; ");
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
-<link rel="stylesheet" href="${css.toString()}" nonce="${nonce}">
+<link rel="stylesheet" href="${css.toString()}">
 <script nonce="${nonce}">window.__workletUri=${JSON.stringify(worklet.toString())};</script>
 </head><body><div id="root"></div>
 <script nonce="${nonce}" src="${studio.toString()}"></script>
