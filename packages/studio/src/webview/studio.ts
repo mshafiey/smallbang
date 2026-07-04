@@ -232,6 +232,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   async function startProject(b: { docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
     const token = ++playToken;
     playing = true;
+    clearTimeout(rebuildTimer);
     playingBpm = b.bpm;
     playingDocId = b.docId;
     playingFingerprint = structuralFingerprint(projectStudio.text()) ?? "";
@@ -266,11 +267,14 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       if (!playing || token !== playToken) return;          // Stop/Play won the race mid-bake
       const baked = bakeBundle(b, e);
       if (baked.clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${baked.clipErrors.join("; ")}`));
+      e.swapProject(baked.layerLoads, baked.bakedClips, b.master, baked.projectEnd);
+      // Bookkeeping only AFTER the engine accepted the swap: a throw above must leave the webview
+      // still describing the OLD (and still playing, spec §6) state, or applyProjectMix would push
+      // mix values at slot indices the engine doesn't have.
       playingLayers = baked.built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
       clipSlotsByLane = baked.slotsByLane;
       playingBpm = b.bpm;
       playingFingerprint = structuralFingerprint(projectStudio.text()) ?? playingFingerprint;
-      e.swapProject(baked.layerLoads, baked.bakedClips, b.master, baked.projectEnd);
       applyProjectMix();
     } catch (err) {
       reportAudioError(err);                                 // old state keeps playing

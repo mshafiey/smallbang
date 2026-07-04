@@ -291,6 +291,22 @@ describe("live rebuild + swap", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("a swapProject throw keeps the OLD bookkeeping (mix routing stays consistent with the engine)", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      const layersBefore = eng.calls.filter((c) => c[0] === "setLayerMix").length;
+      (eng as any).swapProject = () => { throw new Error("port dead"); };
+      f.send(bundle("swap"));
+      await vi.advanceTimersByTimeAsync(0);
+      // the swap failed → no post-swap applyProjectMix ran (bookkeeping was not advanced)
+      expect(eng.calls.filter((c) => c[0] === "setLayerMix").length).toBe(layersBefore);
+      // and the error surfaced non-blockingly
+      expect(f.posted.some((m) => m.type === "error")).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a text for a DIFFERENT doc never schedules a rebuild of the playing project", async () => {
     vi.useFakeTimers();
     try {
