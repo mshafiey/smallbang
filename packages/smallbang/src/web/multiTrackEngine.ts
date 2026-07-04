@@ -71,9 +71,15 @@ export class MultiTrackEngine {
     this.port.postMessage({ type: "setMaster", value });
   }
 
-  async play(): Promise<void> {
+  async play(from = 0): Promise<void> {
     if (this.ctx?.state === "suspended") await this.ctx.resume();
-    this.port.postMessage({ type: "play" });
+    this.port.postMessage({ type: "play", from });
+  }
+
+  // Jump the playhead to an absolute project sample. While playing the worklet applies it at the
+  // next block boundary with the click-guard fade; while stopped it just parks the position.
+  seek(pos: number): void {
+    this.port.postMessage({ type: "seek", pos });
   }
 
   stop(): void {

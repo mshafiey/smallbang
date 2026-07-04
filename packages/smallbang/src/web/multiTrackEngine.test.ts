@@ -77,4 +77,15 @@ describe("MultiTrackEngine (protocol)", () => {
       clips: [], master: 0.9, projectLen: 88200,
     });
   });
+
+  it("play posts from (default 0) and seek posts the target position", async () => {
+    const p = fakePort();
+    const eng = new MultiTrackEngine(p);
+    await eng.play();
+    expect(p.sent.at(-1)).toEqual({ type: "play", from: 0 });
+    await eng.play(88200);
+    expect(p.sent.at(-1)).toEqual({ type: "play", from: 88200 });
+    eng.seek(44100);
+    expect(p.sent.at(-1)).toEqual({ type: "seek", pos: 44100 });
+  });
 });

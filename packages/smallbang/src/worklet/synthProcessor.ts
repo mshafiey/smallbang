@@ -3,7 +3,7 @@
 // end, and posts step events (tagged with the layer index) to the main thread. Bundled to
 // public/track-synth.js (no ES imports survive into worklet scope).
 import type { SongIR, InstrumentSpec } from "../ir/types";
-import { activeWindow, type ScheduleWindow } from "./schedule";
+import { activeWindow, seekSeat, type ScheduleWindow } from "./schedule";
 import { Transport } from "../dsp/transport";
 import { makeVoice, delayedVoice, type Voice } from "../dsp/voices";
 import { stepDuration } from "../engine/timing";
@@ -215,6 +215,7 @@ class SynthProcessor extends AudioWorkletProcessor {
   private pendingSwap: any = null;
   private justSwapped = false;
   private blockCount = 0;
+  private pendingSeek: number | null = null;
 
   constructor() { super(); this.port.onmessage = (e: MessageEvent) => this.onMessage(e.data); }
 
@@ -233,20 +234,31 @@ class SynthProcessor extends AudioWorkletProcessor {
     this.clips = (msg.clips ?? []).map((c: any) => ({ samples: c.samples, offset: c.offset ?? 0, gainL: c.gainL ?? 1, gainR: c.gainR ?? 1 }));
   }
 
-  // Apply a swap while playing: rebuild state, then fast-forward windowed tracks so the next
-  // trigger lands at the right musical position relative to the kept global pos.
+  // Keep a target position inside the project: negative clamps to 0, past-the-end wraps (live
+  // playback loops the whole project, so a seek past the end means "that far into the next pass").
+  private clampPos(p: number): number {
+    if (!Number.isFinite(p) || p < 0) return 0;
+    if (this.projectLen != null && this.projectLen > 0 && p >= this.projectLen) return p % this.projectLen;
+    return p;
+  }
+
+  // Re-seat every windowed track's transport against the current global pos (after a swap or a
+  // seek): a track inside a window restarts its body and fast-forwards to the right musical spot;
+  // a track outside every window is cut (winIdx -1 → renderPlayingBlock keeps it silent). Tracks
+  // with null windows (song mode) are untouched — seek/swap are project-mode features.
+  private reseat(): void {
+    for (const t of this.tracks) {
+      if (!t.windows) continue;
+      const seat = seekSeat(t.windows, this.pos);
+      t.winIdx = seat ? seat.win : -1;
+      if (seat) { t.resetForPlay(); t.transport.fastForward(seat.ff); }
+    }
+  }
+
+  // Apply a swap while playing: rebuild state, then re-seat against the kept global pos.
   private applySwap(msg: any): void {
     this.buildFromMsg(msg);
-    for (const t of this.tracks) {
-      if (t.windows) {
-        const w = activeWindow(t.windows, this.pos);
-        if (w >= 0) {
-          t.winIdx = w;
-          t.resetForPlay();
-          t.transport.fastForward(this.pos - t.windows[w].start);
-        }
-      }
-    }
+    this.reseat();
   }
 
   private onMessage(msg: any): void {
@@ -277,8 +289,22 @@ class SynthProcessor extends AudioWorkletProcessor {
       }
       case "setMaster": this.ceiling = msg.value ?? null; break;
       case "setClipMix": { const c = this.clips[msg.index]; if (c) { c.gainL = msg.gainL ?? c.gainL; c.gainR = msg.gainR ?? c.gainR; } break; }
-      case "play": for (const t of this.tracks) { t.resetForPlay(); t.winIdx = -1; } this.pos = 0; this.blockCount = 0; this.playing = true; break;
-      case "stop": this.playing = false; for (const t of this.tracks) t.active = []; break;
+      case "play":
+        for (const t of this.tracks) { t.resetForPlay(); t.winIdx = -1; }
+        this.pos = this.clampPos(msg.from ?? 0);
+        this.pendingSeek = null;      // a queued live seek must not fire into a fresh transport
+        this.blockCount = 0;
+        this.playing = true;
+        if (this.pos > 0) this.reseat();
+        break;
+      case "seek": {
+        const p = this.clampPos(msg.pos ?? 0);
+        // While playing: queue for the click-guard in process(). While stopped the webview owns the
+        // start point (play carries `from`), so just mirror it — harmless either way.
+        if (this.playing) this.pendingSeek = p; else this.pos = p;
+        break;
+      }
+      case "stop": this.playing = false; this.pendingSeek = null; for (const t of this.tracks) t.active = []; break;
     }
   }
 
@@ -340,6 +366,19 @@ class SynthProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < BLOCK; i++) { const g = 1 - i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
       this.applySwap(this.pendingSwap);
       this.pendingSwap = null;
+      this.justSwapped = true;
+      return true;
+    }
+
+    // Click-guard seek: render the OLD position for this block with a 1→0 fade-out, jump, re-seat
+    // the transports, and arm the fade-in — same shape as the swap guard above.
+    if (this.pendingSeek != null && this.playing) {
+      this.renderPlayingBlock(ch0, ch1);
+      for (let i = 0; i < BLOCK; i++) { const g = 1 - i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
+      this.pos = this.pendingSeek;
+      this.pendingSeek = null;
+      for (const t of this.tracks) t.active = [];   // kill voices ringing from the old position
+      this.reseat();
       this.justSwapped = true;
       return true;
     }

@@ -4,3 +4,11 @@ export function activeWindow(windows: ScheduleWindow[], pos: number): number {
     if (pos >= windows[i].start && pos < windows[i].end) return i;
   return -1;
 }
+
+// Where a track lands when the global position jumps to `pos`: the active window index and how many
+// samples into that window's body the transport must fast-forward. Null when pos is outside every
+// window — the track stays silent (cut) until playback reaches its next window.
+export function seekSeat(windows: ScheduleWindow[], pos: number): { win: number; ff: number } | null {
+  const w = activeWindow(windows, pos);
+  return w < 0 ? null : { win: w, ff: pos - windows[w].start };
+}

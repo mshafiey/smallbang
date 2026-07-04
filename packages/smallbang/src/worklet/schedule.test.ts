@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeWindow } from "./schedule";
+import { activeWindow, seekSeat } from "./schedule";
 
 describe("activeWindow", () => {
   const w = [{ start: 100, end: 200 }, { start: 300, end: 350 }];
@@ -15,4 +15,17 @@ describe("activeWindow", () => {
     expect(activeWindow(w, 350)).toBe(-1);
   });
   it("empty list → -1", () => { expect(activeWindow([], 5)).toBe(-1); });
+});
+
+describe("seekSeat", () => {
+  const wins = [{ start: 100, end: 200 }, { start: 300, end: 400 }];
+  it("lands inside a window → its index + samples into the body", () => {
+    expect(seekSeat(wins, 150)).toEqual({ win: 0, ff: 50 });
+    expect(seekSeat(wins, 300)).toEqual({ win: 1, ff: 0 });   // start inclusive
+  });
+  it("lands in a gap or past the end → null (track silent until next window)", () => {
+    expect(seekSeat(wins, 250)).toBeNull();
+    expect(seekSeat(wins, 200)).toBeNull();                   // end exclusive
+    expect(seekSeat(wins, 999)).toBeNull();
+  });
 });
