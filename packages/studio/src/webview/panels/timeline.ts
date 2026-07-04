@@ -2,7 +2,7 @@ import { parseProject } from "smallbang";
 import type { ProjectStudio } from "../../project/projectStudio";
 import type { AssetStore } from "../../timeline/assetStore";
 import { deriveTimelineModel, type TimelineModel, type TimelineLane, type TimelinePlacement } from "../../timeline/timelineModel";
-import { movePlacement, deletePlacement, duplicatePlacement, setTrim, insertLoop, removeLoop, setFade, formOf, MIN_TRIM_BEATS } from "../../timeline/placementGestures";
+import { movePlacement, deletePlacement, duplicatePlacement, setTrim, insertLoop, removeLoop, setFade, formOf, fmtNum, MIN_TRIM_BEATS } from "../../timeline/placementGestures";
 import { snapUnit, snapBeat } from "../../timeline/snap";
 import { applyEdit, type Edit } from "../../edit/edits";
 
@@ -85,8 +85,12 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // Edge (trim/loop) and fade handles only where the gestures can emit: clip lanes with a real
     // source line (setTrim/insertLoop/setFade bail on note lanes and default-form placements).
     const editable = lane.kind === "clip" && formOf(lane, p) !== "default";
+    // Narrow blocks (a beat or less at low zoom) would be nothing BUT handles — keep the trim
+    // edges (they're the point of a short slice) and drop the fade dots to leave a grabbable body.
+    const narrow = width < 30;
     const handles = editable
-      ? `<div class="tl-eh l"></div><div class="tl-eh r"></div><div class="tl-fh in" title="fade in"></div><div class="tl-fh out" title="fade out"></div>`
+      ? `<div class="tl-eh l" title="trim start"></div><div class="tl-eh r" title="trim end / loop"></div>` +
+        (narrow ? "" : `<div class="tl-fh in" title="fade in"></div><div class="tl-fh out" title="fade out"></div>`)
       : "";
     return `<div class="${cls}" data-idx="${idx}" style="left:${left}px;width:${width}px;height:${LANE_H - 8}px" title="${esc(title)}"><canvas width="${canvasW}" height="${LANE_H - 8}"></canvas>${fade}${badge}${handles}</div>`;
   }
@@ -376,6 +380,26 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     if (!d) return;
     const dx = e.clientX - d.startX;
     if (Math.abs(dx) > 3) d.moved = true;                       // < 4px total travel = click
+    // Live readout: show what this drag will write, so the gesture is legible before commit.
+    // Mirrors the pointer-up math (snap for move/dup, clamps for trim, seconds for fades).
+    const rl = lastModel?.lanes.find((l) => l.name === d.lane);
+    const rp = rl?.placements[d.idx];
+    if (d.moved && lastModel && rl && rp) {
+      const dxBeats = dx / pxPerBeat;
+      if (d.kind === "move" || d.kind === "dup") {
+        setStatus(`${d.kind === "dup" ? "copy" : "move"} → at ${fmtNum(snapBeat(rp.atBeat + dxBeats, snapUnit(pxPerBeat)))}`);
+      } else if (d.kind === "trim-l") {
+        const end = rp.trim?.endBeat ?? rp.bodyBeats;
+        setStatus(`trim start → ${fmtNum(Math.min(end - MIN_TRIM_BEATS, Math.max(0, (rp.trim?.startBeat ?? 0) + dxBeats)))}`);
+      } else if (d.kind === "trim-r") {
+        setStatus(`trim end → ${fmtNum(Math.max((rp.trim?.startBeat ?? 0) + MIN_TRIM_BEATS, (rp.trim?.endBeat ?? rp.bodyBeats) + dxBeats))}`);
+      } else {
+        const dir = d.kind === "fade-in" ? "in" : "out";
+        const orig = rp.fade?.dir === dir ? rp.fade.seconds : 0;
+        const dSec = dxBeats * (60 / lastModel.bpm) * (dir === "in" ? 1 : -1);
+        setStatus(`fade ${dir} → ${Math.max(0, +(orig + dSec).toFixed(2))}s`);
+      }
+    }
     // A render mid-drag (async asset load) rebuilt the DOM and detached d.el; skip the preview —
     // pointer-up still commits correctly, it reads lastModel, never d.el.
     if (!d.el.isConnected) return;
