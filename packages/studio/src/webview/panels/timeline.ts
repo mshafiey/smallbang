@@ -37,6 +37,12 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   // selection is still the exact object the gesture posted against (a click meanwhile wins).
   let pendingSelBeat: number | null = null;
   let pendingSelRef: { lane: string; idx: number } | null = null;
+  // Watchdog: the lock normally releases when the extension's debounced (180ms) re-push lands. If
+  // that round-trip never arrives (apply failed host-side, message dropped), a stuck lock would
+  // permanently brick every gesture — fail open instead. Worst case a late re-push races a fresh
+  // gesture computed on pre-push text; the extension's stale-span guard turns that into a no-op
+  // apply + resync rather than corruption.
+  let pendingTimer: ReturnType<typeof setTimeout> | undefined;
   // In-flight pointer drag. pointer-move only mutates inline styles (preview); the ONE edit is
   // computed and posted on pointer-up. `moved` flips once travel exceeds the 4px click threshold.
   interface DragState {
@@ -92,7 +98,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     // zoom / mute-solo / ctrl-wheel / async asset-load renders reuse the pre-edit text and must
     // keep the lock so a second gesture can't recompute against still-stale spans.
     const unlocked = pendingEdit && studio.text() !== pendingText;
-    if (unlocked) pendingEdit = false;
+    if (unlocked) { pendingEdit = false; clearTimeout(pendingTimer); console.log("[smallbang-timeline] round-trip landed, unlocked"); }
     const m = currentModel();
     // Null model = no prior good view (empty/unparseable from the start); zero lanes = a valid but
     // layerless project. Both show the empty state rather than a bare ruler. (A parse failure with a
@@ -221,6 +227,14 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     if (applyEdit(curText, edit) === curText) return false;
     pendingEdit = true;                                         // one edit per round-trip; released in render()
     pendingText = curText;                                      // the text this edit was computed against
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => {
+      if (!pendingEdit) return;
+      console.log("[smallbang-timeline] edit round-trip timed out — unlocking (was the edit applied?)");
+      pendingEdit = false;
+      render();
+    }, 1500);
+    console.log("[smallbang-timeline] posted edit", JSON.stringify(edit));
     opts.onEdit(edit);
     return true;
   }
