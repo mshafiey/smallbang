@@ -101,6 +101,7 @@ export class StudioPanel {
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
     if (m?.type === "playProject") return this.playProject();
+    if (m?.type === "buildProject") return this.playProject("swap", m.docId);
     if (m?.type === "rpc") return this.onRpc(m);
   }
 
@@ -161,11 +162,20 @@ export class StudioPanel {
     return { name, rel };
   }
 
-  private async playProject(): Promise<void> {
+  private async playProject(intent: "play" | "swap" = "play", forDocId?: string): Promise<void> {
     if (!this.current) return;
+    // A swap rebuild is only valid against the doc that is actually playing; if the panel has
+    // followed the user to another file, drop the request — the webview re-requests on the next
+    // change once the project doc is current again.
+    if (forDocId && this.current.uri.toString() !== forDocId) return;
     const text = this.current.getText();
     const { spec } = parseProject(text);
-    if (!spec) { vscode.window.showErrorMessage("smallBANG: fix project errors before playing."); return; }
+    if (!spec) {
+      // Mid-typing invalid text is normal for a background rebuild — stay silent and keep playing
+      // the old state (spec §6). Only an explicit Play deserves the error toast.
+      if (intent === "play") vscode.window.showErrorMessage("smallBANG: fix project errors before playing.");
+      return;
+    }
     const ceilingDb = spec.master?.limitDb ?? -1;
     const master = Math.pow(10, ceilingDb / 20);
     const baseDir = this.baseDir();
@@ -190,7 +200,7 @@ export class StudioPanel {
       clips.push({ index: ci.index, name: ci.name, layerDocId, wav: bytesToBase64(wav),
         gain: ci.gain, pan: ci.pan, placements: ci.placements });
     }
-    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, bpm: spec.bpm, layers, clips });
+    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, bpm: spec.bpm, layers, clips, intent });
   }
 
   private async exportSong(): Promise<void> {

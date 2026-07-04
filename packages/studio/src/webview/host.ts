@@ -33,7 +33,7 @@ export interface BundleClip {
 export type InboundMessage =
   | { type: "text"; docId: string; kind: DocKind; text: string }
   | { type: "rpcResult"; reqId: string; result: unknown }
-  | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }
+  | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[]; intent?: "play" | "swap" }
   | { type: "fileChanged"; rel: string };
 
 // Webview → extension.
@@ -44,7 +44,8 @@ export type OutboundMessage =
   | { type: "exportProject"; docId: string }
   | { type: "error"; message: string }
   | { type: "rpc"; reqId: string; method: RpcMethod; payload: unknown }
-  | { type: "playProject"; docId: string };
+  | { type: "playProject"; docId: string }
+  | { type: "buildProject"; docId: string };
 
 export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks" | "readProjectBytes";
 
