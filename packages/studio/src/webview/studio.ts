@@ -14,16 +14,19 @@ import { mountArrangement } from "./panels/arrangement";
 import { mountProjectPanel } from "./panels/projectPanel";
 import type { TimelineAudition } from "./panels/timeline";
 import { highlightGrid, clearGrid } from "./playhead";
+import { structuralFingerprint } from "../project/structuralFingerprint";
 
 // A minimal slice of MultiTrackEngine, so tests can inject a fake without Web Audio.
 export interface StudioEngine {
   loadProject(layers: { ir: SongIR; gainL: number; gainR: number; windows: ScheduleWindow[] | null }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[], master: number | null, projectLen: number | null): void;
+  swapProject(layers: { ir: SongIR; gainL: number; gainR: number; windows: ScheduleWindow[] | null }[], clips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[], master: number | null, projectLen: number | null): void;
   setClipMix(index: number, gainL: number, gainR: number): void;
   sampleRate: number;
   updateLayer(index: number, ir: SongIR): void;
   setLayerMix(index: number, gainL: number, gainR: number): void;
   setMaster(value: number | null): void;
-  play(): Promise<void>;
+  seek(pos: number): void;
+  play(from?: number): Promise<void>;
   stop(): void;
   now(): number;
   setOnStep(cb: (i: { layer: number; section: string; posInSection: number; step: number; when: number }) => void): void;
@@ -59,6 +62,58 @@ const SHELL_HTML = `
   <div class="pane" data-pane="arrangement" id="p-arrangement" hidden></div>
 </div>
 <div id="project-panel" hidden></div>`;
+
+// Shared bundle→engine baker for BOTH the initial load (startProject) and the live swap. Decodes
+// each clip lane once, plans every lane against the shared project end, and returns everything
+// the engine + applyProjectMix need. Clip decode failures are collected, not thrown — a skipped
+// clip must keep the rest of the project playing (spec §6).
+function bakeBundle(b: { master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }, e: StudioEngine): {
+  built: { layerDocId: string; ir: SongIR; gainL: number; gainR: number; placements: ProjectBundleLayer["placements"] }[];
+  layerLoads: { ir: SongIR; gainL: number; gainR: number; windows: { start: number; end: number }[] }[];
+  bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[];
+  slotsByLane: { slot: number; placementGain: number }[][];
+  projectEnd: number;
+  clipErrors: string[];
+} {
+  const note = b.layers.filter((l) => l.kind === "note");
+  const built = note.map((l) => {
+    const ir = parseTrack(l.trackText).ir;
+    const g = dbToGain(l.gain); const [pl, pr] = panGains(l.pan);
+    return { layerDocId: l.layerDocId, ir, gainL: g * pl, gainR: g * pr, placements: l.placements ?? [{ atBeat: 0 }] };
+  }).filter((x) => x.ir) as { layerDocId: string; ir: SongIR; gainL: number; gainR: number; placements: ProjectBundleLayer["placements"] }[];
+  // Decode each clip lane's body ONCE (a placement-less probe bake yields the raw resampled
+  // body); a lane that fails to decode is skipped but surfaced (e.g. non-16-bit WAV) — a
+  // silently-dropped clip is indistinguishable from a bug.
+  const clipErrors: string[] = [];
+  const clipLanes: { c: BundleClip; body: Float32Array }[] = [];
+  for (const c of b.clips ?? []) {
+    try { clipLanes.push({ c, body: bakeClip(base64ToBytes(c.wav), { placement: {} }, e.sampleRate, b.bpm).samples }); }
+    catch (err) { clipErrors.push(`${c.name}: ${err instanceof Error ? err.message : String(err)}`); }
+  }
+  // Plan every lane against the shared project end (loop-until-next / overlap-cut windows).
+  const noteLanes = built.map((l) => ({ placements: l.placements, bodyLen: songLengthSamples(l.ir, e.sampleRate) }));
+  const clipLaneBodies = clipLanes.map(({ c, body }) => ({ placements: c.placements ?? [{ atBeat: 0 }], bodyLen: body.length }));
+  const projectEnd = projectEndSamples([...noteLanes, ...clipLaneBodies], b.bpm, e.sampleRate);
+  const layerLoads = built.map((l, i) => ({
+    ir: l.ir, gainL: l.gainL, gainR: l.gainR,
+    windows: planLane(noteLanes[i], b.bpm, e.sampleRate, projectEnd)
+      .filter((pp) => pp.window > 0)
+      .map((pp) => ({ start: pp.offset, end: pp.offset + pp.window })),
+  }));
+  const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[] = [];
+  const slotsByLane: { slot: number; placementGain: number }[][] = [];
+  clipLanes.forEach(({ c, body }, laneIdx) => {
+    const slots: { slot: number; placementGain: number }[] = [];
+    for (const pp of planLane(clipLaneBodies[laneIdx], b.bpm, e.sampleRate, projectEnd)) {
+      if (pp.window <= 0) continue;
+      const baked = bakeClip(body, { placement: pp.placement, laneGain: c.gain, lanePan: c.pan, windowSamples: pp.window }, e.sampleRate, b.bpm);
+      slots.push({ slot: bakedClips.length, placementGain: pp.placement.gain ?? 0 });
+      bakedClips.push(baked);
+    }
+    slotsByLane.push(slots);
+  });
+  return { built, layerLoads, bakedClips, slotsByLane, projectEnd, clipErrors };
+}
 
 export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStudioOptions): void {
   root.innerHTML = SHELL_HTML;
@@ -132,6 +187,11 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let playing = false;
   let playToken = 0;
   let playingBpm: number | null = null;
+  const REBUILD_DEBOUNCE_MS = 250;
+  let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
+  let playingDocId = "";          // the .sb whose bundle is loaded; "" when stopped
+  let playingFingerprint = "";    // structure of the playing text; updated when a swap LANDS,
+                                  // so a lost rebuild request self-heals on the next text push
   let lastIr: SongIR | undefined;
   // When playing a project, maps step.layer indices → the originating layer doc.
   let playingLayers: { layerDocId: string; index: number }[] = [];
@@ -169,55 +229,22 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   // play live (compacted note-only indices are what the worklet reports as step.layer) inside
   // their planned placement windows; clip layers are decoded once and baked per planned placement
   // (one engine slot each) at the engine sample rate. The whole project loops at projectEnd.
-  async function startProject(b: { master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
-    const note = b.layers.filter((l) => l.kind === "note");
-    const built = note.map((l) => {
-      const ir = parseTrack(l.trackText).ir;
-      const g = dbToGain(l.gain); const [pl, pr] = panGains(l.pan);
-      return { layerDocId: l.layerDocId, ir, gainL: g * pl, gainR: g * pr, placements: l.placements ?? [{ atBeat: 0 }] };
-    }).filter((x) => x.ir) as { layerDocId: string; ir: SongIR; gainL: number; gainR: number; placements: ProjectBundleLayer["placements"] }[];
-    playingLayers = built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
+  async function startProject(b: { docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
     const token = ++playToken;
     playing = true;
     playingBpm = b.bpm;
+    playingDocId = b.docId;
+    playingFingerprint = structuralFingerprint(projectStudio.text()) ?? "";
     try {
       const e = await ensureEngine();
       if (token !== playToken) return;
-      // Decode each clip lane's body ONCE (a placement-less probe bake yields the raw resampled
-      // body); a lane that fails to decode is skipped but surfaced (e.g. non-16-bit WAV) — a
-      // silently-dropped clip is indistinguishable from a bug.
-      const clipErrors: string[] = [];
-      const clipLanes: { c: BundleClip; body: Float32Array }[] = [];
-      for (const c of b.clips ?? []) {
-        try { clipLanes.push({ c, body: bakeClip(base64ToBytes(c.wav), { placement: {} }, e.sampleRate, b.bpm).samples }); }
-        catch (err) { clipErrors.push(`${c.name}: ${err instanceof Error ? err.message : String(err)}`); }
-      }
-      if (clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${clipErrors.join("; ")}`));
-      // Plan every lane against the shared project end (loop-until-next / overlap-cut windows).
-      const noteLanes = built.map((l) => ({ placements: l.placements, bodyLen: songLengthSamples(l.ir, e.sampleRate) }));
-      const clipLaneBodies = clipLanes.map(({ c, body }) => ({ placements: c.placements ?? [{ atBeat: 0 }], bodyLen: body.length }));
-      const projectEnd = projectEndSamples([...noteLanes, ...clipLaneBodies], b.bpm, e.sampleRate);
-      const layerLoads = built.map((l, i) => ({
-        ir: l.ir, gainL: l.gainL, gainR: l.gainR,
-        windows: planLane(noteLanes[i], b.bpm, e.sampleRate, projectEnd)
-          .filter((pp) => pp.window > 0)
-          .map((pp) => ({ start: pp.offset, end: pp.offset + pp.window })),
-      }));
-      const bakedClips: { samples: Float32Array; offset: number; gainL: number; gainR: number }[] = [];
-      clipSlotsByLane = [];
-      clipLanes.forEach(({ c, body }, laneIdx) => {
-        const slots: { slot: number; placementGain: number }[] = [];
-        for (const pp of planLane(clipLaneBodies[laneIdx], b.bpm, e.sampleRate, projectEnd)) {
-          if (pp.window <= 0) continue;
-          const baked = bakeClip(body, { placement: pp.placement, laneGain: c.gain, lanePan: c.pan, windowSamples: pp.window }, e.sampleRate, b.bpm);
-          slots.push({ slot: bakedClips.length, placementGain: pp.placement.gain ?? 0 });
-          bakedClips.push(baked);
-        }
-        clipSlotsByLane.push(slots);
-      });
-      const total = built.length + bakedClips.length;
+      const baked = bakeBundle(b, e);
+      if (baked.clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${baked.clipErrors.join("; ")}`));
+      playingLayers = baked.built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
+      clipSlotsByLane = baked.slotsByLane;
+      const total = baked.built.length + baked.bakedClips.length;
       $("#step").textContent = `playing ${total} layer(s)`;
-      e.loadProject(layerLoads, bakedClips, b.master, projectEnd);
+      e.loadProject(baked.layerLoads, baked.bakedClips, b.master, baked.projectEnd);
       applyProjectMix();
       await e.play();
     } catch (err) {
@@ -225,6 +252,28 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       engine = undefined;
       enginePromise = undefined;
       reportAudioError(err);
+    }
+  }
+
+  // Hot-swap the playing project after a structural edit: re-bake the fresh bundle and hand it to
+  // the worklet's click-guard swap — the playhead is kept, Play is never re-sent. Failure keeps the
+  // OLD state playing (spec §6): report, don't tear down the engine like a failed Play does.
+  async function swapProjectLive(b: { docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
+    if (!playing || b.docId !== playingDocId) return;
+    const token = playToken;
+    try {
+      const e = await ensureEngine();
+      if (!playing || token !== playToken) return;          // Stop/Play won the race mid-bake
+      const baked = bakeBundle(b, e);
+      if (baked.clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${baked.clipErrors.join("; ")}`));
+      playingLayers = baked.built.map((l, i) => ({ layerDocId: l.layerDocId, index: i }));
+      clipSlotsByLane = baked.slotsByLane;
+      playingBpm = b.bpm;
+      playingFingerprint = structuralFingerprint(projectStudio.text()) ?? playingFingerprint;
+      e.swapProject(baked.layerLoads, baked.bakedClips, b.master, baked.projectEnd);
+      applyProjectMix();
+    } catch (err) {
+      reportAudioError(err);                                 // old state keeps playing
     }
   }
 
@@ -278,14 +327,14 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); clearTimeout(rebuildTimer); playingDocId = ""; playingFingerprint = ""; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 
   host.onMessage((m: InboundMessage) => {
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
     if (m.type === "fileChanged") { if (kind === "project") projectPanel.fileChanged(m.rel); return; }
-    if (m.type === "projectBundle") { void startProject(m); return; }
+    if (m.type === "projectBundle") { if (m.intent === "swap") void swapProjectLive(m); else void startProject(m); return; }
     if (m.type === "text") {
       docId = m.docId;
       if (m.kind !== kind) applyKind(m.kind);
@@ -293,7 +342,17 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       if (playing && (playingLayers.length || clipSlotsByLane.length)) {
         const pl = playingLayers.find((l) => l.layerDocId === docId);
         if (pl) { const { ir, errors } = parseTrack(m.text); if (ir && !errors.length) engine?.updateLayer(pl.index, ir); }
-        else if (kind === "project") applyProjectMix();
+        else if (kind === "project") {
+          applyProjectMix();                                  // instant path, unchanged
+          if (docId === playingDocId) {
+            const fp = structuralFingerprint(m.text);
+            // Null = mid-typing parse error: keep the old fingerprint and wait for valid text.
+            if (fp != null && fp !== playingFingerprint) {
+              clearTimeout(rebuildTimer);
+              rebuildTimer = setTimeout(() => { if (playing) host.post({ type: "buildProject", docId: playingDocId }); }, REBUILD_DEBOUNCE_MS);
+            }
+          }
+        }
       }
     }
   });

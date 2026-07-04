@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mountStudio } from "./studio";
 import type { InboundMessage, OutboundMessage } from "./host";
 
@@ -23,12 +23,14 @@ function fakeEngine() {
   return {
     calls,
     loadProject: (layers: any, clips: any, master: any, projectLen: any) => calls.push(["loadProject", layers, clips, master, projectLen]),
+    swapProject: (layers: any, clips: any, master: any, projectLen: any) => calls.push(["swapProject", layers, clips, master, projectLen]),
+    seek: (pos: any) => calls.push(["seek", pos]),
     setClipMix: (i: any, l: any, r: any) => calls.push(["setClipMix", i, l, r]),
     sampleRate: 44100,
     updateLayer: (i: any, ir: any) => calls.push(["updateLayer", i]),
     setLayerMix: (i: any, l: any, r: any) => calls.push(["setLayerMix", i, l, r]),
     setMaster: (m: any) => calls.push(["setMaster", m]),
-    play: async () => calls.push(["play"]),
+    play: async (from?: any) => calls.push(["play", from ?? 0]),
     stop: () => calls.push(["stop"]),
     now: () => 0,
     setOnStep() {},
@@ -219,5 +221,84 @@ describe("mountStudio", () => {
     await new Promise((r) => setTimeout(r, 0));
     const after = f.posted.filter((m) => m.type === "rpc" && (m as any).method === "readProjectBytes").length;
     expect(after).toBeGreaterThan(before);
+  });
+});
+
+describe("live rebuild + swap", () => {
+  let root: HTMLElement;
+  beforeEach(() => { root = document.createElement("div"); document.body.appendChild(root); });
+
+  const trackText = "bpm 120\nsteps 16\n[a]\nkick x...x...x...x...\narrange a\n";
+  const SB = `bpm 120\nlayer a = "a.track"\n  at 0\nmix\n  a gain 0 pan 0\n`;
+  const bundle = (intent?: "play" | "swap") => ({
+    type: "projectBundle" as const, docId: "file://p.sb", master: 0.9, bpm: 120, clips: [], intent,
+    layers: [{ index: 0, name: "a", layerDocId: "file://a.track", trackText, gain: 0, pan: 0, kind: "note" as const, placements: [{ atBeat: 0 }] }],
+  });
+  async function playIt(f: ReturnType<typeof fakeHost>, eng: ReturnType<typeof fakeEngine>) {
+    mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+    f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB });
+    (root.querySelector("#play") as HTMLButtonElement).click();
+    f.send(bundle());
+    await vi.advanceTimersByTimeAsync(0);                     // engine promise hop
+    expect(eng.calls.some((c) => c[0] === "play")).toBe(true);
+  }
+
+  it("a structural edit while playing posts ONE buildProject after the 250ms debounce; mix-only edits post none", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      // two structural changes inside the window coalesce
+      f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB.replace("at 0", "at 2") });
+      await vi.advanceTimersByTimeAsync(100);
+      f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB.replace("at 0", "at 4") });
+      await vi.advanceTimersByTimeAsync(250);
+      expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(1);
+      // mix-only: fingerprint matches the one captured at startProject (no swap landed, so it is
+      // still the ORIGINAL structure) → nothing scheduled
+      f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB.replace("a gain 0", "a gain -6") });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a swap bundle re-bakes and calls swapProject — play is NOT re-sent, playback state survives", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      const playsBefore = eng.calls.filter((c) => c[0] === "play").length;
+      f.send(bundle("swap"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eng.calls.some((c) => c[0] === "swapProject")).toBe(true);
+      expect(eng.calls.filter((c) => c[0] === "play")).toHaveLength(playsBefore);
+      expect(eng.calls.filter((c) => c[0] === "loadProject")).toHaveLength(1); // initial only
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a swap bundle after Stop is dropped; Stop also cancels a pending rebuild", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB.replace("at 0", "at 2") });
+      (root.querySelector("#stop") as HTMLButtonElement).click();   // before the debounce fires
+      await vi.advanceTimersByTimeAsync(300);
+      expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(0);
+      f.send(bundle("swap"));                                       // a late in-flight bundle
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eng.calls.some((c) => c[0] === "swapProject")).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a text for a DIFFERENT doc never schedules a rebuild of the playing project", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      f.send({ type: "text", docId: "file://other.sb", kind: "project", text: SB.replace("at 0", "at 7") });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
   });
 });
