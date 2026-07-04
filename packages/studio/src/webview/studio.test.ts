@@ -331,6 +331,18 @@ describe("live rebuild + swap", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("a ruler click on a DIFFERENT shown doc does not live-seek the playing project", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);                                  // playing file://p.sb
+      f.send({ type: "text", docId: "file://other.sb", kind: "project", text: SB });
+      const ruler = root.querySelector("#project-panel .tl-ruler") as HTMLElement;
+      ruler.dispatchEvent(new MouseEvent("click", { clientX: 96, bubbles: true }));
+      expect(eng.calls.some((c) => c[0] === "seek")).toBe(false);   // no live jump of p.sb
+    } finally { vi.useRealTimers(); }
+  });
+
   it("ruler click while stopped sets the start point; the next Play starts from it", async () => {
     vi.useFakeTimers();
     try {

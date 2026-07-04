@@ -141,7 +141,10 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     onAudition: (a) => { audition = a; applyProjectMix(); },
     onEdit: (edit) => { if (docId) host.post({ type: "edit", docId, edit }); },
     onSeek: (beat) => {
-      if (playing && kind === "project" && playingBpm != null && engine) {
+      // Live-seek only when the shown doc IS the playing doc — the panel can follow the user to a
+      // different project while audio keeps running, and that doc's ruler must not jump the other
+      // project's playback (same docId discipline as swapProjectLive).
+      if (playing && kind === "project" && docId === playingDocId && playingBpm != null && engine) {
         engine.seek(Math.round(beat * (60 / playingBpm) * engine.sampleRate));
       } else {
         startAtBeat = beat;                    // remembered for the next Play
