@@ -169,8 +169,11 @@ export class StudioPanel {
     // change once the project doc is current again.
     if (forDocId && this.current.uri.toString() !== forDocId) return;
     const text = this.current.getText();
-    const { spec } = parseProject(text);
-    if (!spec) {
+    const { spec, errors } = parseProject(text);
+    // A swap must never be built from partially-broken text (spec present but errors non-empty):
+    // the webview's structural fingerprint treats that text as invalid, so a bundle from it would
+    // swap in a state the user never confirmed. Explicit Play keeps its lenient pre-existing path.
+    if (!spec || (intent === "swap" && errors.length)) {
       // Mid-typing invalid text is normal for a background rebuild — stay silent and keep playing
       // the old state (spec §6). Only an explicit Play deserves the error toast.
       if (intent === "play") vscode.window.showErrorMessage("smallBANG: fix project errors before playing.");
