@@ -283,6 +283,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     try {
       const e = await ensureEngine();
       if (!playing || token !== playToken) return;          // Stop/Play won the race mid-bake
+      if (b.seq != null && b.seq <= lastSwapSeq) return;    // a newer bundle already landed while awaiting
       const baked = bakeBundle(b, e);
       if (baked.clipErrors.length) reportAudioError(new Error(`clip(s) skipped — ${baked.clipErrors.join("; ")}`));
       e.swapProject(baked.layerLoads, baked.bakedClips, b.master, baked.projectEnd);
