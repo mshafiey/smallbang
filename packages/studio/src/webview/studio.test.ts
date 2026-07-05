@@ -307,6 +307,20 @@ describe("live rebuild + swap", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("an out-of-order swap bundle (stale seq) is dropped — audio never swaps backwards", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      f.send({ ...bundle("swap"), seq: 2 });                        // newer build lands first
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eng.calls.filter((c) => c[0] === "swapProject")).toHaveLength(1);
+      f.send({ ...bundle("swap"), seq: 1 });                        // slow older build lands last
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eng.calls.filter((c) => c[0] === "swapProject")).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a text for a DIFFERENT doc never schedules a rebuild of the playing project", async () => {
     vi.useFakeTimers();
     try {

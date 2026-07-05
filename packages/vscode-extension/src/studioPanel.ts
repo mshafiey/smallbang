@@ -101,7 +101,7 @@ export class StudioPanel {
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
     if (m?.type === "playProject") return this.playProject();
-    if (m?.type === "buildProject") return this.playProject("swap", m.docId);
+    if (m?.type === "buildProject") return this.playProject("swap", m.docId, m.seq);
     if (m?.type === "rpc") return this.onRpc(m);
   }
 
@@ -162,7 +162,7 @@ export class StudioPanel {
     return { name, rel };
   }
 
-  private async playProject(intent: "play" | "swap" = "play", forDocId?: string): Promise<void> {
+  private async playProject(intent: "play" | "swap" = "play", forDocId?: string, seq?: number): Promise<void> {
     if (!this.current) return;
     // A swap rebuild is only valid against the doc that is actually playing; if the panel has
     // followed the user to another file, drop the request — the webview re-requests on the next
@@ -203,7 +203,7 @@ export class StudioPanel {
       clips.push({ index: ci.index, name: ci.name, layerDocId, wav: bytesToBase64(wav),
         gain: ci.gain, pan: ci.pan, placements: ci.placements });
     }
-    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, bpm: spec.bpm, layers, clips, intent });
+    this.panel?.webview.postMessage({ type: "projectBundle", docId: this.current.uri.toString(), master, bpm: spec.bpm, layers, clips, intent, seq });
   }
 
   private async exportSong(): Promise<void> {

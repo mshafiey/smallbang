@@ -204,6 +204,8 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   let startAtBeat = 0;   // play-from-here start point chosen while stopped (ruler click)
   let playingFingerprint = "";    // structure of the playing text; updated when a swap LANDS,
                                   // so a lost rebuild request self-heals on the next text push
+  let buildSeq = 0;               // stamps each buildProject request; the extension echoes it in
+  let lastSwapSeq = 0;            // the bundle so out-of-order bundle arrivals can be dropped
   let lastIr: SongIR | undefined;
   // When playing a project, maps step.layer indices → the originating layer doc.
   let playingLayers: { layerDocId: string; index: number }[] = [];
@@ -271,8 +273,12 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   // Hot-swap the playing project after a structural edit: re-bake the fresh bundle and hand it to
   // the worklet's click-guard swap — the playhead is kept, Play is never re-sent. Failure keeps the
   // OLD state playing (spec §6): report, don't tear down the engine like a failed Play does.
-  async function swapProjectLive(b: { docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[] }): Promise<void> {
+  async function swapProjectLive(b: { docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[]; seq?: number }): Promise<void> {
     if (!playing || b.docId !== playingDocId) return;
+    // Rebuild requests are not serialized in the extension: a slow older build can land AFTER a
+    // newer one. Swapping to it would move audio backwards, and since the fingerprint is computed
+    // from the CURRENT text the mismatch would never re-arm a corrective rebuild. Drop stale seqs.
+    if (b.seq != null && b.seq <= lastSwapSeq) return;
     const token = playToken;
     try {
       const e = await ensureEngine();
@@ -287,6 +293,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       clipSlotsByLane = baked.slotsByLane;
       playingBpm = b.bpm;
       playingFingerprint = structuralFingerprint(projectStudio.text()) ?? playingFingerprint;
+      if (b.seq != null) lastSwapSeq = b.seq;
       applyProjectMix();
     } catch (err) {
       reportAudioError(err);                                 // old state keeps playing
@@ -343,7 +350,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); clearTimeout(rebuildTimer); playingDocId = ""; playingFingerprint = ""; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); clearTimeout(rebuildTimer); playingDocId = ""; playingFingerprint = ""; lastSwapSeq = 0; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 
@@ -365,7 +372,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
             // Null = mid-typing parse error: keep the old fingerprint and wait for valid text.
             if (fp != null && fp !== playingFingerprint) {
               clearTimeout(rebuildTimer);
-              rebuildTimer = setTimeout(() => { if (playing) host.post({ type: "buildProject", docId: playingDocId }); }, REBUILD_DEBOUNCE_MS);
+              rebuildTimer = setTimeout(() => { if (playing) host.post({ type: "buildProject", docId: playingDocId, seq: ++buildSeq }); }, REBUILD_DEBOUNCE_MS);
             }
           }
         }

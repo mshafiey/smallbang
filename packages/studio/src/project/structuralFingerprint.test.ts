@@ -33,6 +33,12 @@ describe("structuralFingerprint", () => {
   it("changes on layer add/remove/reorder", () => {
     const removed = BASE.replace('layer drums = "d.track"\n  at 0\n', "");
     expect(structuralFingerprint(removed)).not.toBe(structuralFingerprint(BASE));
+    const added = BASE.replace("mix\n", 'layer extra = clip "x.wav"\n  at 4\nmix\n');
+    expect(structuralFingerprint(added)).not.toBe(structuralFingerprint(BASE));
+    const reordered = ['bpm 120', 'layer drums = "d.track"', '  at 0',
+      'layer vox = clip "v.wav"', '  at 0', '  at 8 gain -3',
+      'mix', '  vox gain 0 pan 0.2', 'master limit -1dB'].join("\n") + "\n";
+    expect(structuralFingerprint(reordered)).not.toBe(structuralFingerprint(BASE));
   });
   it("returns null while the text does not parse", () => {
     expect(structuralFingerprint("layer broken ===")).toBeNull();
