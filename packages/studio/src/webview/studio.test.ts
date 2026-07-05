@@ -357,6 +357,19 @@ describe("live rebuild + swap", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("the position feed does not move the playhead of a DIFFERENT shown doc", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);                                    // playing file://p.sb
+      f.send({ type: "text", docId: "file://other.sb", kind: "project", text: SB }); // now showing other.sb
+      const ph = root.querySelector("#project-panel .tl-playhead") as HTMLElement;
+      expect(ph.hidden).toBe(true);                            // parked, never played
+      (eng as any).onPos({ pos: 44100, when: 1 });              // engine reports a position for p.sb
+      expect(ph.hidden).toBe(true);                             // other.sb's playhead must not move
+    } finally { vi.useRealTimers(); }
+  });
+
   it("ruler click while stopped sets the start point; the next Play starts from it", async () => {
     vi.useFakeTimers();
     try {

@@ -222,7 +222,10 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       $("#step").textContent = `${i.section} · step ${i.step + 1}`;
     });
     e.setOnPos((i) => {
-      if (playing && kind === "project" && playingBpm != null) projectPanel.setPlayheadBeat((i.pos / e.sampleRate) * (playingBpm / 60));
+      // Gate on docId === playingDocId too — the view can be re-pointed to a different project
+      // while playback continues, and the position feed must not bleed the playing doc's
+      // position onto another shown doc's parked playhead (same discipline as onSeek).
+      if (playing && kind === "project" && docId === playingDocId && playingBpm != null) projectPanel.setPlayheadBeat((i.pos / e.sampleRate) * (playingBpm / 60));
     });
     engine = e; return e;
   }));
