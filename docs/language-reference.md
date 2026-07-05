@@ -1143,14 +1143,12 @@ layer bass = "bass.track"
 
 An `at` line takes options, in any order:
 
-```text
-| option        | meaning                                                                 |
-|---------------|-------------------------------------------------------------------------|
-| gain DB       | per-placement level in dB; stacks with the lane fader (bare number = dB) |
-| trim A B      | keep only beats A..B of the clip                                         |
-| fade in|out S | linear fade in / out over S seconds (bare number or `Ns`)               |
-| loop          | repeat the trimmed body until the next placement (no-op without trim)    |
-```
+| option         | meaning                                                                  |
+|----------------|--------------------------------------------------------------------------|
+| gain DB        | per-placement level in dB; stacks with the lane fader (bare number = dB)  |
+| trim A B       | keep only beats A..B of the clip                                          |
+| fade in\|out S | linear fade in / out over S seconds (bare number or `Ns`)                |
+| loop           | repeat the trimmed body until the next placement (no-op without trim)     |
 
 **Note-layer placements accept only `at` and `gain`** — `trim`/`fade`/`loop` are clip-only (a
 parse error on a note layer). **`pan` is not a placement option** — it lives in the `mix` block

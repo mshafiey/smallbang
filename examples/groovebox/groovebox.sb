@@ -1,3 +1,6 @@
+# Four note layers + a mix. Live Play covers drums + bass; the pad and bells
+# layers use sample-pack instruments, which are audible on Export Project WAV
+# (sample packs are not loaded for live playback yet).
 bpm 100
 
 layer drums = "drums.track"
