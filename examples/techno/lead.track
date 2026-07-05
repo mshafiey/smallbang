@@ -1,0 +1,17 @@
+# A fat unison supersaw hook with delay + reverb, panned right. Shows:
+# the supersaw preset (7-voice unison + detune), delay, reverb, pan,
+# holds (_), and a two-section arrangement (call / response).
+bpm 130
+beats 4
+steps 16
+scale A minor
+
+inst lead = preset supersaw unison 7 detune 22 cutoff 2600 reverb 0.3 delay 0.35 pan 0.15
+
+[call x2]
+lead 8 . . . 7 . 5 . 6 _ _ . 5 . 3 .
+
+[resp x2]
+lead 1 . 3 . 5 . 8 . 7 _ _ . 5 . 3 .
+
+arrange call resp

@@ -1,0 +1,23 @@
+# Techno drums — 4-on-the-floor kick, backbeat clap, offbeat + ghost hats,
+# a snare ride, and a 1-bar fill. Shows: built-in 808 kit, accents (X),
+# ghost hits (o), rolls (x*N), swing, humanize, sections + arrange.
+bpm 130
+beats 4
+steps 16
+swing 0.04
+humanize 0.15
+use kit 808
+
+[main x3]
+kick  x . . . x . . . x . . . x . . .
+clap  . . . . X . . . . . . . X . . .
+hat   . . x o . . x o . . x o . . x o
+snare . . . . . . . . . . . . . . x .
+
+[fill x1]
+kick  x . . . x . . . x . . . x . x .
+clap  . . . . X . . . X . . . X . X .
+hat   x*2 . x*2 . x*2 . x*2 . x*2 . x*2 . x*2 . x*4 .
+snare . . x . . x . x . x . x . x x*4 .
+
+arrange main fill

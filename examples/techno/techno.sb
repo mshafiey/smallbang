@@ -1,0 +1,32 @@
+# ════════════════════════════════════════════════════════════════════
+#  smallBANG — Multi-Layer Techno  ▶ press Play
+#
+#  Seven independent .track layers mixed live in real time. Every layer is
+#  synth / built-in-drums, so the whole project plays in the Studio (not
+#  just on Export). Edit any layer's .track or the mix below while it plays
+#  and you'll hear the change without stopping.
+#
+#  Layers: drums (808), sub bass, 303 acid, crushed chord stabs, choir pad,
+#  supersaw lead, plucked arp — pumped together with sidechain ducking.
+# ════════════════════════════════════════════════════════════════════
+
+bpm 130
+
+layer drums = "drums.track"
+layer bass  = "bass.track"
+layer acid  = "acid.track"
+layer stab  = "stab.track"
+layer pad   = "pad.track"
+layer lead  = "lead.track"
+layer arp   = "arp.track"
+
+mix
+  drums gain 0dB  pan 0
+  bass  gain -1dB pan 0
+  acid  gain -5dB pan 0.2
+  stab  gain -7dB pan -0.25
+  pad   gain -6dB pan 0.1
+  lead  gain -6dB pan 0.15
+  arp   gain -9dB pan -0.15
+
+master limit -1dB

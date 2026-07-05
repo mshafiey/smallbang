@@ -1,0 +1,14 @@
+bpm 100
+
+layer drums = "drums.track"
+layer bass  = "bass.track"
+layer pad   = "pad.track"
+layer bells = "bells.track"
+
+mix
+  drums gain 0dB pan 0
+  bass  gain -2dB pan -0.1
+  pad   gain -5dB pan 0.15
+  bells gain -7dB pan -0.2
+
+master limit -1dB

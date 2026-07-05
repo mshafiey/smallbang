@@ -1,0 +1,14 @@
+# A 303-style acid line: screaming resonance, glide slides between notes,
+# drive for grit, ducked and panned with a delay throw. Shows: high
+# resonance, glide, drive, delay, pan, duck, holds (_) as slides.
+bpm 130
+beats 4
+steps 16
+scale A minor
+
+inst acid = saw cutoff 900 resonance 9 attack 0.005 decay 0.18 sustain 0.2 release 0.08 glide 0.05 drive 0.4 delay 0.3 pan 0.2 duck 0.5
+
+[a x4]
+acid 1 . 1 8 . 1 _ 3 1 . 5 . 4 _ 3 .
+
+arrange a

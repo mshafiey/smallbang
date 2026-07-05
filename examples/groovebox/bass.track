@@ -1,0 +1,4 @@
+bpm 100
+steps 16
+inst bass = saw cutoff 600 octave -1
+bass A1 . A1 A1 . A1 . G1 . A1 . . . . . .

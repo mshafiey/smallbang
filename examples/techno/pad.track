@@ -1,0 +1,14 @@
+# Wide choir pad holding long chords, drenched in reverb and pumped hard
+# by the kick (duck 0.9) — the classic techno "breathing" pad. Shows:
+# synth preset (choir = unison + detune + chorus), reverb, heavy duck, holds.
+bpm 130
+beats 4
+steps 16
+scale A minor
+
+inst pad = preset choir reverb 0.45 duck 0.9
+
+[p x4]
+pad 1+3+5 _ _ _ _ _ _ _ 4+6+8 _ _ _ _ _ _ _
+
+arrange p

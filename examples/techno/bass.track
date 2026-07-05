@@ -1,0 +1,14 @@
+# Rolling sub bass, an octave down, with glide between notes and a hard
+# sidechain duck so it pumps under the kick. Shows: raw saw synth, octave,
+# resonance, drive, glide, duck (sidechain), holds (_), scale degrees.
+bpm 130
+beats 4
+steps 16
+scale A minor
+
+inst bass = saw octave -1 cutoff 700 resonance 6 drive 0.3 glide 0.04 duck 0.85
+
+[b x4]
+bass 1 _ _ _ 1 _ 1 _ 5 _ _ _ 4 _ 4 _
+
+arrange b

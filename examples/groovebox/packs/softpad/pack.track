@@ -1,0 +1,3 @@
+sample softpad
+zone C1-C8 v0-127 "pad.wav" root A3
+amp adsr 0.06 0.2 0.8 0.5

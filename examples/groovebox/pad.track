@@ -1,0 +1,4 @@
+bpm 100
+steps 16
+inst pad = sample "softpad"
+pad A3 . . . . . . . E3 . . . . . . .

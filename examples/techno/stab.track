@@ -1,0 +1,13 @@
+# Off-beat chord stabs — bit-crushed and reverbed, panned left, ducked.
+# Shows: square synth, chords (a+b+c), crush, reverb, pan, duck, rests.
+bpm 130
+beats 4
+steps 16
+scale A minor
+
+inst stab = square cutoff 1600 resonance 5 attack 0.002 decay 0.14 sustain 0 release 0.12 crush 8 reverb 0.25 pan -0.25 duck 0.6
+
+[s x4]
+stab . . 1+3+5 . . . 4+6+8 . . . 2+4+6 . . . 5+7+2 .
+
+arrange s

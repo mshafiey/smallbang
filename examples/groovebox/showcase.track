@@ -1,0 +1,72 @@
+# ════════════════════════════════════════════════════════════════════
+#  smallBANG — Feature Showcase  ▶ press Play
+#
+#  One self-contained .track that exercises (almost) everything that
+#  plays LIVE in the Studio:
+#    • synth presets + raw synth instruments
+#    • built-in 808 drums (kick / hat / clap)
+#    • scale degrees, chords (+), holds (_), rolls (*N), cycles (< >)
+#    • spread, accents (X), ghost hats (o)
+#    • glide, drive, crush, detune/unison, reverb, delay, pan
+#    • sidechain duck, swing, humanize, seed
+#    • sections [name xN] + arrange
+#
+#  NOTE: sampled packs and .wav clips are export-only for now, so this
+#  demo deliberately uses only synth + built-in drums — it is fully
+#  audible on Play. (Export Project WAV still supports packs/clips.)
+# ════════════════════════════════════════════════════════════════════
+
+bpm      124
+beats    4
+steps    16
+swing    0.08
+humanize 0.2
+seed     7
+master   0.85
+
+scale A minor
+use kit 808
+
+# ── Sounds (all pure-synth → audible live) ──────────────────────────
+inst lead = preset supersaw unison 7 detune 20 cutoff 2400 resonance 0.35 reverb 0.25 delay 0.77 pan 0.15 hpf 4870 decay 0.67
+inst bass = preset wobblebass wobble 5 drive 0.3 glide 0.06 pan -0.05
+inst keys = preset epiano reverb 0.3 duck 0.5 pan -0.1
+inst pad  = triangle unison 3 detune 8 cutoff 1000 attack 0.08 decay 0.5 sustain 0.5 release 0.6 reverb 0.4 duck 0.7
+inst stab = square cutoff 1800 resonance 6 attack 0.002 decay 0.12 sustain 0.2 release 0.1 crush 6 pan 0.25
+
+# ════════════════════════════════════════════════════════════════════
+#  INTRO — pad + keys breathe alone, ducking under a soft kick.
+# ════════════════════════════════════════════════════════════════════
+[intro x2]
+kick  x . . . . . . . x . . . . . . .
+pad   1+3+5 _ _ _ _ _ _ _ 4+6+8 _ _ _ _ _ _ _
+keys  1 . 3 . 5 . 3 . 8 . 5 . 3 . 1 .
+
+# ════════════════════════════════════════════════════════════════════
+#  BUILD — drums spread in, stab ratchets with rolls, bass cycles a riff.
+# ════════════════════════════════════════════════════════════════════
+[build x2]
+kick  spread 4
+hat   spread 8
+stab  . . x . . . x*2 . . . x*3 . . . x*4 .
+bass  <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . . <1 5 6 4> . . .
+
+# ════════════════════════════════════════════════════════════════════
+#  DROP — the full machine: four-on-the-floor, wobble bass, supersaw hook.
+# ════════════════════════════════════════════════════════════════════
+[drop x4]
+kick  x...x...x...x...
+hat   x.x.oxx.x.x.oxx.
+clap  ....X.......X...
+bass  1 _ _ _ 5 _ _ _ 6 _ _ _ 4 _ _ _
+lead  8 . 8 . 7 . 5 . 6 _ _ _ 5 . 3 . 1 . . . 5 . . . 6 . 8 . 5 . 3 .
+pad   1+3+5 _ _ _ _ _ _ _ 4+6+8 _ _ _ _ _ _ _
+
+# ════════════════════════════════════════════════════════════════════
+#  BREAKDOWN — drums fall away, glide bass + epiano carry it.
+# ════════════════════════════════════════════════════════════════════
+[breakdown x2]
+keys  8 _ _ 7 5 _ _ 3 5 . 6 . 8 _ _ _
+bass  1 _ _ _ 4 _ _ _ 5 _ _ _ 1 _ _ _
+
+arrange intro build drop breakdown drop

@@ -1,0 +1,4 @@
+bpm 100
+steps 16
+inst bells = sample "bells"
+bells E5 . . . C5 . . . A4 . . . E5 . . .

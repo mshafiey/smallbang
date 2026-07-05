@@ -1,0 +1,14 @@
+# A fast plucked arpeggio threading the chord, with cycling notes that
+# advance each trigger and a wide ping-pong-ish delay. Shows: pluck preset,
+# cycles (<a b c>), delay, pan, scale degrees over a 16-step run.
+bpm 130
+beats 4
+steps 16
+scale A minor
+
+inst arp = preset pluck cutoff 2200 reverb 0.2 delay 0.4 pan -0.15
+
+[ar x4]
+arp <1 5> 3 5 8 <3 6> 5 8 1 <5 8> 1 3 8 <8 1> 3 5 1
+
+arrange ar
