@@ -5,6 +5,7 @@ import { deriveTimelineModel, type TimelineModel, type TimelineLane, type Timeli
 import { movePlacement, deletePlacement, duplicatePlacement, setTrim, insertLoop, removeLoop, setFade, formOf, fmtNum, MIN_TRIM_BEATS } from "../../timeline/placementGestures";
 import { snapUnit, snapBeat } from "../../timeline/snap";
 import { applyEdit, type Edit } from "../../edit/edits";
+import { laneColor } from "./laneColor";
 
 export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
 export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void; onSeek?: (beat: number) => void }
@@ -153,7 +154,10 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       m.lanes.map((l, i) => headHTML(l, i, m.lanes.length)).join("") +
       `</div><div class="tl-scroll"><div class="tl-canvas" style="width:${W}px;height:${RULER_H + m.lanes.length * LANE_H}px">` +
       `<div class="tl-ruler" style="width:${W}px">${bars.join("")}</div>` +
-      m.lanes.map((l) => `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px">${l.placements.map((p, pi) => blockHTML(p, m, l, pi)).join("")}</div>`).join("") +
+      m.lanes.map((l, li) => {
+        const c = laneColor(li);
+        return `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px;--lane-h:${c.h};--lane-s:${c.s}%;--lane-l:${c.l}%">${l.placements.map((p, pi) => blockHTML(p, m, l, pi)).join("")}</div>`;
+      }).join("") +
       `<div class="tl-playhead" ${playheadBeat == null ? "hidden" : ""} style="left:${(playheadBeat ?? 0) * pxPerBeat}px"></div>` +
       `</div></div></div>`;
     const sc = el.querySelector(".tl-scroll") as HTMLElement;
@@ -171,6 +175,9 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     m.lanes.forEach((lane, li) => {
       const laneEl = laneEls[li];
       if (!laneEl) return;
+      // jsdom returns "" for custom props (no CSSOM cascade) — the fallbacks keep draw.test.ts green.
+      const laneHue = getComputedStyle(laneEl).getPropertyValue("--lane-h").trim() || "205";
+      const laneSat = getComputedStyle(laneEl).getPropertyValue("--lane-s").trim() || "70%";
       const blockEls = laneEl.querySelectorAll<HTMLElement>(".tl-block");
       lane.placements.forEach((p, pi) => {
         const blockEl = blockEls[pi];
@@ -193,7 +200,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
           const endFrac = p.trim && fullBodyBeats > 0 ? p.trim.endBeat / fullBodyBeats : 1;
           const span = endFrac - startFrac;
           const mid = H / 2, amp = H / 2 - 2;
-          ctx.fillStyle = "rgba(150,190,255,0.9)";
+          ctx.fillStyle = `hsla(${laneHue},${laneSat},78%,0.9)`;
           for (let x = 0; x < W; x++) {
             ctx.globalAlpha = x < bodyPx ? 1 : 0.35;              // loop tiles dim past the first body
             const frac = (x / bodyPx) % 1;
