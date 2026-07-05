@@ -519,11 +519,13 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       if (p.loop) {
         // Loop length isn't stored in text (it runs to the next placement or song end), so the right
         // edge of a looping block only supports pulling the cut-point back inside one body window,
-        // which drops the `loop` flag. Growing it is a no-op — dxBeats must be leftward: a loop
-        // gap-capped by an adjacent placement can already sit under one window (lengthBeats <
-        // winLen), and without the sign check a small rightward GROW drag would drop its loop flag.
+        // which drops the `loop` flag. Growing it is a no-op — dxBeats must be leftward. Removal also
+        // requires the STARTING length to already reach one full window: a loop gap-capped by an
+        // adjacent placement can render shorter than one window (lengthBeats < winLen) without ever
+        // visually repeating, so a small leftward nudge on it must not drop the loop flag — comparing
+        // only the dragged length (lengthBeats + dxBeats) would incorrectly fire in that case.
         const winLen = (p.trim?.endBeat ?? p.bodyBeats) - (p.trim?.startBeat ?? 0);
-        if (dxBeats < 0 && p.lengthBeats + dxBeats <= winLen) edit = removeLoop(ctx);
+        if (dxBeats < 0 && p.lengthBeats >= winLen && p.lengthBeats + dxBeats < winLen) edit = removeLoop(ctx);
       } else {
         // Bounds are in FULL-SOURCE beats: p.bodyBeats is the trim WINDOW length, so a trimmed
         // placement (start > 0) needs the real source length or shrinking would read as "past end".

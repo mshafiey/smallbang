@@ -377,6 +377,16 @@ describe("drags", () => {
     drag(handle(el, "vox", 0, ".tl-eh.r"), 48, 72);        // +1 beat, rightward
     expect(onEdit).not.toHaveBeenCalled();
   });
+  it("a tiny leftward drag on a gap-capped loop does NOT drop the loop flag", () => {
+    // lengthBeats is capped to the gap (2) while the body window is 4 — this block never actually
+    // spans a full window on screen. Comparing the DRAGGED length against the window (as the naive
+    // fix does) still removes the loop on any small leftward nudge; removal must require the
+    // STARTING length to already reach one window.
+    const SBC = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0 loop', '  at 2'].join("\n") + "\n";
+    const { el, onEdit } = mount(SBC);
+    drag(handle(el, "vox", 0, ".tl-eh.r"), 48, 44);        // rendered right edge at 2 beats = 48px; nudge 4px left
+    expect(onEdit).not.toHaveBeenCalled();
+  });
   it("pointercancel discards the drag without posting and re-arms gestures", () => {
     const { el, onEdit } = mount();
     block(el, "vox", 0).dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
