@@ -3,7 +3,7 @@
 // end, and posts step events (tagged with the layer index) to the main thread. Bundled to
 // public/track-synth.js (no ES imports survive into worklet scope).
 import type { SongIR, InstrumentSpec } from "../ir/types";
-import { activeWindow, seekSeat, type ScheduleWindow } from "./schedule";
+import { activeWindow, seekSeat, clampProjectPos, type ScheduleWindow } from "./schedule";
 import { Transport } from "../dsp/transport";
 import { makeVoice, delayedVoice, type Voice } from "../dsp/voices";
 import { stepDuration } from "../engine/timing";
@@ -237,10 +237,9 @@ class SynthProcessor extends AudioWorkletProcessor {
 
   // Keep a target position inside the project: negative clamps to 0, past-the-end wraps (live
   // playback loops the whole project, so a seek past the end means "that far into the next pass").
+  // Delegates to the pure, tested clampProjectPos in schedule.ts.
   private clampPos(p: number): number {
-    if (!Number.isFinite(p) || p < 0) return 0;
-    if (this.projectLen != null && this.projectLen > 0 && p >= this.projectLen) return p % this.projectLen;
-    return p;
+    return clampProjectPos(p, this.projectLen);
   }
 
   // Re-seat every windowed track's transport against the current global pos (after a swap or a

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeWindow, seekSeat } from "./schedule";
+import { activeWindow, seekSeat, clampProjectPos } from "./schedule";
 
 describe("activeWindow", () => {
   const w = [{ start: 100, end: 200 }, { start: 300, end: 350 }];
@@ -27,5 +27,22 @@ describe("seekSeat", () => {
     expect(seekSeat(wins, 250)).toBeNull();
     expect(seekSeat(wins, 200)).toBeNull();                   // end exclusive
     expect(seekSeat(wins, 999)).toBeNull();
+  });
+});
+
+describe("clampProjectPos", () => {
+  it("clamps non-finite and negative to 0", () => {
+    expect(clampProjectPos(NaN, 1000)).toBe(0);
+    expect(clampProjectPos(-5, 1000)).toBe(0);
+  });
+  it("wraps past the end and floors to an integer sample", () => {
+    expect(clampProjectPos(1000.7, 1000)).toBe(0);      // 1000 % 1000 = 0
+    expect(clampProjectPos(1500.9, 1000)).toBe(500);    // 1500 % 1000 = 500, floored
+  });
+  it("passes an in-range fractional position through floored", () => {
+    expect(clampProjectPos(250.9, 1000)).toBe(250);
+  });
+  it("no projectLen → floor, clamped at 0", () => {
+    expect(clampProjectPos(42.9, null)).toBe(42);
   });
 });
