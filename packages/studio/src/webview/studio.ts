@@ -335,6 +335,14 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     }
     if (model.master != null) engine?.setMaster(Math.pow(10, model.master / 20));
   }
+  // Debounced structural rebuild of the PLAYING project (coalesces bursts). Posts one buildProject
+  // stamped with a fresh monotonic seq; the extension re-bakes and the worklet click-guard-swaps.
+  function scheduleRebuild(): void {
+    if (!playing) return;
+    clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(() => { if (playing) host.post({ type: "buildProject", docId: playingDocId, seq: ++buildSeq }); }, REBUILD_DEBOUNCE_MS);
+  }
+
   $("#play").addEventListener("click", () => {
     if (kind === "project") { if (docId) host.post({ type: "playProject", docId }); return; }
     if (!lastIr) return;
@@ -362,7 +370,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
 
   host.onMessage((m: InboundMessage) => {
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
-    if (m.type === "fileChanged") { if (kind === "project") projectPanel.fileChanged(m.rel); return; }
+    if (m.type === "fileChanged") { if (kind === "project") projectPanel.fileChanged(m.rel); if (playing) scheduleRebuild(); return; }
     if (m.type === "projectBundle") { if (m.intent === "swap") void swapProjectLive(m); else void startProject(m); return; }
     if (m.type === "text") {
       docId = m.docId;
@@ -370,16 +378,17 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       renderText(m.text);
       if (playing && (playingLayers.length || clipSlotsByLane.length)) {
         const pl = playingLayers.find((l) => l.layerDocId === docId);
-        if (pl) { const { ir, errors } = parseTrack(m.text); if (ir && !errors.length) engine?.updateLayer(pl.index, ir); }
-        else if (kind === "project") {
+        if (pl) {
+          const { ir, errors } = parseTrack(m.text);
+          // A structural change to a layer's .track can shift the windowed schedule, so re-plan
+          // (scheduleRebuild) in addition to the instant per-layer engine update.
+          if (ir && !errors.length) { engine?.updateLayer(pl.index, ir); scheduleRebuild(); }
+        } else if (kind === "project") {
           applyProjectMix();                                  // instant path, unchanged
           if (docId === playingDocId) {
             const fp = structuralFingerprint(m.text);
             // Null = mid-typing parse error: keep the old fingerprint and wait for valid text.
-            if (fp != null && fp !== playingFingerprint) {
-              clearTimeout(rebuildTimer);
-              rebuildTimer = setTimeout(() => { if (playing) host.post({ type: "buildProject", docId: playingDocId, seq: ++buildSeq }); }, REBUILD_DEBOUNCE_MS);
-            }
+            if (fp != null && fp !== playingFingerprint) scheduleRebuild();
           }
         }
       }

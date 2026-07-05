@@ -273,6 +273,29 @@ describe("live rebuild + swap", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("editing a playing project's note-layer .track schedules a rebuild", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);                                  // playing p.sb with layer a = a.track
+      // a text push for the LAYER doc (a.track) whose content structurally changed
+      f.send({ type: "text", docId: "file://a.track", kind: "song", text: trackText.replace("x...x...x...x...", "xxxxxxxxxxxxxxxx") });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a .wav fileChanged for a playing project's clip schedules a rebuild", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      f.send({ type: "fileChanged", rel: "pulse.wav" });     // a clip the project uses changed on disk
+      await vi.advanceTimersByTimeAsync(300);
+      expect(f.posted.filter((m) => m.type === "buildProject")).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a swap bundle re-bakes and calls swapProject — play is NOT re-sent, playback state survives", async () => {
     vi.useFakeTimers();
     try {
