@@ -386,6 +386,22 @@ describe("live rebuild + swap", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("a play-from marker set on one doc does not apply to another doc's Play", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
+      f.send({ type: "text", docId: "file://a.sb", kind: "project", text: SB });
+      (root.querySelector("#project-panel .tl-ruler") as HTMLElement)
+        .dispatchEvent(new MouseEvent("click", { clientX: 96, bubbles: true })); // set startAtBeat on a.sb
+      f.send({ type: "text", docId: "file://b.sb", kind: "project", text: SB });  // switch docs
+      (root.querySelector("#play") as HTMLButtonElement).click();
+      f.send({ ...bundle(), docId: "file://b.sb" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eng.calls.find((c) => c[0] === "play")![1]).toBe(0);                 // NOT 88200
+    } finally { vi.useRealTimers(); }
+  });
+
   it("Stop resets the #step readout to idle", async () => {
     vi.useFakeTimers();
     try {
