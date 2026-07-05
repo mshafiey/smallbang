@@ -1187,7 +1187,7 @@ blocks — one block per placement. Gestures:
 | drag a corner dot                   | fade in / out                                 |
 | Ctrl+D / Cmd+D, or Alt-drag         | duplicate                                     |
 | Delete / Backspace                  | remove                                        |
-| ← / →                               | nudge one beat                                |
+| ← / →                               | nudge by one snap step (zoom-dependent)       |
 | click the ruler                     | seek / play-from-here (Alt-click: unsnapped)  |
 
 Playback is live: editing structure while it plays does a **seamless swap**, and changing a
