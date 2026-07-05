@@ -1107,77 +1107,93 @@ not a goal). Both are pure — bytes/text in, text/bytes out, no I/O.
 
 ---
 
-## 17. Multi-layer projects
+## 17. Projects & the Timeline
 
-A **project** stacks several pieces of audio into one mix: any number of **note layers** (each a
-reference to a `.track` song) and **audio-clip layers** (a placed `.wav`/`.mp3`). Each layer gets a
-per-layer level (in decibels) and an equal-power pan, and the whole mix passes through a master
-limiter. A project file is its own little grammar — it is **not** a song, so you parse it with
-`parseProject(text)` (and render it with `renderProject(spec, resolve, opts)`), not `parseTrack`.
+### 17.0 Projects
 
-### Project files (`.sb`)
+A **project** stacks several pieces of audio into one mix: **note layers** (`layer NAME =
+"file.track"`, rendered like any standalone song) and **clip layers** (`layer NAME = clip
+"file.wav"`, placed audio that is never time-stretched to fit the tempo). A project is saved as
+a **`.sb`** file. It is its own grammar — **not** a song — so you parse it with
+`parseProject(text)` and render it with `renderProject(spec, resolve, opts)`; `parseTrack` does
+not apply. v1 limit: clip layers must be **`.wav`** (mp3 is not decoded by the exporter).
 
-A project is saved as a **`.sb`** file (the grammar shown below). The smallBANG VS Code extension opens a `.sb` in *project mode* — edit/validate the project text
-and **Export Project WAV** (the offline render of all layers mixed down). v1 limits: clip layers must be **`.wav`** (mp3 is not yet decoded
-by the exporter), live project playback is not supported (export only), and a note layer that
-uses a `sample "pack"` instrument renders that instrument silent until sample-pack assets ship.
+### 17.1 Placements
 
-In project mode a visual **Layers** panel builds the project — add a note (`.track`) or clip (`.wav`)
-layer, reorder, remove, and set each layer's gain/pan + the master limit (gain/pan/master edit the
-text in place; add/remove/reorder re-serialize the layer block). An **Assets** section lists the
-sample packs the project's note layers reference (read-only; loading them is a later update). Accepted
-inputs are shown in the UI: note layers `.track`, clip layers `.wav`, sample packs are folders of
-`.wav` samples.
+Each layer places its body on the timeline one or more times via `at`:
 
 ```text
-# song.sb  (a project file)
-bpm 120
-
-layer drums  = "drums.track"            # note layer: render this song
-layer bass   = "bass.track"
-layer vocal  = clip "vocal.wav" at 0    # clip layer: place this audio at beat 0
-layer riser  = clip "riser.mp3" at 28 gain -6dB
-
-mix
-  drums gain 0     pan 0
-  bass  gain -2dB  pan 0
-  vocal gain -3dB  pan 0.2
-
-master limit -1dB
+# A clip layer placed twice, then note layers with placements of their own.
+layer vox  = clip "vox.wav"
+  at 0
+  at 16
+layer beat = "beat.track"
+  at 8
+# No `at` anywhere → one placement at beat 0.
+layer bass = "bass.track"
 ```
 
-**`layer NAME = "file.track"`** — a *note layer*. The host resolves `file.track` to its source, it
-is parsed + rendered like any standalone song, then mixed in.
+- No `at` anywhere → one placement at beat 0.
+- Each indented `at TIME` line adds another placement.
+- `at TIME` is **beats** by default (`at 8`) or **seconds** with an `s` suffix (`at 1.5s`).
+- A layer uses **either** one inline `at` on the `layer` line **or** an indented `at` block —
+  never both (using both is a parse error).
 
-**`layer NAME = clip "file.wav|mp3" at TIME [options]`** — a *clip layer*. The host resolves the file
-to decoded audio (WAV is decoded by the engine; mp3/other arrive pre-decoded). The clip is placed at
-`TIME` and **played at its natural length — clips are never time-stretched** to fit the tempo. `TIME`
-is **beats** by default (`at 28`) or **seconds** with an `s` suffix (`at 1.5s`).
+### 17.2 Per-placement options
 
-Clip `options` (all optional, in any order):
+An `at` line takes options, in any order:
 
-| option        | meaning                                                              |
-|---------------|----------------------------------------------------------------------|
-| `gain DB`     | level in decibels (see below)                                        |
-| `pan P`       | equal-power pan, `-1`..`1`                                            |
-| `fade in S`   | linear fade-in over `S` seconds (e.g. `fade in 0.5s`)                |
-| `fade out S`  | linear fade-out over the last `S` seconds                            |
-| `trim A B`    | keep only beats `A`..`B` of the clip (silences the rest)             |
-| `loop`        | repeat the trimmed clip to fill its trim window (no-op without `trim`)|
+```text
+| option        | meaning                                                                 |
+|---------------|-------------------------------------------------------------------------|
+| gain DB       | per-placement level in dB; stacks with the lane fader (bare number = dB) |
+| trim A B      | keep only beats A..B of the clip                                         |
+| fade in|out S | linear fade in / out over S seconds (bare number or `Ns`)               |
+| loop          | repeat the trimmed body until the next placement (no-op without trim)    |
+```
 
-**`mix`** — an indented block of per-layer overrides: `NAME gain DB pan P`. This is the same
-`gain`/`pan` you can write inline on a clip; the `mix` block is the convenient place to set them for
-note layers (and to override clip layers).
+**Note-layer placements accept only `at` and `gain`** — `trim`/`fade`/`loop` are clip-only (a
+parse error on a note layer). **`pan` is not a placement option** — it lives in the `mix` block
+(inline `gain`/`pan` written on a `layer` line route to the *lane*, not the placement). A
+looped or long body that would overlap the next placement is **cut** at that placement.
 
-**`gain` is in decibels.** `gain 0` is unity, `gain -6dB` is ~half the amplitude, very negative is
-near-silent. The `dB` suffix is optional in the mix context — a bare number is read as dB
-(`gain -2` == `gain -2dB`).
+```text
+# The clip placed three times: a 1-bar slice looping under the intro,
+# then the full take (cut by the next placement), then a quieter tail that fades out.
+layer vox = clip "vox.wav"
+  at 0 trim 0 4 loop
+  at 16
+  at 24 gain -6 trim 0 4 fade out 1
+```
 
-**`pan` is equal-power.** `pan 0` is centered, `pan -1` is hard left, `pan 1` is hard right;
-intermediate values keep perceived loudness roughly constant across the stereo field.
+### 17.3 `mix` and `master limit`
 
-**`master limit DB`** — a master-bus limiter that holds the output below a ceiling of `DB` dBFS
-(e.g. `master limit -1dB`), so a hot stack of layers won't clip.
+`mix` is an indented block of per-layer overrides: `NAME gain DB pan P`. **`gain` is in
+decibels** — `gain 0` is unity, `gain -6dB` is ~half the amplitude; the `dB` suffix is optional
+(a bare number is read as dB, `gain -2` == `gain -2dB`). **`pan` is equal-power** — `pan 0` is
+centered, `-1` hard left, `1` hard right. **`master limit DB`** sets the master-bus limiter
+ceiling (e.g. `master limit -1dB`), so a hot stack of layers won't clip.
+
+### 17.4 The visual timeline editor
+
+Open a `.sb` file and run **smallBANG: Open Studio**. Lanes (one per layer, colored) hold
+blocks — one block per placement. Gestures:
+
+| gesture                            | effect                                        |
+|-------------------------------------|-----------------------------------------------|
+| drag a block's middle               | move (snapped)                                |
+| drag a block's edge                 | trim                                          |
+| drag the right edge past the body   | loop                                          |
+| drag a corner dot                   | fade in / out                                 |
+| Ctrl+D / Cmd+D, or Alt-drag         | duplicate                                     |
+| Delete / Backspace                  | remove                                        |
+| ← / →                               | nudge one beat                                |
+| click the ruler                     | seek / play-from-here (Alt-click: unsnapped)  |
+
+Playback is live: editing structure while it plays does a **seamless swap**, and changing a
+referenced `.track`/`.wav` triggers a **live rebuild**. **Export Project WAV** renders all
+layers mixed down. Play must be pressed **inside** the Studio panel — Web Audio needs an
+in-frame user gesture.
 
 ## 18. One-screen cheat sheet
 
@@ -1247,6 +1263,25 @@ use "module"    import instruments + sections (local shadows import w/ notice)
 presets: pluck reese sub stab softpad brightlead bell organ supersaw wobblebass epiano choir
          + kick808 snare808 hat808 clap808
 samples: 808kick 808snare 808hat 808clap
+
+PROJECTS (.sb — stacks layers into one mix; not a song; parseProject/renderProject; see §17):
+  layer NAME = "file.track"        note layer
+  layer NAME = clip "file.wav"     clip layer (wav only, v1)
+  no `at` anywhere → one placement at beat 0; else one inline `at` OR an indented `at` block,
+    never both · at TIME [gain DB] [trim A B] [fade in|out S] [loop]   TIME beats or `Ns` seconds
+    notes: at + gain only (trim/fade/loop are clip-only) · pan lives in `mix`, not a placement
+  mix / NAME gain DB pan P   ·   master limit DB      gain bare number = dB · pan -1..1
+
+layer vox  = clip "vox.wav"
+  at 0 trim 0 4 loop
+  at 16
+  at 24 gain -6 trim 0 4 fade out 1
+# no `at` anywhere -> one placement at beat 0
+layer bass = "bass.track"
+mix
+  vox  gain -6dB pan 0
+  bass gain -2dB pan 0
+master limit -1dB
 
 LOW-LEVEL PRIMITIVES (optional, machine-targeted — see §16):
   C4@100   velocity 0–127        440Hz   exact-frequency pitch (fractional MIDI)
