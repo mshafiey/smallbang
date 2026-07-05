@@ -1,0 +1,36 @@
+# ════════════════════════════════════════════════════════════════════
+#  smallBANG timeline demo — one lane, many placements
+#
+#  Each indented `at` line places the layer's body on the timeline.
+#  `loop` repeats the trimmed body until the next placement; a body that
+#  would overlap the next placement is cut; `gain` on an `at` line is
+#  per-placement and stacks with the lane fader. Open the Studio panel to
+#  drag / trim / loop / fade the blocks, click the ruler to seek, and Play.
+#  vox.wav is engine-synthesized (see vox.track / build-clip.mjs).
+# ════════════════════════════════════════════════════════════════════
+
+bpm 120
+
+# The synth clip placed three times: a 1-bar slice looping under the intro,
+# then the full take (cut by the next placement), then a trimmed, quieter
+# tail that fades out.
+layer vox = clip "vox.wav"
+  at 0 trim 0 4 loop
+  at 16
+  at 24 gain -6 trim 0 4 fade out 1
+
+# The beat enters at bar 3 and returns at bar 9 — placements work on
+# .track (note) lanes too.
+layer beat = "beat.track"
+  at 8
+  at 32
+
+# No `at` anywhere → one placement at beat 0 (classic single-placement).
+layer bass = "bass.track"
+
+mix
+  vox  gain -6dB pan 0
+  beat gain 0dB  pan 0
+  bass gain -2dB pan 0
+
+master limit -1dB

@@ -1,0 +1,14 @@
+# Owned synth "vocal-ish" clip source for the timeline demo's clip lane.
+# Rendered to vox.wav by build-clip.mjs — no third-party audio.
+# 2 bars at 120 BPM = 8 beats = 4 seconds; trim 0 4 keeps the first bar.
+bpm 120
+beats 4
+steps 16
+scale A minor
+
+inst voice = preset choir attack 0.05 release 0.4 reverb 0.4
+
+[main x2]
+voice 1 . . . 3 . . . 5 . . . 4 . . .
+
+arrange main

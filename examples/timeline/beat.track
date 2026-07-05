@@ -1,0 +1,13 @@
+# Timeline demo beat — 2 bars of four-on-the-floor at 120 BPM (8 beats = 4 s).
+bpm 120
+beats 4
+steps 16
+swing 0.03
+use kit 808
+
+[main x2]
+kick x . . . x . . . x . . . x . . .
+clap . . . . X . . . . . . . X . . .
+hat  . . x o . . x o . . x o . . x o
+
+arrange main

@@ -1,0 +1,12 @@
+# Timeline demo bass — 2 bars of square bass in A minor (8 beats = 4 s).
+bpm 120
+beats 4
+steps 16
+scale A minor
+
+inst bass = square octave -1 cutoff 800 resonance 3 decay 0.2 sustain 0 release 0.1 drive 0.15
+
+[main x2]
+bass 1 . 1 . 5 . 5 . 6 . 6 . 4 . 4 .
+
+arrange main
