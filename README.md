@@ -41,6 +41,7 @@ That's a real song. Paste it into the playground and press ▶.
 | [`apps/playground`](apps/playground) | The browser playground — live editing, multi-file workspace, WAV export |
 | [`apps/studio-harness`](apps/studio-harness) | Browser dev harness for the Studio panels (no install; mock host) |
 | [`apps/website`](apps/website) | The project website (English / فارسی) |
+| [`examples/`](examples) | Runnable `.track`/`.sb` example songs and multi-layer projects |
 | [`docs/language-tutorial.md`](docs/language-tutorial.md) | Learn the language from zero — kid-friendly |
 | [`docs/language-reference.md`](docs/language-reference.md) | The exhaustive spec, verified against the parser by tests |
 | [`docs/engine.md`](docs/engine.md) | The smallBANG engine: install, the headless API, live playback, projects, MIDI |
@@ -73,8 +74,10 @@ really sustain (`_`), Euclidean rhythms (`spread 5`), rolls (`x*3`), seeded rand
 `unison` to `crush`, mix buses (`fx delay sync 3`), sidechain (`duck 0.7`), and section
 fades — all plain text, all deterministic under a `seed`. Beyond synths you can play
 **sampled instruments** (`inst vln = sample "violin"` — multi-velocity, round-robin packs),
-and stack whole songs and audio clips into **multi-layer projects** (`layer`/`mix`/`master`).
-See the [tutorial](docs/language-tutorial.md).
+and stack whole songs and audio clips into **multi-layer projects** (`.sb`, `layer`/`mix`/`master`)
+with a visual timeline editor (open a `.sb`/`.track` file and run **smallBANG: Open Studio**).
+See the [tutorial](docs/language-tutorial.md), [examples/](examples), and the language
+reference's [§17 Projects & the Timeline](docs/language-reference.md#17-projects--the-timeline).
 
 ## Contributing
 
