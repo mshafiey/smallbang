@@ -513,9 +513,13 @@ describe("ruler seek", () => {
     expect(onSeek.mock.calls[1][0]).toBe(0);
   });
   it("a ruler click does not disturb the block selection", () => {
-    const { el } = mount();
+    const { el, onSeek } = mount();
     block(el, "vox", 1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     (el.querySelector(".tl-ruler") as HTMLElement).dispatchEvent(new MouseEvent("click", { clientX: 50, bubbles: true }));
+    // 50px @ 24px/beat ≈ 2.08 → snaps to 2 (same snapping the sibling ruler tests above exercise).
+    // Requires the ruler branch to actually run, not just leave the prior selection untouched by
+    // being a no-op — a no-op ruler click would trivially pass the selection-only assertion below.
+    expect(onSeek).toHaveBeenCalledWith(2);
     expect(block(el, "vox", 1).classList.contains("sel")).toBe(true);
   });
 });

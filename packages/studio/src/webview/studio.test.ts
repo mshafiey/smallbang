@@ -234,6 +234,17 @@ describe("live rebuild + swap", () => {
     type: "projectBundle" as const, docId: "file://p.sb", master: 0.9, bpm: 120, clips: [], intent,
     layers: [{ index: 0, name: "a", layerDocId: "file://a.track", trackText, gain: 0, pan: 0, kind: "note" as const, placements: [{ atBeat: 0 }] }],
   });
+  // A second fixture with a DIFFERENT note-layer count (2 vs the playing project's 1), used to
+  // discriminate whether swap bookkeeping (`playingLayers`) was advanced BEFORE or AFTER the engine
+  // accepted the swap: only a wrongly-advanced count can line up with this bundle's layer set.
+  const SB2 = `bpm 120\nlayer a = "a.track"\nlayer b = "b.track"\nmix\n  a gain 0 pan 0\n  b gain 0 pan 0\n`;
+  const bundle2 = (intent?: "play" | "swap") => ({
+    type: "projectBundle" as const, docId: "file://p.sb", master: 0.9, bpm: 120, clips: [], intent,
+    layers: [
+      { index: 0, name: "a", layerDocId: "file://a.track", trackText, gain: 0, pan: 0, kind: "note" as const, placements: [{ atBeat: 0 }] },
+      { index: 1, name: "b", layerDocId: "file://b.track", trackText, gain: 0, pan: 0, kind: "note" as const, placements: [{ atBeat: 0 }] },
+    ],
+  });
   async function playIt(f: ReturnType<typeof fakeHost>, eng: ReturnType<typeof fakeEngine>) {
     mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
     f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB });
@@ -296,14 +307,22 @@ describe("live rebuild + swap", () => {
     try {
       const f = fakeHost(); const eng = fakeEngine();
       await playIt(f, eng);
-      const layersBefore = eng.calls.filter((c) => c[0] === "setLayerMix").length;
+      // Swap to a bundle with a DIFFERENT layer count (2 note layers, not 1) so the test can tell
+      // whether `playingLayers` was wrongly advanced before the throw: if it were, its length (2)
+      // would line up with this bundle's layer set instead of the still-playing (1-layer) one.
       (eng as any).swapProject = () => { throw new Error("port dead"); };
-      f.send(bundle("swap"));
+      f.send(bundle2("swap"));
       await vi.advanceTimersByTimeAsync(0);
-      // the swap failed → no post-swap applyProjectMix ran (bookkeeping was not advanced)
-      expect(eng.calls.filter((c) => c[0] === "setLayerMix").length).toBe(layersBefore);
-      // and the error surfaced non-blockingly
-      expect(f.posted.some((m) => m.type === "error")).toBe(true);
+      expect(f.posted.some((m) => m.type === "error")).toBe(true); // the error surfaced non-blockingly
+      eng.calls.length = 0;
+      // Drive applyProjectMix's "instant path" (a project-doc text push while playing) with a shown
+      // model that now matches the SWAP bundle's 2-layer set. This is the only way the OLD
+      // bookkeeping (still 1 layer) and a wrongly-advanced one (2 layers) can be told apart:
+      // note.length(2) === playingLayers.length only if bookkeeping was wrongly advanced pre-throw.
+      f.send({ type: "text", docId: "file://p.sb", kind: "project", text: SB2 });
+      // Correct: note.length(2) !== playingLayers.length(1, un-advanced) → mismatch → applyProjectMix
+      // skips the whole block rather than pushing a mix at slot 1, which the engine never accepted.
+      expect(eng.calls.some((c) => c[0] === "setLayerMix")).toBe(false);
     } finally { vi.useRealTimers(); }
   });
 
