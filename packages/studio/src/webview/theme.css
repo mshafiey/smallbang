@@ -149,5 +149,6 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .tl-fh.in{left:1px}.tl-fh.out{right:1px}
 .tl-block:hover .tl-fh,.tl-block.sel .tl-fh{opacity:.8;pointer-events:auto}
 .tl-playhead{position:absolute;top:0;bottom:0;width:1px;background:#ff5252;z-index:3;pointer-events:none}
+.tl-ghost{position:absolute;top:4px;border:1px dashed hsla(var(--sel-h,205),70%,70%,.9);border-radius:4px;background:hsla(205,70%,70%,.08);pointer-events:none;z-index:1}
 .tl-empty{opacity:.5;padding:18px;text-align:center}
 .pp-bottom{margin-top:4px}

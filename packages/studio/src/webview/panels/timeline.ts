@@ -159,6 +159,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
         return `<div class="tl-lane" data-lane="${esc(l.name)}" style="height:${LANE_H}px;--lane-h:${c.h};--lane-s:${c.s}%;--lane-l:${c.l}%">${l.placements.map((p, pi) => blockHTML(p, m, l, pi)).join("")}</div>`;
       }).join("") +
       `<div class="tl-playhead" ${playheadBeat == null ? "hidden" : ""} style="left:${(playheadBeat ?? 0) * pxPerBeat}px"></div>` +
+      `<div class="tl-ghost" hidden></div>` +
       `</div></div></div>`;
     const sc = el.querySelector(".tl-scroll") as HTMLElement;
     sc.scrollLeft = keepScroll;
@@ -395,6 +396,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       // status back so it doesn't keep implying an edit. A round-trip already in flight keeps its
       // truthful "waiting" message instead.
       setStatus(pendingEdit ? "✎ waiting for editor…" : IDLE_STATUS);
+      const gh = el.querySelector(".tl-ghost") as HTMLElement | null; if (gh) gh.hidden = true;
       render();
     }
   }
@@ -439,6 +441,25 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       // left-handle preview only narrows the width (counterintuitive but matches the text semantics).
       d.el.style.width = `${Math.max(2, d.origWidth - dx)}px`;
     }                                                           // fades: no geometry preview
+    // Snapped-target ghost: shows the destination beat (post-snap for move/dup, clamped edge for
+    // trim) before release, so the landing spot is visible while the dragged block itself just
+    // follows the raw pointer. Fades have no spatial destination, so no ghost for those.
+    const ghost = el.querySelector(".tl-ghost") as HTMLElement | null;
+    if (ghost && d.moved && lastModel && rl && rp) {
+      const dxBeats = dx / pxPerBeat;
+      let gLeft: number | null = null, gWidth = rp.lengthBeats * pxPerBeat;
+      if (d.kind === "move" || d.kind === "dup") {
+        const tb = e.altKey ? Math.max(0, rp.atBeat + dxBeats) : snapBeat(rp.atBeat + dxBeats, snapUnit(pxPerBeat));
+        gLeft = tb * pxPerBeat;
+      } else if (d.kind === "trim-r") { gLeft = rp.atBeat * pxPerBeat; gWidth = Math.max(2, d.origWidth + dx); }
+      else if (d.kind === "trim-l") { gLeft = rp.atBeat * pxPerBeat; gWidth = Math.max(2, d.origWidth - dx); }
+      if (gLeft != null) {
+        ghost.hidden = false;
+        ghost.style.left = `${gLeft}px`; ghost.style.width = `${gWidth}px`;
+        ghost.style.top = (d.el.parentElement as HTMLElement).offsetTop + 4 + "px";
+        ghost.style.height = `${LANE_H - 8}px`;
+      }
+    }
   }
 
   function onDragUp(e: MouseEvent): void {
@@ -447,6 +468,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
     window.removeEventListener("pointercancel", onDragCancel);
     const d = drag;
     drag = null;
+    const gh = el.querySelector(".tl-ghost") as HTMLElement | null; if (gh) gh.hidden = true;
     if (!d) return;
     suppressClick = true;                                       // pointer-up owns this gesture end-to-end
     setTimeout(() => { suppressClick = false; }, 0);            // don't let the one-shot leak past this gesture

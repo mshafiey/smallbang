@@ -396,6 +396,17 @@ describe("drags", () => {
     const selEl = el.querySelector(".tl-block.sel") as HTMLElement;
     expect(selEl.dataset.idx).toBe("1");                   // still the dragged block (at 10), not the sibling (at 8)
   });
+  it("shows a snapped-target ghost during a move drag and removes it on drop", () => {
+    const { el } = mount(); // existing helper mounting the timeline with the fake studio
+    const b = block(el, "vox", 0);
+    b.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 48, bubbles: true })); // +2 beats @24ppb
+    const ghost = el.querySelector(".tl-ghost") as HTMLElement;
+    expect(ghost).toBeTruthy();
+    expect(ghost.hidden).toBe(false);
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 48, bubbles: true }));
+    expect((el.querySelector(".tl-ghost") as HTMLElement | null)?.hidden ?? true).toBe(true);
+  });
   it("a click during the pending round-trip wins over gesture re-targeting", async () => {
     // Re-targeting only applies while the selection is still the exact object the gesture posted
     // against; a click meanwhile (here: another lane) must win. bass has a placement near the
