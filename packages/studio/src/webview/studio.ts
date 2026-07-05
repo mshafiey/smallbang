@@ -351,7 +351,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
       }
     })();
   });
-  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); clearTimeout(rebuildTimer); playingDocId = ""; playingFingerprint = ""; lastSwapSeq = 0; });
+  $("#stop").addEventListener("click", () => { playToken++; engine?.stop(); playing = false; playingLayers = []; clipSlotsByLane = []; clearGrid(gridEl); lastStep = undefined; projectPanel.setPlayheadBeat(null); clearTimeout(rebuildTimer); playingDocId = ""; playingFingerprint = ""; lastSwapSeq = 0; $("#step").textContent = "step –"; });
   $("#export-song").addEventListener("click", () => { if (docId) host.post({ type: "exportSong", docId }); });
   $("#export-project").addEventListener("click", () => { if (docId) host.post({ type: "exportProject", docId }); });
 

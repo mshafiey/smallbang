@@ -372,4 +372,15 @@ describe("live rebuild + swap", () => {
       expect(eng.calls.find((c) => c[0] === "play")![1]).toBe(88200);
     } finally { vi.useRealTimers(); }
   });
+
+  it("Stop resets the #step readout to idle", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeHost(); const eng = fakeEngine();
+      await playIt(f, eng);
+      expect((root.querySelector("#step") as HTMLElement).textContent).toContain("playing");
+      (root.querySelector("#stop") as HTMLButtonElement).click();
+      expect((root.querySelector("#step") as HTMLElement).textContent).toBe("step –");
+    } finally { vi.useRealTimers(); }
+  });
 });
