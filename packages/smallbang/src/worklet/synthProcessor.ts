@@ -16,6 +16,7 @@ import { generateDrums } from "../dsp/drumSamples";
 import { makeNoiseBuffer } from "../dsp/noise";
 import { resolveInstrument } from "../sounds/defaults";
 import { midiToFreq } from "../engine/notes";
+import { nextGuard } from "./guard";
 
 // AudioWorkletGlobalScope ambient declarations.
 declare const sampleRate: number;
@@ -359,9 +360,25 @@ class SynthProcessor extends AudioWorkletProcessor {
     ch0.fill(0);
     ch1.fill(0);
 
-    // Click-guard swap: render the OLD state for this block with a 1→0 fade-out,
-    // then atomically swap to the new project state and arm the fade-in.
-    if (this.pendingSwap && this.playing) {
+    // Click-guard: decide whether this block owes a fade-in (from the previous swap/seek), and if
+    // so, whether new work (swap/seek) is already queued. A fade-in owed AND new work queued must
+    // pay the fade-in first and defer the new work one block, or the owed fade-in is lost (click).
+    const action = nextGuard({
+      owesFadeIn: this.justSwapped && this.playing,
+      pendingSwap: !!this.pendingSwap && this.playing,
+      pendingSeek: this.pendingSeek != null && this.playing,
+    });
+    if (action === "fadein") {
+      // A swap/seek is queued but the previous block still owes a fade-in: pay the fade-in now and
+      // defer the queued work by one block, or that first transition's fade-in is lost (click).
+      this.renderPlayingBlock(ch0, ch1);
+      for (let i = 0; i < BLOCK; i++) { const g = i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
+      this.justSwapped = false;
+      return true;
+    }
+    if (action === "swap") {
+      // Click-guard swap: render the OLD state for this block with a 1→0 fade-out,
+      // then atomically swap to the new project state and arm the fade-in.
       this.renderPlayingBlock(ch0, ch1);
       for (let i = 0; i < BLOCK; i++) { const g = 1 - i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
       this.applySwap(this.pendingSwap);
@@ -369,13 +386,12 @@ class SynthProcessor extends AudioWorkletProcessor {
       this.justSwapped = true;
       return true;
     }
-
-    // Click-guard seek: render the OLD position for this block with a 1→0 fade-out, jump, re-seat
-    // the transports, and arm the fade-in — same shape as the swap guard above.
-    if (this.pendingSeek != null && this.playing) {
+    if (action === "seek") {
+      // Click-guard seek: render the OLD position for this block with a 1→0 fade-out, jump, re-seat
+      // the transports, and arm the fade-in — same shape as the swap guard above.
       this.renderPlayingBlock(ch0, ch1);
       for (let i = 0; i < BLOCK; i++) { const g = 1 - i / BLOCK; ch0[i] *= g; ch1[i] *= g; }
-      this.pos = this.pendingSeek;
+      this.pos = this.pendingSeek!;
       this.pendingSeek = null;
       for (const t of this.tracks) t.active = [];   // kill voices ringing from the old position
       this.reseat();
