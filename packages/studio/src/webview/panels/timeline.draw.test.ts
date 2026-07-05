@@ -96,4 +96,31 @@ describe("timeline drawBlocks (recorded 2D context)", () => {
     expect(rec.rects.length).toBe(2); // one per cell in entries["drums.track"].preview.cells
     expect(rec.rects.every((r) => r.x >= 0 && r.x < rec.canvas.width && r.alpha === 1)).toBe(true);
   });
+
+  it("culls the off-screen block's canvas draw and redraws only the newly-visible set on scroll", () => {
+    // near: at 0 (left 0px). far: at 50 (left 1200px @ default 24px/beat) — with a 500px viewport
+    // and 400px overscan the visible window is [-400, 900], so `far` sits well outside it.
+    const SB_CULL = [`bpm 120`, `layer near = clip "vox.wav"`, `  at 0`, `layer far = clip "vox.wav"`, `  at 50`].join("\n") + "\n";
+    installMock();
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const tl = mountTimeline(el, fakeStudio(SB_CULL), fakeAssets() as any);
+    tl.render();                                                  // initial render: jsdom clientWidth=0 → treated as all-visible, draws both
+    const scroller = el.querySelector(".tl-scroll") as HTMLElement;
+    Object.defineProperty(scroller, "clientWidth", { value: 500, configurable: true }); // now a real, finite viewport
+    const nearCanvas = el.querySelector('.tl-lane[data-lane="near"] canvas') as HTMLCanvasElement;
+    const farCanvas = el.querySelector('.tl-lane[data-lane="far"] canvas') as HTMLCanvasElement;
+    const drawCount = (c: HTMLCanvasElement): number => recorders.filter((r) => r.canvas === c).length;
+    const nearBefore = drawCount(nearCanvas), farBefore = drawCount(farCanvas);
+    // Force the rAF-coalesced scroll redraw to fire synchronously so the assertion doesn't depend on timers.
+    const origRaf = globalThis.requestAnimationFrame;
+    (globalThis as unknown as { requestAnimationFrame: (cb: FrameRequestCallback) => number }).requestAnimationFrame = (cb) => { cb(0); return 0; };
+    try {
+      scroller.dispatchEvent(new Event("scroll"));
+    } finally {
+      (globalThis as unknown as { requestAnimationFrame: typeof origRaf }).requestAnimationFrame = origRaf;
+    }
+    expect(drawCount(nearCanvas)).toBeGreaterThan(nearBefore); // in-viewport block redrawn
+    expect(drawCount(farCanvas)).toBe(farBefore);              // off-screen block culled — no new draw call
+  });
 });

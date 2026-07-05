@@ -6,12 +6,16 @@ import { movePlacement, deletePlacement, duplicatePlacement, setTrim, insertLoop
 import { snapUnit, snapBeat } from "../../timeline/snap";
 import { applyEdit, type Edit } from "../../edit/edits";
 import { laneColor } from "./laneColor";
+import { visibleBlock } from "./cull";
 
 export interface TimelineAudition { muted: Set<string>; solo: Set<string> }
 export interface TimelineOptions { onAudition?: (a: TimelineAudition) => void; onEdit?: (edit: Edit) => void; onSeek?: (beat: number) => void }
 export interface Timeline { render(): void; setPlayheadBeat(beat: number | null): void }
 
 const LANE_H = 56, RULER_H = 22, MIN_PPB = 4, MAX_PPB = 200, ZOOM_STEP = 1.25;
+// Off-screen blocks skip their canvas draw entirely; widened by OVERSCAN px on each side so a small
+// scroll doesn't flash in a blank block before the scroll-redraw catches up.
+const OVERSCAN = 400;
 // Browsers silently blank a canvas whose backing width exceeds ~32,767px; stay well under it. The
 // block div keeps its true CSS width — only the canvas backing store is capped (drawBlocks reads
 // canvas.width, so it never draws past the cap).
@@ -22,6 +26,7 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   let pxPerBeat = 24;
   let playheadBeat: number | null = null;
   let lastModel: TimelineModel | null = null;
+  let scrollRaf = 0;                                            // coalesces scroll-redraws to one per frame
   const muted = new Set<string>(), solo = new Set<string>();
   let sel: { lane: string; idx: number } | null = null;
   // One gesture edit per text round-trip. The keydown handler computes edits from `lastModel`/`sel`,
@@ -163,6 +168,17 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       `</div></div></div>`;
     const sc = el.querySelector(".tl-scroll") as HTMLElement;
     sc.scrollLeft = keepScroll;
+    // The scroll window moved; redraw with the (unchanged) last-good model. Deliberately NOT
+    // currentModel() — that re-parses studio.text() and rebuilds the model on every scroll frame,
+    // which is wasted work here since scrolling never changes the text. lastModel is already fresh
+    // (this very render() just set it via currentModel() above).
+    sc.addEventListener("scroll", () => {
+      if (scrollRaf) return;
+      scrollRaf = (globalThis.requestAnimationFrame ?? ((f: FrameRequestCallback) => setTimeout(() => f(0), 16)))(() => {
+        scrollRaf = 0;
+        if (lastModel) drawBlocks(lastModel);
+      });
+    }, { passive: true });
     drawBlocks(m);
   }
 
@@ -172,6 +188,10 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   // of the FULL body — the bucket range [startBeat/fullBodyBeats, endBeat/fullBodyBeats), where
   // fullBodyBeats = durationSec × bpm/60 (from the cached asset entry).
   function drawBlocks(m: TimelineModel): void {
+    const scroller = el.querySelector(".tl-scroll") as HTMLElement | null;
+    const scrollLeft = scroller?.scrollLeft ?? 0;
+    const viewportW = scroller?.clientWidth ?? Infinity; // jsdom clientWidth=0 → treat as all-visible
+    const vw = viewportW || Infinity;
     const laneEls = el.querySelectorAll<HTMLElement>(".tl-lane");
     m.lanes.forEach((lane, li) => {
       const laneEl = laneEls[li];
@@ -183,6 +203,8 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
       lane.placements.forEach((p, pi) => {
         const blockEl = blockEls[pi];
         if (!blockEl) return;
+        const left = parseFloat(blockEl.style.left) || 0, width = parseFloat(blockEl.style.width) || 0;
+        if (!visibleBlock(left, width, scrollLeft, vw, OVERSCAN)) return; // off-screen: skip the draw
         const canvas = blockEl.querySelector("canvas") as HTMLCanvasElement | null;
         if (!canvas) return;
         let ctx: CanvasRenderingContext2D | null = null;
