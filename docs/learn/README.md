@@ -29,6 +29,7 @@ proper vocabulary) plus a tiny `.track` example.
 13. [Notes that hold, stop, or slide](13-notes-hold-stop-slide.md) — gate, tie, rest, glide
 14. [Patterns that play themselves](14-self-playing-patterns.md) — chords, rolls, randomness
 15. [Mixing, master & the limiter](15-mixing-master-limiter.md) — the final polish
+16. [Projects & the timeline](16-projects-and-the-timeline.md) — layering songs & clips, placements, the visual editor
 
 📒 [Glossary cheat-sheet](glossary.md) — every `.track` word → plain meaning → real term
 

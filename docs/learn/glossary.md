@@ -29,3 +29,11 @@ lesson that explains it.
 | `spread` | even sprinkle of hits | Euclidean rhythm | [14](14-self-playing-patterns.md) |
 | `seed` | repeatable randomness | PRNG seed | [14](14-self-playing-patterns.md) |
 | `master` / `limit` | final volume / safety net | master bus / limiter | [15](15-mixing-master-limiter.md) |
+| `.sb` | a stack of songs & clips | project file | [16](16-projects-and-the-timeline.md) |
+| `layer` | one song or clip in the stack | note layer / clip layer | [16](16-projects-and-the-timeline.md) |
+| `at` | where a clip/song lands in time | placement | [16](16-projects-and-the-timeline.md) |
+| `trim` | keep just part of a clip | trim | [16](16-projects-and-the-timeline.md) |
+| `loop` | repeat a clip's trimmed slice | loop | [16](16-projects-and-the-timeline.md) |
+| `fade` | ease a clip in or out | fade in/out | [16](16-projects-and-the-timeline.md) |
+| `mix` | each layer's volume & pan | mix block | [16](16-projects-and-the-timeline.md) |
+| `master limit` | final safety net for the whole project | master limiter | [16](16-projects-and-the-timeline.md) |
