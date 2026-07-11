@@ -123,6 +123,7 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
   }
 
   el.addEventListener("pointerdown", (e) => {
+    if ((e as PointerEvent).button !== 0) return; // only a primary press arms a drag
     const t = e.target as HTMLElement;
     const cellEl = t.closest(".pc.on[data-cell]") as HTMLElement | null;
     if (!cellEl) return;

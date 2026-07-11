@@ -56,6 +56,7 @@ export function mountGrid(el: HTMLElement, studio: Studio): { render(): void } {
   }
 
   el.addEventListener("pointerdown", (e) => {
+    if ((e as PointerEvent).button !== 0) return; // right/middle press: contextmenu handles it
     const hit = cellAt(e.target);
     if (!hit) return;
     const cell = studio.grid().sections[hit.si]?.rows[hit.ri]?.cells[hit.ci];

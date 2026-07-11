@@ -64,6 +64,19 @@ describe("mountGrid", () => {
     expect(s.toggleCell).toHaveBeenCalledWith(0, 0, 1);
     expect(s.paintRow).not.toHaveBeenCalled();
   });
+  it("a right-click only cycles velocity — it must not ALSO toggle the cell", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio({ paintRow: vi.fn() });
+    mountGrid(el, s).render();
+    const c0 = el.querySelector('button[data-c="0.0.0"]') as HTMLElement;
+    // A real right-click delivers pointerdown(button 2) + contextmenu (+ pointerup).
+    c0.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+    c0.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 2 }));
+    expect(s.cycleVelocity).toHaveBeenCalledWith(0, 0, 0);
+    expect(s.toggleCell).not.toHaveBeenCalled();
+    expect(s.paintRow).not.toHaveBeenCalled();
+  });
   it("a cancelled pointer discards the drag — a later pointerup commits nothing", () => {
     const el = document.createElement("div");
     const s = fakeStudio({ paintRow: vi.fn() });

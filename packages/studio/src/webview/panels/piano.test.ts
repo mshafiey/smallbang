@@ -205,6 +205,20 @@ describe("mountPiano row-scoped roll", () => {
   // jsdom has no PointerEvent; dispatch plain MouseEvents under the pointer-event names, same trick
   // as grid.test.ts / timeline.test.ts.
   describe("pointer drag: move pitch and resize duration", () => {
+    it("a right-button drag does not arm — no edit on release", () => {
+      const el = document.createElement("div");
+      const s = fakeStudio();
+      mountPiano(el, s).render();
+      const body = el.querySelector(`.pc.on[data-cell="0.60"]`) as HTMLElement;
+      const target = el.querySelector(`.pc[data-cell="0.63"]`) as HTMLElement;
+      body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+      target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 2 }));
+      expect(s.setCellPitch).not.toHaveBeenCalled();
+      expect(s.setGate).not.toHaveBeenCalled();
+      expect(s.toggleCell).not.toHaveBeenCalled();
+    });
+
     it("dragging a note vertically to another pitch row commits setCellPitch to the drop pitch", () => {
       const el = document.createElement("div");
       const s = fakeStudio();
