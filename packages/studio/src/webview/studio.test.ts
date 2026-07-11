@@ -457,4 +457,25 @@ describe("live rebuild + swap", () => {
       expect((root.querySelector("#step") as HTMLElement).textContent).toBe("step –");
     } finally { vi.useRealTimers(); }
   });
+
+  it("audition: clicking a sound card plays a one-shot preview through the engine", async () => {
+    const root = document.createElement("div");
+    let push: (m: any) => void = () => {};
+    const host = { post: () => {}, onMessage: (cb: any) => { push = cb; } } as any;
+    const calls: string[] = [];
+    const fakeEngine = {
+      loadProject: (layers: any[]) => calls.push("load:" + Object.keys(layers[0].ir.instruments).join(",")),
+      swapProject: () => {}, setClipMix: () => {}, sampleRate: 48000, updateLayer: () => {},
+      setLayerMix: () => {}, setMaster: () => {}, seek: () => {},
+      play: async () => { calls.push("play"); }, stop: () => calls.push("stop"),
+      now: () => 0, setOnStep: () => {}, setOnPos: () => {},
+    };
+    mountStudio(root, host, { workletUri: "w", makeEngine: async () => fakeEngine as any });
+    push({ type: "text", docId: "d", kind: "song", text: "steps 4\n\ninst lead = saw\n\n[a]\nlead C3 . . ." });
+    (root.querySelector('#ptabs [data-tab="inspector"]') as HTMLElement).click();
+    (root.querySelector('.scard[data-src="sine"]') as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 20)); // let the async engine chain settle
+    expect(calls).toContain("load:p"); // the preview track's single instrument is named "p"
+    expect(calls).toContain("play");
+  });
 });

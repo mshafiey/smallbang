@@ -50,7 +50,7 @@ const SHELL_HTML = `
 <div id="ptabs">
   <button class="ptab on" data-tab="grid">Step grid</button>
   <button class="ptab" data-tab="piano">Piano roll</button>
-  <button class="ptab" data-tab="inspector">Inspector</button>
+  <button class="ptab" data-tab="inspector">Sound</button>
   <button class="ptab" data-tab="mixer">Mixer</button>
   <button class="ptab" data-tab="arrangement">Arrangement</button>
 </div>
@@ -132,7 +132,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   const panelRenders: Record<string, () => void> = {
     grid: mountGrid(gridEl, studio).render,
     piano: mountPiano($("#p-piano"), studio).render,
-    inspector: mountInspector($("#p-inspector"), studio, { onAudition: () => {} }).render,
+    inspector: mountInspector($("#p-inspector"), studio, { onAudition: auditionSource }).render,
     mixer: mountMixer($("#p-mixer"), studio).render,
     arrangement: mountArrangement($("#p-arrangement"), studio).render,
   };
@@ -240,6 +240,32 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     badge.removeAttribute("hidden");
     host.post({ type: "error", message });
     projectPanel.setPlayheadBeat(null);
+  }
+
+  // One-shot sound preview for the Sound tab: a tiny throwaway track played through the SAME
+  // engine as Play. Never touches the document. playToken supersession means Play/Stop/another
+  // audition cancels it, exactly like competing Plays.
+  function auditionSource(sourceText: string, voice: "synth" | "sample"): void {
+    const row = voice === "sample" ? "p x . . . . . . ." : "p C3 _ _ . . . . .";
+    const previewIr = parseTrack(`bpm 120\nsteps 8\n\ninst p = ${sourceText}\n\n[a]\n${row}\n\narrange a`).ir;
+    if (!previewIr) return;
+    const token = ++playToken;
+    playing = false; playingLayers = []; clipSlotsByLane = [];
+    void (async () => {
+      try {
+        const e = await ensureEngine();
+        if (token !== playToken) return;
+        e.stop();
+        e.loadProject([{ ir: previewIr, gainL: 1, gainR: 1, windows: null }], [], null, null);
+        await e.play();
+        // Stop after the preview body — the engine would otherwise keep going/looping.
+        const ms = (songLengthSamples(previewIr, e.sampleRate) / e.sampleRate) * 1000;
+        setTimeout(() => { if (token === playToken) { e.stop(); $("#step").textContent = "step –"; } }, ms + 200);
+      } catch (err) {
+        engine = undefined; enginePromise = undefined; // drop the failed engine (same as Play)
+        reportAudioError(err);
+      }
+    })();
   }
 
   // Load + play a multi-track project from a bundle of layer texts + baked clips. Note layers
