@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { midiToName } from "./noteName";
+import { midiToName, noteNameToMidi } from "./noteName";
 import { noteToFreq } from "smallbang"; // sanity: name parses back
 describe("midiToName", () => {
   it("60 -> C4, 69 -> A4, 66 -> F#4", () => {
@@ -10,5 +10,15 @@ describe("midiToName", () => {
   it("emits names the engine parser accepts", () => {
     // noteToFreq throws on an invalid name; a finite freq means it parsed.
     expect(Number.isFinite(noteToFreq(midiToName(67)))).toBe(true); // G4
+  });
+});
+
+describe("noteNameToMidi", () => {
+  it("noteNameToMidi maps letter+octave to MIDI (A4=69, C4=60)", () => {
+    expect(noteNameToMidi("C", 4)).toBe(60);
+    expect(noteNameToMidi("A", 4)).toBe(69);
+    expect(noteNameToMidi("A", 3)).toBe(57);
+    expect(noteNameToMidi("C#", 4)).toBe(61);
+    expect(noteNameToMidi("Eb", 3)).toBe(51); // D#3
   });
 });
