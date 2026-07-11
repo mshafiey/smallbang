@@ -39,11 +39,20 @@ export function mountGrid(el: HTMLElement, studio: Studio): { render(): void } {
   // fires — mirroring timeline.ts's drag lifecycle — so it never accumulates across mounts/gestures.
   function onPointerUp(): void {
     window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
     if (!drag) return;
     const d = drag;
     drag = null;
     if (d.moved) studio.paintRow(d.si, d.ri, d.from, d.to, d.mode);
     else studio.toggleCell(d.si, d.ri, d.from);
+  }
+
+  // A cancelled pointer (touch scroll steal, window blur) must discard the drag entirely —
+  // otherwise the armed state + window listener would commit a stale paint on a LATER pointerup.
+  function onPointerCancel(): void {
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+    drag = null;
   }
 
   el.addEventListener("pointerdown", (e) => {
@@ -53,6 +62,7 @@ export function mountGrid(el: HTMLElement, studio: Studio): { render(): void } {
     const mode: "on" | "off" = cell && cell.value === "rest" ? "on" : "off";
     drag = { si: hit.si, ri: hit.ri, from: hit.ci, to: hit.ci, mode, moved: false };
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
   });
   el.addEventListener("pointermove", (e) => {
     if (!drag) return;

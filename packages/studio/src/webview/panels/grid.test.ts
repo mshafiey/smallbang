@@ -64,4 +64,15 @@ describe("mountGrid", () => {
     expect(s.toggleCell).toHaveBeenCalledWith(0, 0, 1);
     expect(s.paintRow).not.toHaveBeenCalled();
   });
+  it("a cancelled pointer discards the drag — a later pointerup commits nothing", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio({ paintRow: vi.fn() });
+    mountGrid(el, s).render();
+    const c1 = el.querySelector('button[data-c="0.0.1"]') as HTMLElement;
+    c1.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true })); // unrelated later pointerup
+    expect(s.toggleCell).not.toHaveBeenCalled();
+    expect(s.paintRow).not.toHaveBeenCalled();
+  });
 });
