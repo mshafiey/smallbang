@@ -43,4 +43,9 @@ describe("deriveGridModel", () => {
     const ir = parseTrack("steps 4\nkick x x x x", { source: true }).ir!;
     expect(deriveGridModel(ir).steps).toBe(4);
   });
+  it("exposes the song scale on the grid model", () => {
+    const { ir } = parseTrack("scale A minor\nsteps 4\nbass 1 . 3 .\n", { source: true });
+    const g = deriveGridModel(ir!, "scale A minor\nsteps 4\nbass 1 . 3 .\n");
+    expect(g.scale).toEqual({ root: "A", flavour: "minor" });
+  });
 });
