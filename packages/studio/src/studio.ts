@@ -8,7 +8,7 @@ import { deriveArrangementModel, type ArrangementModel } from "./model/arrangeme
 import { toggleCell, cycleVelocity } from "./gesture/gridGestures";
 import { paintRow, setGate, setCellPitch } from "./gesture/rowGestures";
 import { setPitch, removeNote, addNote } from "./gesture/pianoGestures";
-import { setParam } from "./gesture/inspectorGestures";
+import { setParam, setSound } from "./gesture/inspectorGestures";
 import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 import { reorder } from "./gesture/arrangementGestures";
 import type { Edit } from "./edit/edits";
@@ -36,6 +36,8 @@ export interface Studio {
   setCellPitch(sec: number, row: number, cell: number, midi: number): void;
   // Inspector: set (replace or append) an instrument param.
   setParam(name: string, param: string, value: number): void;
+  // Sound browser: replace the instrument's source expression (wave/preset/sample form).
+  setSound(name: string, sourceText: string): void;
   // Mixer: pan/duck per strip, fx per bus/key (replace or insert a new fx line).
   setPan(name: string, value: number): void;
   setDuck(name: string, value: number): void;
@@ -89,6 +91,10 @@ export function createStudio(opts: StudioOptions): Studio {
     setParam: (name, p, v) => {
       const inst = inspector.instruments.find((i) => i.name === name);
       if (inst) emit(setParam(inst, p, v));
+    },
+    setSound: (name, sourceText) => {
+      const inst = inspector.instruments.find((i) => i.name === name);
+      if (inst) emit(setSound(inst, sourceText));
     },
     setPan: (name, v) => {
       const strip = mixer.strips.find((s) => s.name === name);

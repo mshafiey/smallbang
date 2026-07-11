@@ -20,7 +20,7 @@ export { deriveMixerModel } from "./model/mixerModel";
 export type { MixerModel, MixerStrip, FxControl } from "./model/mixerModel";
 export { deriveArrangementModel } from "./model/arrangementModel";
 export type { ArrangementModel } from "./model/arrangementModel";
-export { setParam, setPreset, setWave } from "./gesture/inspectorGestures";
+export { setParam, setSound } from "./gesture/inspectorGestures";
 export { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 export { reorder } from "./gesture/arrangementGestures";
 export { midiToName } from "./util/noteName";

@@ -59,6 +59,13 @@ describe("createStudio E2 panels", () => {
     s.setParam("lead", "cutoff", 800);
     expect(onEdit).toHaveBeenCalled();
   });
+  it("setSound emits a source-expression replacement edit", () => {
+    const edits: unknown[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("inst lead = saw cutoff 800\nlead C3 . . .\nsteps 4");
+    s.setSound("lead", "preset supersaw");
+    expect(edits).toEqual([{ line: 1, startCol: 12, endCol: 15, text: "preset supersaw" }]);
+  });
   it("mute/solo are studio state, emit no Edit", () => {
     const onEdit = vi.fn();
     const s = createStudio({ onEdit });

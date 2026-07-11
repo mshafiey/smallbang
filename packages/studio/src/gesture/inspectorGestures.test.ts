@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { parseTrack } from "smallbang";
 import { deriveInspectorModel } from "../model/inspectorModel";
 import { applyEdit } from "../edit/edits";
-import { setParam, setPreset } from "./inspectorGestures";
+import { setParam, setSound } from "./inspectorGestures";
 
 const inst = (text: string, name = "lead") => deriveInspectorModel(parseTrack(text, { source: true }).ir!).instruments.find((i) => i.name === name)!;
 
@@ -27,10 +27,23 @@ describe("setParam (round-trip)", () => {
   });
 });
 
-describe("setPreset (inert in E2)", () => {
-  it("returns null for a normally-derived instrument (presetLoc undefined)", () => {
-    const i = inst("inst lead = saw");
-    expect(i.presetLoc).toBeUndefined();
-    expect(setPreset(i, "pluck")).toBeNull();
+describe("setSound", () => {
+  const inst = (line: string) =>
+    deriveInspectorModel(parseTrack(line, { source: true }).ir!).instruments[0];
+  it("wave -> preset: one span replacement, params after it untouched", () => {
+    const e = setSound(inst("inst lead = saw cutoff 800"), "preset supersaw");
+    expect(e).toEqual({ line: 1, startCol: 12, endCol: 15, text: "preset supersaw" });
+  });
+  it("preset -> wave", () => {
+    const e = setSound(inst("inst b = preset pluck cutoff 800"), "triangle");
+    expect(e).toEqual({ line: 1, startCol: 9, endCol: 21, text: "triangle" });
+  });
+  it("preset -> preset", () => {
+    const e = setSound(inst("inst b = preset pluck"), "preset reese");
+    expect(e).toEqual({ line: 1, startCol: 9, endCol: 21, text: "preset reese" });
+  });
+  it("returns null without source provenance", () => {
+    const noSrc = deriveInspectorModel(parseTrack("inst b = saw").ir!).instruments[0];
+    expect(setSound(noSrc, "sine")).toBeNull();
   });
 });

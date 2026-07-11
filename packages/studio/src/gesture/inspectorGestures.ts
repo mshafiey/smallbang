@@ -16,13 +16,10 @@ export function setParam(inst: InspectorInstrument, name: string, value: number)
   return { line, startCol: Number.MAX_SAFE_INTEGER, endCol: Number.MAX_SAFE_INTEGER, text: ` ${name} ${fmt(value)}` };
 }
 
-/** Inert in E2: the inspector model can't recover the preset/wave source-token loc from the resolved IR (engine-provenance limitation). Returns null until a source-token loc is added. Follow-on: E3. */
-export function setPreset(inst: InspectorInstrument, preset: string): Edit | null {
-  if (!inst.presetLoc) return null; // only when the preset-name token loc is known
-  return spanToEdit(inst.presetLoc, preset);
-}
-/** Inert in E2: the inspector model can't recover the preset/wave source-token loc from the resolved IR (engine-provenance limitation). Returns null until a source-token loc is added. Follow-on: E3. */
-export function setWave(inst: InspectorInstrument, wave: string): Edit | null {
-  if (!inst.presetLoc) return null;
-  return spanToEdit(inst.presetLoc, wave);
+// Swap what the instrument sounds like: replace the whole source expression (`saw`,
+// `preset pluck`, `sample x`) with a new one. Params after the expression are untouched by
+// construction — an authored `cutoff 800` survives a pluck→supersaw swap.
+export function setSound(inst: InspectorInstrument, sourceText: string): Edit | null {
+  if (!inst.sourceLoc) return null; // no source provenance -> no surgical edit
+  return spanToEdit(inst.sourceLoc, sourceText);
 }
