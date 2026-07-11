@@ -159,3 +159,13 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .tl-ghost{position:absolute;top:4px;border:1px dashed hsla(var(--sel-h,205),70%,70%,.9);border-radius:4px;background:hsla(205,70%,70%,.08);pointer-events:none;z-index:1}
 .tl-empty{opacity:.5;padding:18px;text-align:center}
 .pp-bottom{margin-top:4px}
+/* Sound tab browser */
+.sbrowser{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.sgrp h4{margin:6px 0 3px;opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.scards{display:flex;flex-wrap:wrap;gap:6px}
+.scard{position:relative;padding:7px 12px;background:var(--soft);border:1px solid transparent;border-radius:6px;cursor:pointer;font:inherit;color:inherit}
+.scard:hover{border-color:rgba(46,230,110,.6)}
+.scard.cur{border-color:#2ee66e;box-shadow:inset 0 0 0 1px #2ee66e}
+.scard.armed{background:rgba(46,230,110,.18)}
+.scard .use{margin-left:8px;padding:2px 8px;background:#2ee66e;color:#04140a;border-radius:4px;font-weight:600}
+.chip.new{border:1px dashed rgba(255,255,255,.35)}
