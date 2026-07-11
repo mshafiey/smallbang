@@ -28,7 +28,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .row{display:grid;grid-template-columns:60px 1fr;align-items:center;gap:8px;margin-bottom:6px}
 .rname{font-size:12px;color:var(--dim)}
 .cells{display:grid;gap:3px}
-.cells button{height:22px;border:none;border-radius:4px;background:var(--cell);cursor:pointer;color:var(--dim);font-size:11px}
+.cells button{height:22px;border:none;border-radius:4px;background:var(--cell);cursor:crosshair;color:var(--dim);font-size:11px}
 .cells button.hit{background:var(--green)}.cells button.accent{background:var(--green);box-shadow:0 0 7px rgba(46,230,110,.6)}
 .cells button.ghost{background:var(--soft)}
 .cells button.locked{cursor:default;color:var(--dim);background:transparent;border:1px dashed var(--line);font-size:9px;padding:0 1px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -65,10 +65,16 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .pk{font-size:10px;color:var(--dim);text-align:right;padding-right:6px}.pk.sharp{color:#3c4a3c}
 .plane{display:grid;grid-auto-rows:18px;gap:2px}
 .plane{display:grid}
-.pc{height:18px;border-radius:3px;background:var(--cell);cursor:pointer}
+.pc{position:relative;height:18px;border-radius:3px;background:var(--cell);cursor:pointer}
 .pc.on{background:var(--green);box-shadow:0 0 6px rgba(46,230,110,.5)}
 .pc.locked{background:var(--soft);cursor:not-allowed}
 .pc:hover{outline:1px solid var(--soft)}
+.pc:not(.on):not(.locked):hover{background:var(--soft)}
+.pc.on.tie{background:rgba(46,230,110,.35);box-shadow:none}
+.pc.on.locked{background:var(--panel2);border:1px dashed var(--line);box-shadow:none;cursor:not-allowed}
+.pc-h{position:absolute;top:0;right:0;bottom:0;width:5px;border-radius:0 3px 3px 0;background:rgba(255,255,255,.35);opacity:0;cursor:col-resize}
+.pc:hover .pc-h{opacity:.55}
+.pc-h:hover{opacity:1;background:rgba(255,255,255,.6)}
 .phint{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.5}
 .mrow{display:grid;grid-template-columns:80px 1fr 1fr 70px;gap:12px;align-items:center;padding:9px 10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
 .mrow .nm{font-size:13px}
