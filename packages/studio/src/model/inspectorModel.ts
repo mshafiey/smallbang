@@ -5,7 +5,8 @@ import { LANGUAGE_CATALOG } from "smallbang";
 export interface InspectorParam { name: string; value: number; unit: string; present: boolean; loc?: SourceSpan }
 export interface InspectorInstrument {
   name: string; source: "preset" | "wave" | "sample"; presetOrWave?: string;
-  presetLoc?: SourceSpan; instLoc?: SourceSpan; params: InspectorParam[];
+  sourceLoc?: SourceSpan; sourceText?: string; sourceKind?: "wave" | "preset" | "sample";
+  instLoc?: SourceSpan; params: InspectorParam[];
 }
 export interface InspectorModel { instruments: InspectorInstrument[] }
 
@@ -28,11 +29,12 @@ export function deriveInspectorModel(ir: SongIR): InspectorModel {
       const raw = field ? (spec as unknown as Record<string, unknown>)[field] : undefined;
       return { name: pn, value: typeof raw === "number" ? raw : 0, unit, present, loc: spec.paramLocs?.[pn] };
     });
+    const st = spec.sourceText?.trim().toLowerCase();
     return {
       name, source,
       presetOrWave: source === "wave" ? spec.wave : source === "sample" ? spec.sample : undefined,
-      // presetLoc/preset name token: for preset instruments the name lives after `= preset`;
-      // E2 uses instLoc for the picker and leaves presetLoc undefined unless a loc is available.
+      sourceLoc: spec.sourceLoc, sourceText: spec.sourceText,
+      sourceKind: !st ? undefined : st.startsWith("preset") ? "preset" : st.startsWith("sample") ? "sample" : "wave",
       instLoc: spec.loc, params,
     };
   });

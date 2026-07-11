@@ -38,4 +38,21 @@ describe("deriveInspectorModel", () => {
     expect(inst.source).toBe("sample");
     expect(inst.presetOrWave).toBe("808clap");
   });
+  it("populates sourceLoc/sourceText/sourceKind for a wave instrument", () => {
+    const ir = parseTrack('inst lead = saw cutoff 1200', { source: true }).ir!;
+    const inst = deriveInspectorModel(ir).instruments[0];
+    expect(inst.sourceText).toBe("saw");
+    expect(inst.sourceKind).toBe("wave");
+    expect(inst.sourceLoc).toEqual({ line: 1, startCol: 12, endCol: 15 });
+  });
+  it("a preset instrument now reports its authored source (preset pluck)", () => {
+    const ir = parseTrack('inst bass = preset pluck cutoff 800', { source: true }).ir!;
+    const inst = deriveInspectorModel(ir).instruments[0];
+    expect(inst.sourceText).toBe("preset pluck");
+    expect(inst.sourceKind).toBe("preset");
+  });
+  it("sample instrument sourceKind", () => {
+    const ir = parseTrack('inst kit = sample 808clap', { source: true }).ir!;
+    expect(deriveInspectorModel(ir).instruments[0].sourceKind).toBe("sample");
+  });
 });
