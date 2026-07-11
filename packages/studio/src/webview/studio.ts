@@ -132,7 +132,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   const panelRenders: Record<string, () => void> = {
     grid: mountGrid(gridEl, studio).render,
     piano: mountPiano($("#p-piano"), studio).render,
-    inspector: mountInspector($("#p-inspector"), studio).render,
+    inspector: mountInspector($("#p-inspector"), studio, { onAudition: () => {} }).render,
     mixer: mountMixer($("#p-mixer"), studio).render,
     arrangement: mountArrangement($("#p-arrangement"), studio).render,
   };
