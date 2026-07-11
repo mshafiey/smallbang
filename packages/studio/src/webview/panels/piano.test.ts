@@ -232,6 +232,19 @@ describe("mountPiano row-scoped roll", () => {
       expect(s.setCellPitch).not.toHaveBeenCalled();
     });
 
+    it("dragging the handle LEFT past the note clamps the gate to 1", () => {
+      const el = document.createElement("div");
+      const s = fakeStudio();
+      mountPiano(el, s).render();
+      // E4 note sits at step 2; drag its handle left onto step 0's column.
+      const handle = el.querySelector(`.pc.on[data-cell="2.64"] .pc-h`) as HTMLElement;
+      const target = el.querySelector(`.pc[data-cell="0.64"]`) as HTMLElement;
+      handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      expect(s.setGate).toHaveBeenCalledWith(0, 0, 2, 1); // 0-2+1 = -1 → clamped to 1
+    });
+
     it("a press without movement falls through to the click behavior (delete via toggleCell)", () => {
       const el = document.createElement("div");
       const s = fakeStudio();
