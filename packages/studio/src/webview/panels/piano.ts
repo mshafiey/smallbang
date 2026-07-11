@@ -72,7 +72,80 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
       `<div class="phint">Click empty = add · click a note = remove · click another pitch in a note's step = move · drag right edge = length</div>`;
   }
 
+  // In-flight pointer drag on a note: "move" (drag the body vertically to re-pitch) or "resize"
+  // (drag the .pc-h right-edge handle to extend/shrink the gate). pointer-move only tracks the
+  // dropped-onto data-cell; the ONE studio call is made on pointer-up. `moved` reflects whether the
+  // tracked value currently differs from the gesture's start — mirrors grid.ts / timeline.ts.
+  interface DragState { kind: "move" | "resize"; si: number; ri: number; step: number; startMidi: number; dropMidi: number; dropStep: number; moved: boolean }
+  let drag: DragState | null = null;
+  // A drag that commits (moved) must not ALSO let its trailing click re-run the click handler's own
+  // add/delete/move logic — one action per gesture. One-shot flag consumed by the click handler;
+  // also released on a timer so a stray commit-without-a-following-click can't wedge it permanently.
+  let suppressClick = false;
+
+  function cellAt(t: EventTarget | null): { step: number; midi: number } | null {
+    const c = (t as HTMLElement)?.closest?.(".pc[data-cell]") as HTMLElement | null;
+    if (!c) return null;
+    const [s, m] = c.dataset.cell!.split(".");
+    return { step: Number(s), midi: Number(m) };
+  }
+
+  function onPointerMove(e: Event): void {
+    if (!drag) return;
+    const hit = cellAt((e as MouseEvent).target);
+    if (!hit) return;
+    if (drag.kind === "move") { drag.dropMidi = hit.midi; drag.moved = hit.midi !== drag.startMidi; }
+    else { drag.dropStep = hit.step; drag.moved = hit.step !== drag.step; }
+  }
+
+  function detachDragListeners(): void {
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+  }
+
+  function onPointerUp(): void {
+    detachDragListeners();
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) return; // sub-threshold gesture: let the trailing click run the Task 8 behavior.
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    if (d.kind === "resize") studio.setGate(d.si, d.ri, d.step, Math.max(1, d.dropStep - d.step + 1));
+    else studio.setCellPitch(d.si, d.ri, d.step, d.dropMidi);
+  }
+
+  // A cancelled pointer (touch scroll steal, window blur) must discard the drag entirely — otherwise
+  // the armed state + window listeners would commit a stale edit on a LATER unrelated pointerup.
+  function onPointerCancel(): void {
+    detachDragListeners();
+    drag = null;
+  }
+
+  el.addEventListener("pointerdown", (e) => {
+    const t = e.target as HTMLElement;
+    const cellEl = t.closest(".pc.on[data-cell]") as HTMLElement | null;
+    if (!cellEl) return;
+    const [stepStr, midiStr] = cellEl.dataset.cell!.split(".");
+    const step = Number(stepStr), midi = Number(midiStr);
+    const g = studio.grid();
+    const cell = g.sections[sectionIdx]?.rows[activeRealRow]?.cells[step];
+    // Only an editable NOTE cell can be dragged — a locked note or a tied "_" continuation (which
+    // also renders with the "on" class) must not arm a drag.
+    if (!cell || !cell.editable || cell.value !== "note") return;
+    const kind: "move" | "resize" = t.closest(".pc-h") ? "resize" : "move";
+    drag = { kind, si: sectionIdx, ri: activeRealRow, step, startMidi: midi, dropMidi: midi, dropStep: step, moved: false };
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+  });
+  // Listened on `el` (not window): the pointer only needs tracking while over the roll's own cells,
+  // and bubbling within el's subtree works even when el is detached from the document (tests don't
+  // append it) — unlike window-level listeners, which require real document attachment to receive
+  // bubbled events from a child.
+  el.addEventListener("pointermove", onPointerMove);
+
   el.addEventListener("click", (e) => {
+    if (suppressClick) { suppressClick = false; return; }
     const t = e.target as HTMLElement;
     const secChip = t.closest("[data-sec]") as HTMLElement | null;
     if (secChip) { sectionIdx = Number(secChip.dataset.sec); rowKey = null; render(); return; }

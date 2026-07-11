@@ -19,7 +19,7 @@ function leadRow(overrides: Partial<{ editable: boolean }> = {}) {
 function fakeStudio(overrides: Partial<any> = {}) {
   return {
     grid: () => ({ steps: 4, sections: [{ name: "a", rows: [leadRow()] }] }),
-    addNote: vi.fn(), toggleCell: vi.fn(), setCellPitch: vi.fn(),
+    addNote: vi.fn(), toggleCell: vi.fn(), setCellPitch: vi.fn(), setGate: vi.fn(),
     ...overrides,
   } as any;
 }
@@ -200,5 +200,66 @@ describe("mountPiano row-scoped roll", () => {
     expect(el.querySelector(`.pc.on[data-cell="0.70"]`)).toBeTruthy();    // pad active (stale rowKey=1 discarded)
     (el.querySelector(`.pc.on[data-cell="0.70"]`) as HTMLElement).click();
     expect(s.toggleCell).toHaveBeenCalledWith(1, 0, 0);                   // section 1, REAL row 0
+  });
+
+  // jsdom has no PointerEvent; dispatch plain MouseEvents under the pointer-event names, same trick
+  // as grid.test.ts / timeline.test.ts.
+  describe("pointer drag: move pitch and resize duration", () => {
+    it("dragging a note vertically to another pitch row commits setCellPitch to the drop pitch", () => {
+      const el = document.createElement("div");
+      const s = fakeStudio();
+      mountPiano(el, s).render();
+      const body = el.querySelector(`.pc.on[data-cell="0.60"]`) as HTMLElement;
+      const target = el.querySelector(`.pc[data-cell="0.63"]`) as HTMLElement;
+      body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      expect(s.setCellPitch).toHaveBeenCalledWith(0, 0, 0, 63);
+      expect(s.toggleCell).not.toHaveBeenCalled();
+      expect(s.addNote).not.toHaveBeenCalled();
+    });
+
+    it("dragging a note's right-edge handle extends its gate to the drop step", () => {
+      const el = document.createElement("div");
+      const s = fakeStudio();
+      mountPiano(el, s).render();
+      const handle = el.querySelector(`.pc.on[data-cell="0.60"] .pc-h`) as HTMLElement;
+      const target = el.querySelector(`.pc[data-cell="2.60"]`) as HTMLElement;
+      handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      expect(s.setGate).toHaveBeenCalledWith(0, 0, 0, 3);
+      expect(s.setCellPitch).not.toHaveBeenCalled();
+    });
+
+    it("a press without movement falls through to the click behavior (delete via toggleCell)", () => {
+      const el = document.createElement("div");
+      const s = fakeStudio();
+      mountPiano(el, s).render();
+      const body = el.querySelector(`.pc.on[data-cell="0.60"]`) as HTMLElement;
+      body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      // Real browsers fire a trailing click after pointerup for the same gesture; jsdom doesn't
+      // synthesize one from dispatched pointer events, so simulate it explicitly.
+      body.click();
+      expect(s.toggleCell).toHaveBeenCalledWith(0, 0, 0);
+      expect(s.setCellPitch).not.toHaveBeenCalled();
+      expect(s.setGate).not.toHaveBeenCalled();
+    });
+
+    it("a cancelled drag discards state — a later stray pointerup commits nothing", () => {
+      const el = document.createElement("div");
+      const s = fakeStudio();
+      mountPiano(el, s).render();
+      const body = el.querySelector(`.pc.on[data-cell="0.60"]`) as HTMLElement;
+      const target = el.querySelector(`.pc[data-cell="0.63"]`) as HTMLElement;
+      body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true })); // unrelated later pointerup
+      expect(s.setCellPitch).not.toHaveBeenCalled();
+      expect(s.toggleCell).not.toHaveBeenCalled();
+      expect(s.setGate).not.toHaveBeenCalled();
+    });
   });
 });
