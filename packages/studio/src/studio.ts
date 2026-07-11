@@ -6,6 +6,7 @@ import { deriveInspectorModel, type InspectorModel } from "./model/inspectorMode
 import { deriveMixerModel, type MixerModel } from "./model/mixerModel";
 import { deriveArrangementModel, type ArrangementModel } from "./model/arrangementModel";
 import { toggleCell, cycleVelocity } from "./gesture/gridGestures";
+import { paintRow, setGate, setCellPitch } from "./gesture/rowGestures";
 import { setPitch, removeNote, addNote } from "./gesture/pianoGestures";
 import { setParam } from "./gesture/inspectorGestures";
 import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
@@ -27,6 +28,12 @@ export interface Studio {
   removeNote(sec: number, note: number): void;
   // Pitch entry on a pitched row: convert an editable rest cell ("." with its own span) into a note.
   addNote(sec: number, row: number, cell: number, midi: number): void;
+  // Paint editable cells in [fromStep,toStep] on ("x") or off (".").
+  paintRow(sec: number, row: number, fromStep: number, toStep: number, mode: "on" | "off"): void;
+  // Set a note's duration (extend/shrink the tie run following it).
+  setGate(sec: number, row: number, step: number, gateSteps: number): void;
+  // Rewrite a note cell to a new pitch.
+  setCellPitch(sec: number, row: number, cell: number, midi: number): void;
   // Inspector: set (replace or append) an instrument param.
   setParam(name: string, param: string, value: number): void;
   // Mixer: pan/duck per strip, fx per bus/key (replace or insert a new fx line).
@@ -76,6 +83,9 @@ export function createStudio(opts: StudioOptions): Studio {
       if (!cell || !cell.editable || cell.value !== "rest" || !cell.loc) return; // only editable rests
       emit(addNote(cell.loc, midi));
     },
+    paintRow: (s, r, from, to, mode) => { const row = grid.sections[s]?.rows[r]; if (row) emit(paintRow(row, from, to, mode)); },
+    setGate: (s, r, step, gate) => { const row = grid.sections[s]?.rows[r]; if (row) emit(setGate(row, step, gate)); },
+    setCellPitch: (s, r, c, midi) => { const cell = grid.sections[s]?.rows[r]?.cells[c]; if (cell) emit(setCellPitch(cell, midi)); },
     setParam: (name, p, v) => {
       const inst = inspector.instruments.find((i) => i.name === name);
       if (inst) emit(setParam(inst, p, v));

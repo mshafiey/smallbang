@@ -68,3 +68,21 @@ describe("createStudio E2 panels", () => {
     expect(onEdit).not.toHaveBeenCalled();
   });
 });
+
+describe("createStudio row gestures", () => {
+  it("paintRow emits one row-span edit turning rests into hits", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("steps 4\nkick . . . .\n");
+    s.paintRow(0, 0, 0, 2, "on");
+    expect(edits.at(-1)).toEqual({ line: 2, startCol: 5, endCol: 12, text: "x x x ." });
+  });
+
+  it("setCellPitch rewrites a note cell to a new pitch", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("steps 4\nscale C major\nlead C4 . E4 .\n");
+    s.setCellPitch(0, 0, 0, 62); // C4 -> D4
+    expect(edits.at(-1)).toMatchObject({ text: "D4" });
+  });
+});
