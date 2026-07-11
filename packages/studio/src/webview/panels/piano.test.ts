@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { mountPiano } from "./piano";
+import { createStudio } from "../../studio";
+
+const studioFromText = (text: string) => {
+  const s = createStudio({ onEdit: () => {} });
+  s.setText(text);
+  return s;
+};
 
 // lead row: C4 note, rest, E4 note, rest (steps 0..3). All editable.
 function leadRow(overrides: Partial<{ editable: boolean }> = {}) {
@@ -19,6 +26,7 @@ function leadRow(overrides: Partial<{ editable: boolean }> = {}) {
 function fakeStudio(overrides: Partial<any> = {}) {
   return {
     grid: () => ({ steps: 4, sections: [{ name: "a", rows: [leadRow()] }] }),
+    inspector: () => ({ instruments: [] }),
     addNote: vi.fn(), toggleCell: vi.fn(), setCellPitch: vi.fn(), setGate: vi.fn(),
     ...overrides,
   } as any;
@@ -288,5 +296,22 @@ describe("mountPiano row-scoped roll", () => {
       expect(s.toggleCell).not.toHaveBeenCalled();
       expect(s.setGate).not.toHaveBeenCalled();
     });
+  });
+
+  it("an all-rest row for a synth-voiced instrument appears in the row picker", () => {
+    // row "pad . . . ." parses as kind=drum (no pitched steps) but inst pad is synth-voiced
+    const s = studioFromText("steps 4\n\ninst pad = preset softpad\n\n[a]\npad . . . .");
+    const el = document.createElement("div");
+    mountPiano(el, s).render();
+    const chips = [...el.querySelectorAll("[data-row]")].map((c) => c.textContent);
+    expect(chips).toContain("pad");
+  });
+  it("a sample-voiced instrument's drum row stays out of the row picker", () => {
+    const s = studioFromText("steps 4\n\ninst kick = preset kick808\ninst lead = saw\n\n[a]\nkick x . x .\nlead C3 . . .");
+    const el = document.createElement("div");
+    mountPiano(el, s).render();
+    const chips = [...el.querySelectorAll("[data-row]")].map((c) => c.textContent);
+    expect(chips).toContain("lead");
+    expect(chips).not.toContain("kick");
   });
 });

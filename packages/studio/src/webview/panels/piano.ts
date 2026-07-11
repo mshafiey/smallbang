@@ -29,7 +29,10 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
     const tabs = `<div class="insts">` + g.sections.map((s, i) =>
       `<span class="chip ${i === sectionIdx ? "sel" : ""}" data-sec="${i}">${s.name}</span>`).join("") + `</div>`;
 
-    const pitchedRows = sec.rows.map((r, i) => ({ r, i })).filter((x) => x.r.kind === "pitched");
+    // Content-based row kind means a fresh all-rest row classifies "drum" — but if its instrument
+    // is synth-voiced it belongs here (that's where the user will draw its first notes).
+    const synthNames = new Set(studio.inspector().instruments.filter((i) => i.source !== "sample").map((i) => i.name));
+    const pitchedRows = sec.rows.map((r, i) => ({ r, i })).filter((x) => x.r.kind === "pitched" || synthNames.has(x.r.name));
     if (pitchedRows.length === 0) {
       el.innerHTML = `${tabs}<div class="rname">No pitched rows in [${sec.name}].</div>`;
       return;
