@@ -6,7 +6,7 @@ export type CellValue = "rest" | "ghost" | "hit" | "accent" | "note" | "other";
 // read-only cells (chords/holds/rolls/cycles) show what's actually in the code instead of a blank.
 export interface GridCell { value: CellValue; display: string; loc?: SourceSpan; editable: boolean; pitch?: number; source?: string }
 export interface GridRow { name: string; kind: "drum" | "pitched"; loc?: SourceSpan; cells: GridCell[] }
-export interface StepGridModel { steps: number; scale?: { root: string; flavour: string }; sections: { name: string; rows: GridRow[] }[] }
+export interface StepGridModel { steps: number; scale?: { root: string; flavour: string }; sections: { name: string; loc?: SourceSpan; rows: GridRow[] }[] }
 
 function sameLoc(a?: SourceSpan, b?: SourceSpan): boolean {
   return !!a && !!b && a.line === b.line && a.startCol === b.startCol && a.endCol === b.endCol;
@@ -36,6 +36,7 @@ export function deriveGridModel(ir: SongIR, text?: string): StepGridModel {
     loc && lines ? lines[loc.line - 1]?.slice(loc.startCol, loc.endCol) : undefined;
   const sections = ir.sections.map((sec) => ({
     name: sec.name,
+    loc: sec.loc,
     rows: sec.tracks.map((t): GridRow => {
       const cells = t.steps.map(cellOf);
       for (const c of cells) c.source = tokenAt(c.loc);

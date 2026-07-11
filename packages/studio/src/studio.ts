@@ -11,6 +11,7 @@ import { setPitch, removeNote, addNote } from "./gesture/pianoGestures";
 import { setParam, setSound } from "./gesture/inspectorGestures";
 import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 import { reorder } from "./gesture/arrangementGestures";
+import { addInstrument as addInstrumentGesture } from "./gesture/instAddGestures";
 import type { Edit } from "./edit/edits";
 
 export interface StudioOptions { onEdit: (edit: Edit) => void }
@@ -38,6 +39,9 @@ export interface Studio {
   setParam(name: string, param: string, value: number): void;
   // Sound browser: replace the instrument's source expression (wave/preset/sample form).
   setSound(name: string, sourceText: string): void;
+  // Sound browser "+ New": create `inst NAME = source` + an empty row in every section.
+  // Returns the generated name (so the caller can select it), or null on parse-error state.
+  addInstrument(sourceText: string): string | null;
   // Mixer: pan/duck per strip, fx per bus/key (replace or insert a new fx line).
   setPan(name: string, value: number): void;
   setDuck(name: string, value: number): void;
@@ -58,6 +62,7 @@ export function createStudio(opts: StudioOptions): Studio {
   let mixer: MixerModel = { strips: [], fx: [] };
   let arrangement: ArrangementModel = { order: [], hasArrangeLine: false, sections: [] };
   let error = false;
+  let lastText = "";
   const muted = new Set<string>();
   const solo = new Set<string>();
   const emit = (e: Edit | null): void => { if (e) opts.onEdit(e); };
@@ -68,6 +73,7 @@ export function createStudio(opts: StudioOptions): Studio {
         grid = deriveGridModel(ir, text); piano = derivePianoModel(ir);
         inspector = deriveInspectorModel(ir); mixer = deriveMixerModel(ir); arrangement = deriveArrangementModel(ir);
         error = false;
+        lastText = text;
       } else { error = true; } // keep last valid models
     },
     grid: () => grid,
@@ -95,6 +101,12 @@ export function createStudio(opts: StudioOptions): Studio {
     setSound: (name, sourceText) => {
       const inst = inspector.instruments.find((i) => i.name === name);
       if (inst) emit(setSound(inst, sourceText));
+    },
+    addInstrument: (sourceText) => {
+      if (error || !lastText) return null; // models must match the text we rewrite
+      const r = addInstrumentGesture(lastText, inspector, grid, sourceText);
+      emit(r.edit);
+      return r.name;
     },
     setPan: (name, v) => {
       const strip = mixer.strips.find((s) => s.name === name);

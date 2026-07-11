@@ -93,3 +93,16 @@ describe("createStudio row gestures", () => {
     expect(edits.at(-1)).toMatchObject({ text: "D4" });
   });
 });
+
+describe("createStudio sound browser", () => {
+  it("addInstrument emits one ReplaceAll and returns the generated name", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("steps 4\n\ninst lead = saw\n\n[a]\nlead C3 . . .");
+    const name = s.addInstrument("preset supersaw");
+    expect(name).toBe("supersaw");
+    expect(edits).toHaveLength(1);
+    expect(edits[0].replaceAll).toContain("inst supersaw = preset supersaw");
+    expect(edits[0].replaceAll).toContain("supersaw . . . .");
+  });
+});

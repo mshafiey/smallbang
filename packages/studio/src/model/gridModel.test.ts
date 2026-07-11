@@ -48,4 +48,9 @@ describe("deriveGridModel", () => {
     const g = deriveGridModel(ir!, "scale A minor\nsteps 4\nbass 1 . 3 .\n");
     expect(g.scale).toEqual({ root: "A", flavour: "minor" });
   });
+  it("sections carry the header loc (line of the [name] header)", () => {
+    const ir = parseTrack("steps 4\n\n[main]\nkick x . x .", { source: true }).ir!;
+    const g = deriveGridModel(ir);
+    expect(g.sections[0].loc?.line).toBe(3);
+  });
 });
