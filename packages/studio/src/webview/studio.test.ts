@@ -55,7 +55,10 @@ describe("mountStudio", () => {
     f.send({ type: "text", docId: "file://s.track", kind: "song", text: SONG });
     const cell = root.querySelector('#p-grid .cells button[data-c]') as HTMLButtonElement;
     expect(cell).toBeTruthy();
-    cell.click();
+    // Grid painting is driven by pointerdown/up (not "click"); a click-without-movement gesture is
+    // simulated the same way the grid panel's own tests do.
+    cell.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
     const edit = f.posted.find((m) => m.type === "edit");
     expect(edit).toMatchObject({ type: "edit", docId: "file://s.track" });
   });

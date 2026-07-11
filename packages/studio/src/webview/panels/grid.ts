@@ -25,18 +25,46 @@ export function mountGrid(el: HTMLElement, studio: Studio): { render(): void } {
       ).join(""),
     ).join("");
   }
-  el.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("button[data-c]") as HTMLButtonElement | null;
-    if (!b) return;
+  type Drag = { si: number; ri: number; from: number; to: number; mode: "on" | "off"; moved: boolean };
+  let drag: Drag | null = null;
+
+  function cellAt(t: EventTarget | null): { si: number; ri: number; ci: number; el: HTMLButtonElement } | null {
+    const b = (t as HTMLElement)?.closest?.("button[data-c]") as HTMLButtonElement | null;
+    if (!b || b.disabled) return null;
     const [si, ri, ci] = b.dataset.c!.split(".").map(Number);
-    studio.toggleCell(si, ri, ci);
+    return { si, ri, ci, el: b };
+  }
+
+  // The window pointerup listener is added per-drag (on pointerdown) and removed as soon as it
+  // fires — mirroring timeline.ts's drag lifecycle — so it never accumulates across mounts/gestures.
+  function onPointerUp(): void {
+    window.removeEventListener("pointerup", onPointerUp);
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.moved) studio.paintRow(d.si, d.ri, d.from, d.to, d.mode);
+    else studio.toggleCell(d.si, d.ri, d.from);
+  }
+
+  el.addEventListener("pointerdown", (e) => {
+    const hit = cellAt(e.target);
+    if (!hit) return;
+    const cell = studio.grid().sections[hit.si]?.rows[hit.ri]?.cells[hit.ci];
+    const mode: "on" | "off" = cell && cell.value === "rest" ? "on" : "off";
+    drag = { si: hit.si, ri: hit.ri, from: hit.ci, to: hit.ci, mode, moved: false };
+    window.addEventListener("pointerup", onPointerUp);
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const hit = cellAt(e.target);
+    if (!hit || hit.si !== drag.si || hit.ri !== drag.ri) return; // stay within the row being painted
+    if (hit.ci !== drag.to) { drag.to = hit.ci; drag.moved = true; }
   });
   el.addEventListener("contextmenu", (e) => {
-    const b = (e.target as HTMLElement).closest("button[data-c]") as HTMLButtonElement | null;
-    if (!b) return;
+    const hit = cellAt(e.target);
+    if (!hit) return;
     e.preventDefault();
-    const [si, ri, ci] = b.dataset.c!.split(".").map(Number);
-    studio.cycleVelocity(si, ri, ci);
+    studio.cycleVelocity(hit.si, hit.ri, hit.ci);
   });
   return { render };
 }
