@@ -67,6 +67,12 @@ describe("LANGUAGE_CATALOG", () => {
       expect(errors, `flavour "${flavour}" should parse`).toEqual([]);
     }
   });
+
+  it("presetVoices mirrors the PRESETS registry voices exactly", () => {
+    expect(Object.keys(LANGUAGE_CATALOG.presetVoices).sort()).toEqual(Object.keys(PRESETS).sort());
+    expect(LANGUAGE_CATALOG.presetVoices.pluck).toBe("synth");
+    expect(LANGUAGE_CATALOG.presetVoices.kick808).toBe("sample");
+  });
 });
 
 describe("catalog covers grammar primitives", () => {

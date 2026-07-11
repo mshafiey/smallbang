@@ -15,6 +15,7 @@ export interface LanguageCatalog {
   waves: Wave[];
   instrumentParams: { name: string; unit: string }[];
   presets: string[];
+  presetVoices: Record<string, "synth" | "sample">;
   kits: Record<string, Record<string, string>>;
   samples: string[];
   lanes: { keyword: string; syntax: string }[];
@@ -100,6 +101,7 @@ export const LANGUAGE_CATALOG: LanguageCatalog = {
   waves: [...new Set(Object.values(WAVES))],
   instrumentParams: Object.keys(PARAM_KEYS).map((name) => ({ name, unit: PARAM_UNITS[name] ?? "" })),
   presets: Object.keys(PRESETS),
+  presetVoices: Object.fromEntries(Object.entries(PRESETS).map(([n, s]) => [n, s.voice])) as Record<string, "synth" | "sample">,
   kits: KITS,
   samples: Object.keys(SAMPLES),
   lanes: LANE_KEYWORDS.map((k) => ({ keyword: k, syntax: LANE_SYNTAX[k] })),
