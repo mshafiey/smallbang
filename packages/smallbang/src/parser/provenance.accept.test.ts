@@ -60,7 +60,8 @@ describe("provenance round-trip (acceptance)", () => {
         const c: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(o)) {
           if (["loc", "bodyLoc", "targetLoc", "valueLoc", "timeLoc", "noteLoc", "durLoc",
-               "paramLocs", "headerLocs", "fxLocs", "scaleLoc", "arrangeLoc", "arrangeTokenLocs"].includes(k)) continue;
+               "paramLocs", "headerLocs", "fxLocs", "scaleLoc", "arrangeLoc", "arrangeTokenLocs",
+               "sourceLoc", "sourceText"].includes(k)) continue;
           c[k] = strip(v);
         }
         return c;

@@ -140,6 +140,19 @@ export function parseInstrument(
     const cols = tokenColumns(line);
     const nameTok = cols[1]; // cols[0] = "inst", cols[1] = NAME
     if (nameTok) spec.loc = { line: src.lineNo, startCol: nameTok.startCol, endCol: nameTok.endCol };
+
+    // Source-expression span (wave | preset NAME | sample NAME), anchored from the END like the
+    // params below, so it stays correct regardless of `=` spacing / prefix token count.
+    const srcTokenCount = source === "preset" || source === "sample" ? 2 : 1;
+    const firstSrcTok = cols[cols.length - paramTokens.length - srcTokenCount];
+    const lastSrcTok = cols[cols.length - paramTokens.length - 1];
+    if (firstSrcTok && lastSrcTok) {
+      // A glued `=saw` arrives as one token; step past the `=` so the span covers only the source.
+      const glue = line.slice(firstSrcTok.startCol, firstSrcTok.endCol).match(/^=+/)?.[0].length ?? 0;
+      spec.sourceLoc = { line: src.lineNo, startCol: firstSrcTok.startCol + glue, endCol: lastSrcTok.endCol };
+      spec.sourceText = line.slice(firstSrcTok.startCol + glue, lastSrcTok.endCol);
+    }
+
     const paramLocs: Record<string, import("../ir/types").SourceSpan> = {};
     const paramStartCol = cols.length - paramTokens.length;
     for (let i = 0; i < paramTokens.length; i += 2) {

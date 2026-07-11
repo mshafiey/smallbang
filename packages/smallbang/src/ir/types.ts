@@ -54,6 +54,8 @@ export interface InstrumentSpec {
   // --- Source provenance (populated only under parseTrack(text, { source: true })) ---
   loc?: SourceSpan;                       // the instrument NAME token (append-anchor)
   paramLocs?: Record<string, SourceSpan>; // value span per param present in source
+  sourceLoc?: SourceSpan;                 // the whole source expression after `=` (`saw`, `preset pluck`, `sample x`)
+  sourceText?: string;                    // verbatim source expression at sourceLoc
 }
 
 // --- Sampled-instrument pack spec (parsed from `pack.track`; no I/O — decoding lands later) ---
