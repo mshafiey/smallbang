@@ -2,34 +2,152 @@
 import { describe, it, expect, vi } from "vitest";
 import { mountPiano } from "./piano";
 
-function fakeStudio() {
+// lead row: C4 note, rest, E4 note, rest (steps 0..3). All editable.
+function leadRow(overrides: Partial<{ editable: boolean }> = {}) {
+  const editable = overrides.editable ?? true;
   return {
-    piano: () => ({ steps: 4, sections: [{ name: "a", notes: [
-      { row: "bass", step: 0, gateSteps: 1, pitch: 60, editable: true },
-    ] }] }),
-    setNotePitch: vi.fn(), removeNote: vi.fn(),
+    name: "lead", kind: "pitched" as const,
+    cells: [
+      { value: "note", display: "", editable, pitch: 60 }, // C4
+      { value: "rest", display: ".", editable: true },
+      { value: "note", display: "", editable, pitch: 64 }, // E4
+      { value: "rest", display: ".", editable: true },
+    ],
+  };
+}
+
+function fakeStudio(overrides: Partial<any> = {}) {
+  return {
+    grid: () => ({ steps: 4, sections: [{ name: "a", rows: [leadRow()] }] }),
+    addNote: vi.fn(), toggleCell: vi.fn(), setCellPitch: vi.fn(),
+    ...overrides,
   } as any;
 }
 
-describe("mountPiano pitch-grid", () => {
-  it("renders a pitch row per semitone with the note cell filled", () => {
-    const el = document.createElement("div");
-    mountPiano(el, fakeStudio()).render();
-    expect(el.querySelector(`.pc.on[data-cell="0.60"]`)).toBeTruthy();
-    expect(el.querySelectorAll(".prow").length).toBeGreaterThan(1);
-  });
-  it("clicking an empty cell in the note's column moves its pitch", () => {
+describe("mountPiano row-scoped roll", () => {
+  it("clicking an empty cell adds a note at that pitch and step", () => {
     const el = document.createElement("div");
     const s = fakeStudio();
     mountPiano(el, s).render();
-    (el.querySelector(`.pc[data-cell="0.62"]`) as HTMLElement).click();
-    expect(s.setNotePitch).toHaveBeenCalledWith(0, 0, 62);
+    // step 1 is a rest; midi 62 (D4) falls within the C4..E4 +/-2 window.
+    (el.querySelector(`.pc[data-cell="1.62"]`) as HTMLElement).click();
+    expect(s.addNote).toHaveBeenCalledWith(0, 0, 1, 62);
+    expect(s.toggleCell).not.toHaveBeenCalled();
+    expect(s.setCellPitch).not.toHaveBeenCalled();
   });
-  it("clicking the note cell removes it", () => {
+
+  it("clicking a note deletes it (toggleCell)", () => {
     const el = document.createElement("div");
     const s = fakeStudio();
     mountPiano(el, s).render();
     (el.querySelector(`.pc.on[data-cell="0.60"]`) as HTMLElement).click();
-    expect(s.removeNote).toHaveBeenCalledWith(0, 0);
+    expect(s.toggleCell).toHaveBeenCalledWith(0, 0, 0);
+    expect(s.addNote).not.toHaveBeenCalled();
+    expect(s.setCellPitch).not.toHaveBeenCalled();
+  });
+
+  it("clicking a different pitch in an occupied step moves the note (setCellPitch)", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio();
+    mountPiano(el, s).render();
+    // step 0 holds C4 (60); click a different pitch (64) in the same step column.
+    (el.querySelector(`.pc[data-cell="0.64"]`) as HTMLElement).click();
+    expect(s.setCellPitch).toHaveBeenCalledWith(0, 0, 0, 64);
+    expect(s.addNote).not.toHaveBeenCalled();
+    expect(s.toggleCell).not.toHaveBeenCalled();
+  });
+
+  it("renders a drawable window for an empty row centered on the scale root", () => {
+    const el = document.createElement("div");
+    const emptyRow = { name: "lead", kind: "pitched" as const, cells: [
+      { value: "rest", display: ".", editable: true },
+      { value: "rest", display: ".", editable: true },
+    ] };
+    const s = fakeStudio({
+      grid: () => ({ steps: 2, scale: { root: "A", flavour: "minor" },
+        sections: [{ name: "a", rows: [emptyRow] }] }),
+    });
+    mountPiano(el, s).render();
+    // root = noteNameToMidi("A", 3) = 57
+    expect(el.querySelector(`.pc[data-cell="0.57"]`)).toBeTruthy();
+    expect(el.querySelector(`.pc[data-cell="1.57"]`)).toBeTruthy();
+    expect(el.textContent).not.toContain("No pitched notes");
+    expect(el.textContent).not.toContain("No pitched rows");
+  });
+
+  it("the row picker switches the active pitched row", () => {
+    const el = document.createElement("div");
+    const bassRow = { name: "bass", kind: "pitched" as const, cells: [
+      { value: "note", display: "", editable: true, pitch: 43 }, // G2
+      { value: "rest", display: ".", editable: true },
+      { value: "rest", display: ".", editable: true },
+      { value: "rest", display: ".", editable: true },
+    ] };
+    const s = fakeStudio({
+      grid: () => ({ steps: 4, sections: [{ name: "a", rows: [
+        { name: "kick", kind: "drum" as const, cells: [] },
+        leadRow(),
+        bassRow,
+      ] }] }),
+    });
+    mountPiano(el, s).render();
+    // real row indices: kick=0 (excluded), lead=1, bass=2.
+    expect(el.querySelector(`[data-row="1"]`)).toBeTruthy();
+    expect(el.querySelector(`[data-row="2"]`)).toBeTruthy();
+    expect(el.querySelector(`.pc.on[data-cell="0.60"]`)).toBeTruthy(); // lead active by default
+    (el.querySelector(`[data-row="2"]`) as HTMLElement).click();
+    expect(el.querySelector(`[data-row="2"]`)!.classList.contains("sel")).toBe(true);
+    expect(el.querySelector(`.pc.on[data-cell="0.43"]`)).toBeTruthy(); // bass now active
+    (el.querySelector(`.pc.on[data-cell="0.43"]`) as HTMLElement).click();
+    expect(s.toggleCell).toHaveBeenCalledWith(0, 2, 0); // clicked against the real row index
+  });
+
+  it("shows a message and nothing else when the section has no pitched rows", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio({
+      grid: () => ({ steps: 4, sections: [{ name: "drums", rows: [
+        { name: "kick", kind: "drum" as const, cells: [{ value: "hit", display: "x", editable: true }] },
+      ] }] }),
+    });
+    mountPiano(el, s).render();
+    expect(el.textContent).toContain("No pitched rows in [drums]");
+    expect(el.querySelector(".pc")).toBeNull();
+  });
+
+  it("renders a hold cell as a tied continuation of the nearest preceding note", () => {
+    const el = document.createElement("div");
+    const row = { name: "lead", kind: "pitched" as const, cells: [
+      { value: "note", display: "", editable: true, pitch: 60 },
+      { value: "other", display: "_", editable: false },
+      { value: "rest", display: ".", editable: true },
+    ] };
+    const s = fakeStudio({ grid: () => ({ steps: 3, sections: [{ name: "a", rows: [row] }] }) });
+    mountPiano(el, s).render();
+    const tieCell = el.querySelector(`.pc[data-cell="1.60"]`) as HTMLElement;
+    expect(tieCell.classList.contains("on")).toBe(true);
+    expect(tieCell.classList.contains("tie")).toBe(true);
+  });
+
+  it("does not act on a locked note cell", () => {
+    const el = document.createElement("div");
+    const row = leadRow({ editable: false });
+    const s = fakeStudio({ grid: () => ({ steps: 4, sections: [{ name: "a", rows: [row] }] }) });
+    mountPiano(el, s).render();
+    const cell = el.querySelector(`.pc[data-cell="0.60"]`) as HTMLElement;
+    expect(cell.classList.contains("locked")).toBe(true);
+    cell.click();
+    expect(s.toggleCell).not.toHaveBeenCalled();
+    (el.querySelector(`.pc[data-cell="0.64"]`) as HTMLElement).click();
+    expect(s.setCellPitch).not.toHaveBeenCalled();
+  });
+
+  it("includes a resize handle on editable note cells only", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio();
+    mountPiano(el, s).render();
+    const noteCell = el.querySelector(`.pc.on[data-cell="0.60"]`) as HTMLElement;
+    expect(noteCell.querySelector(".pc-h")).toBeTruthy();
+    const emptyCell = el.querySelector(`.pc[data-cell="1.62"]`) as HTMLElement;
+    expect(emptyCell.querySelector(".pc-h")).toBeNull();
   });
 });
