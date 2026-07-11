@@ -1,6 +1,8 @@
 import type { GridRow, GridCell } from "../model/gridModel";
 import { serializeRow } from "../edit/rowSerialize";
 import type { TextEdit } from "../edit/edits";
+import { spanToEdit } from "../edit/edits";
+import { midiToName } from "../util/noteName";
 
 function sameLoc(a?: GridCell["loc"], b?: GridCell["loc"]): boolean {
   return !!a && !!b && a.line === b.line && a.startCol === b.startCol && a.endCol === b.endCol;
@@ -55,4 +57,9 @@ export function setGate(row: GridRow, step: number, gateSteps: number): TextEdit
   }
   if (overrides.size === 0) return null;
   return serializeRow(row, overrides);
+}
+
+export function setCellPitch(cell: GridCell, midi: number): TextEdit | null {
+  if (cell.value !== "note" || !cell.editable || !cell.loc) return null;
+  return spanToEdit(cell.loc, midiToName(midi));
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { paintRow, setGate } from "./rowGestures";
+import { paintRow, setGate, setCellPitch } from "./rowGestures";
 import type { GridRow, GridCell } from "../model/gridModel";
 
 function cell(display: string, value: GridCell["value"], editable = true, col?: number): GridCell {
@@ -66,5 +66,16 @@ describe("setGate", () => {
     ] };
     // extend to gate 4: step1 rest -> "_", steps 2-3 are a shared "2." run -> cap, untouched.
     expect(setGate(r, 0, 4)).toEqual({ line: 1, startCol: 5, endCol: 12, text: "C4 _ 2." });
+  });
+});
+
+describe("setCellPitch", () => {
+  it("rewrites an editable note cell to a new pitch name", () => {
+    const c = { value: "note" as const, display: "", editable: true, loc: { line: 2, startCol: 5, endCol: 7 }, source: "C4", pitch: 60 };
+    expect(setCellPitch(c, 62)).toEqual({ line: 2, startCol: 5, endCol: 7, text: "D4" });
+  });
+  it("returns null for a non-editable or non-note cell", () => {
+    const rest = { value: "rest" as const, display: ".", editable: true, loc: { line: 2, startCol: 5, endCol: 6 }, source: "." };
+    expect(setCellPitch(rest, 62)).toBeNull();
   });
 });
