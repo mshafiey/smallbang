@@ -314,4 +314,23 @@ describe("mountPiano row-scoped roll", () => {
     expect(chips).toContain("lead");
     expect(chips).not.toContain("kick");
   });
+
+  it("a drum-hit cell on a synth-voiced row shows the beat affordance in every pitch lane", () => {
+    // "lead x . C3 ." — step 0 is a drum hit painted onto the synth row via the Step grid.
+    const s = studioFromText("steps 4\n\ninst lead = saw\n\n[a]\nlead x . C3 .");
+    const el = document.createElement("div");
+    mountPiano(el, s).render();
+    const step0Cells = [...el.querySelectorAll('.pc[data-cell^="0."]')] as HTMLElement[];
+    expect(step0Cells.length).toBeGreaterThan(0);
+    for (const c of step0Cells) {
+      expect(c.classList.contains("beat")).toBe(true);
+      expect(c.getAttribute("title")).toBe("beat hit — edit in the Step grid");
+    }
+    const step1Cells = [...el.querySelectorAll('.pc[data-cell^="1."]')] as HTMLElement[];
+    expect(step1Cells.length).toBeGreaterThan(0);
+    for (const c of step1Cells) {
+      expect(c.classList.contains("beat")).toBe(false);
+      expect(c.hasAttribute("title")).toBe(false);
+    }
+  });
 });

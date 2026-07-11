@@ -68,8 +68,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .pc{position:relative;height:18px;border-radius:3px;background:var(--cell);cursor:pointer}
 .pc.on{background:var(--green);box-shadow:0 0 6px rgba(46,230,110,.5)}
 .pc.locked{background:var(--soft);cursor:not-allowed}
+.pc.beat{background:rgba(255,255,255,.07)}
 .pc:hover{outline:1px solid var(--soft)}
-.pc:not(.on):not(.locked):hover{background:var(--soft)}
+.pc:not(.on):not(.locked):not(.beat):hover{background:var(--soft)}
 .pc.on.tie{background:rgba(46,230,110,.35);box-shadow:none}
 .pc.on.locked{background:var(--panel2);border:1px dashed var(--line);box-shadow:none;cursor:not-allowed}
 .pc-h{position:absolute;top:0;right:0;bottom:0;width:5px;border-radius:0 3px 3px 0;background:rgba(255,255,255,.35);opacity:0;cursor:col-resize}

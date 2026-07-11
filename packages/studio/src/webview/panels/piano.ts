@@ -59,13 +59,20 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
         const cell = row.cells[s];
         let cls = "pc";
         let handle = "";
+        let title = "";
         if (cell.value === "note" && cell.pitch === m) {
           cls += cell.editable ? " on" : " on locked";
           if (cell.editable) handle = `<span class="pc-h"></span>`;
         } else if (cell.display === "_" && tiePitchAt(row.cells, s) === m) {
           cls += " on tie";
+        } else if (cell.value === "hit" || cell.value === "accent" || cell.value === "ghost") {
+          // A drum hit painted onto this (synth-voiced) row via the Step grid: it has no pitch, so
+          // it renders blank in every lane and the click handler no-ops by design. Mark it so it
+          // doesn't look like a dead/broken cell — editing it stays in the Step grid.
+          cls += " beat";
+          title = ` title="beat hit — edit in the Step grid"`;
         }
-        return `<div class="${cls}" data-cell="${s}.${m}">${handle}</div>`;
+        return `<div class="${cls}" data-cell="${s}.${m}"${title}>${handle}</div>`;
       }).join("");
       const name = midiToName(m);
       lanes.push(`<div class="prow"><span class="pk ${name.includes("#") ? "sharp" : ""}">${name}</span>` +

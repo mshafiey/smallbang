@@ -1,5 +1,5 @@
 import type { Studio } from "../../studio";
-import { WAVE_CARDS, CATEGORIES, voiceOf } from "../../model/soundLibrary";
+import { WAVE_CARDS, CATEGORIES, voiceOf, canonicalSource } from "../../model/soundLibrary";
 
 const GROUP: Record<string, string> = {
   cutoff: "Filter", resonance: "Filter", hpf: "Filter", hp: "Filter", bp: "Filter", wobble: "Filter",
@@ -24,10 +24,8 @@ export function mountInspector(el: HTMLElement, studio: Studio, opts: InspectorO
   let armed: string | null = null;  // last-auditioned source; its card shows Use
   let selectNameNext: string | null = null; // select this instrument on the render after a + New
 
-  const norm = (s?: string): string => (s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-
   function cardHtml(src: string, label: string, current: string): string {
-    const cur = !adding && norm(src) === current ? " cur" : "";
+    const cur = !adding && canonicalSource(src) === current ? " cur" : "";
     const arm = armed === src ? " armed" : "";
     return `<button class="scard${cur}${arm}" data-src="${src}">${label}` +
       (armed === src ? `<span class="use" data-use="${src}">Use</span>` : "") + `</button>`;
@@ -68,7 +66,7 @@ export function mountInspector(el: HTMLElement, studio: Studio, opts: InspectorO
         .filter((g) => groups[g]?.length && !(g === "Sample" && inst.source !== "sample"))
         .map((g) => `<div class="grp"><h4>${g}</h4><div class="params">${groups[g].join("")}</div></div>`).join("");
     }
-    el.innerHTML = chips + head + browserHtml(norm(inst?.sourceText)) + groupsHtml +
+    el.innerHTML = chips + head + browserHtml(canonicalSource(inst?.sourceText ?? "")) + groupsHtml +
       `<div class="phint">Click a sound = hear it · Use = ${adding ? "create a new instrument" : "apply it"} · sliders fine-tune</div>`;
   }
 

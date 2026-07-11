@@ -21,3 +21,12 @@ export function voiceOf(sourceText: string): "synth" | "sample" {
   if (head === "sample") return "sample";
   return "synth";
 }
+
+// Wave aliases the .track language accepts; used to canonicalize a source expression for
+// display comparisons (the parser's WAVES table is not exported from the package root).
+const WAVE_ALIASES: Record<string, string> = { saw: "sawtooth", tri: "triangle" };
+export function canonicalSource(sourceText: string): string {
+  const t = sourceText.trim().toLowerCase().split(/\s+/);
+  if (t.length === 1) return WAVE_ALIASES[t[0]] ?? t[0];
+  return t.join(" ");
+}

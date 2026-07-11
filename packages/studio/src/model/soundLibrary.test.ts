@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { LANGUAGE_CATALOG } from "smallbang";
-import { WAVE_CARDS, CATEGORIES, voiceOf } from "./soundLibrary";
+import { WAVE_CARDS, CATEGORIES, voiceOf, canonicalSource } from "./soundLibrary";
 
 describe("soundLibrary", () => {
   it("every catalog preset appears in exactly one category (drift guard)", () => {
@@ -16,5 +16,11 @@ describe("soundLibrary", () => {
     expect(voiceOf("preset pluck")).toBe("synth");
     expect(voiceOf("preset kick808")).toBe("sample");
     expect(voiceOf("sample 808clap")).toBe("sample");
+  });
+  it("canonicalSource: resolves wave aliases and normalizes whitespace/case", () => {
+    expect(canonicalSource("saw")).toBe("sawtooth");
+    expect(canonicalSource("tri")).toBe("triangle");
+    expect(canonicalSource("Preset  Pluck")).toBe("preset pluck");
+    expect(canonicalSource("sine")).toBe("sine");
   });
 });

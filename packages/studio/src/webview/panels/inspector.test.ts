@@ -82,4 +82,13 @@ describe("sound browser", () => {
     expect(el.querySelector("[data-new]")).toBeTruthy();
     expect(el.querySelector('.scard[data-src="sine"]')).toBeTruthy();
   });
+  it("marks the current-sound card via wave alias — sourceText 'saw' matches data-src sawtooth", () => {
+    const s = fakeStudio();
+    s.inspector = () => ({ instruments: [
+      { name: "lead", source: "sawtooth", presetOrWave: undefined, sourceText: "saw",
+        sourceLoc: { line: 1, startCol: 12, endCol: 15 }, params: [] },
+    ] });
+    const { el } = mountWith(s);
+    expect(el.querySelector('.scard.cur')?.getAttribute("data-src")).toBe("sawtooth");
+  });
 });
