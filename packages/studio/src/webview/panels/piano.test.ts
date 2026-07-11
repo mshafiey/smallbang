@@ -150,4 +150,55 @@ describe("mountPiano row-scoped roll", () => {
     const emptyCell = el.querySelector(`.pc[data-cell="1.62"]`) as HTMLElement;
     expect(emptyCell.querySelector(".pc-h")).toBeNull();
   });
+
+  it("an empty row with NO scale centers the window on C4 (48..72)", () => {
+    const el = document.createElement("div");
+    const emptyRow = { name: "lead", kind: "pitched" as const, cells: [
+      { value: "rest", display: ".", editable: true },
+    ] };
+    const s = fakeStudio({ grid: () => ({ steps: 1, sections: [{ name: "a", rows: [emptyRow] }] }) });
+    mountPiano(el, s).render();
+    expect(el.querySelector(`.pc[data-cell="0.48"]`)).toBeTruthy(); // lo = 60-12
+    expect(el.querySelector(`.pc[data-cell="0.72"]`)).toBeTruthy(); // hi = 60+12
+    expect(el.querySelector(`.pc[data-cell="0.47"]`)).toBeNull();
+    expect(el.querySelector(`.pc[data-cell="0.73"]`)).toBeNull();
+  });
+
+  it("clicking a tie cell does nothing", () => {
+    const el = document.createElement("div");
+    const row = { name: "lead", kind: "pitched" as const, cells: [
+      { value: "note", display: "", editable: true, pitch: 60 },
+      { value: "other", display: "_", editable: false },
+      { value: "rest", display: ".", editable: true },
+    ] };
+    const s = fakeStudio({ grid: () => ({ steps: 3, sections: [{ name: "a", rows: [row] }] }) });
+    mountPiano(el, s).render();
+    (el.querySelector(`.pc.tie[data-cell="1.60"]`) as HTMLElement).click();
+    expect(s.addNote).not.toHaveBeenCalled();
+    expect(s.toggleCell).not.toHaveBeenCalled();
+    expect(s.setCellPitch).not.toHaveBeenCalled();
+  });
+
+  it("switching sections resets the active row to the new section's first pitched row", () => {
+    const el = document.createElement("div");
+    const bassRow = { name: "bass", kind: "pitched" as const, cells: [
+      { value: "note", display: "", editable: true, pitch: 43 },
+    ] };
+    const otherRow = { name: "pad", kind: "pitched" as const, cells: [
+      { value: "note", display: "", editable: true, pitch: 70 },
+    ] };
+    const s = fakeStudio({
+      grid: () => ({ steps: 1, sections: [
+        { name: "a", rows: [leadRow(), bassRow] },   // rows 0,1 pitched
+        { name: "b", rows: [otherRow] },             // row 0 pitched
+      ] }),
+    });
+    mountPiano(el, s).render();
+    (el.querySelector(`[data-row="1"]`) as HTMLElement).click();          // activate bass (row 1) in section a
+    expect(el.querySelector(`.pc.on[data-cell="0.43"]`)).toBeTruthy();
+    (el.querySelector(`[data-sec="1"]`) as HTMLElement).click();          // switch to section b
+    expect(el.querySelector(`.pc.on[data-cell="0.70"]`)).toBeTruthy();    // pad active (stale rowKey=1 discarded)
+    (el.querySelector(`.pc.on[data-cell="0.70"]`) as HTMLElement).click();
+    expect(s.toggleCell).toHaveBeenCalledWith(1, 0, 0);                   // section 1, REAL row 0
+  });
 });
