@@ -105,4 +105,13 @@ describe("createStudio sound browser", () => {
     expect(edits[0].replaceAll).toContain("inst supersaw = preset supersaw");
     expect(edits[0].replaceAll).toContain("supersaw . . . .");
   });
+  it("addInstrument works on a validly-parsed empty document (inst line at end of file)", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("");
+    const name = s.addInstrument("sine");
+    expect(name).toBe("sine");
+    expect(edits).toHaveLength(1);
+    expect(edits[0].replaceAll).toContain("inst sine = sine");
+  });
 });

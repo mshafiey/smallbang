@@ -62,7 +62,7 @@ export function createStudio(opts: StudioOptions): Studio {
   let mixer: MixerModel = { strips: [], fx: [] };
   let arrangement: ArrangementModel = { order: [], hasArrangeLine: false, sections: [] };
   let error = false;
-  let lastText = "";
+  let lastText: string | null = null;
   const muted = new Set<string>();
   const solo = new Set<string>();
   const emit = (e: Edit | null): void => { if (e) opts.onEdit(e); };
@@ -103,7 +103,7 @@ export function createStudio(opts: StudioOptions): Studio {
       if (inst) emit(setSound(inst, sourceText));
     },
     addInstrument: (sourceText) => {
-      if (error || !lastText) return null; // models must match the text we rewrite
+      if (error || lastText === null) return null; // models must match the text we rewrite
       const r = addInstrumentGesture(lastText, inspector, grid, sourceText);
       emit(r.edit);
       return r.name;
