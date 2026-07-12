@@ -15,6 +15,13 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
   let snapOn = true;                       // snap-to-scale; only meaningful with a usable scale
   let brush: "note" | "chord" = "note";    // what a click paints
 
+  // Stable pitch window per (section,row): recomputing min/max on every edit made lanes pop in and
+  // out under the cursor (adds near an edge grew the window, deletes shrank it). Computed once per
+  // row visit — content ±2 headroom, widened to at least an octave around the scale root (or C4) so
+  // the root lanes and in-key tinting are always on screen — then only ever EXPANDED (never shrunk)
+  // when a pitch lands outside it (e.g. an external text edit).
+  const winByRow = new Map<string, { lo: number; hi: number }>();
+
   // A hold ("_") cell visually extends the nearest preceding note cell — ALL of its pitches
   // (a chord's hold extends the whole chord). Empty array when there is no preceding note.
   function tiePitchesAt(cells: GridCell[], step: number): number[] {
@@ -56,12 +63,19 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
 
     const steps = g.steps;
     const pitches = row.cells.flatMap((c) => (c.value === "note" ? c.pitches ?? (c.pitch != null ? [c.pitch] : []) : []));
-    let lo: number, hi: number;
-    if (pitches.length > 0) { lo = Math.min(...pitches) - 2; hi = Math.max(...pitches) + 2; }
-    else {
-      const root = g.scale ? noteNameToMidi(g.scale.root, 3) : 60;
-      lo = root - 12; hi = root + 12;
+    const anchor = g.scale ? noteNameToMidi(g.scale.root, 3) : 60;
+    const winKey = `${sectionIdx}.${active.i}`;
+    let win = winByRow.get(winKey);
+    if (!win) {
+      win = pitches.length > 0
+        ? { lo: Math.min(Math.min(...pitches) - 2, anchor - 12), hi: Math.max(Math.max(...pitches) + 2, anchor + 12) }
+        : { lo: anchor - 12, hi: anchor + 12 };
+      winByRow.set(winKey, win);
+    } else if (pitches.length > 0) {
+      win.lo = Math.min(win.lo, Math.min(...pitches));
+      win.hi = Math.max(win.hi, Math.max(...pitches));
     }
+    const lo = win.lo, hi = win.hi;
 
     const lanes: string[] = [];
     const pcs = scalePcs(g.scale);

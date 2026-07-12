@@ -381,6 +381,53 @@ describe("mountPiano row-scoped roll", () => {
     });
   });
 
+  describe("stable pitch window", () => {
+    it("lane set is stable across an in-window edit", () => {
+      const s = studioFromText("steps 4\nscale A minor\n\n[a]\nlead C4 . . .");
+      const el = document.createElement("div");
+      const m = mountPiano(el, s);
+      m.render();
+      const before = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      s.setText("steps 4\nscale A minor\n\n[a]\nlead C4 . E4 .");
+      m.render();
+      const after = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      expect(after).toEqual(before);
+    });
+
+    it("lane set does not shrink when an extreme note is removed", () => {
+      const s = studioFromText("steps 4\nscale A minor\n\n[a]\nlead C4 . E4 .");
+      const el = document.createElement("div");
+      const m = mountPiano(el, s);
+      m.render();
+      const before = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      s.setText("steps 4\nscale A minor\n\n[a]\nlead C4 . . .");
+      m.render();
+      const after = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      expect(after).toEqual(before);
+    });
+
+    it("window expands (top) when a pitch lands outside it", () => {
+      const s = studioFromText("steps 4\nscale A minor\n\n[a]\nlead C4 . . .");
+      const el = document.createElement("div");
+      const m = mountPiano(el, s);
+      m.render();
+      s.setText("steps 4\nscale A minor\n\n[a]\nlead C4 . C6 .");
+      m.render();
+      const names = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      expect(names).toContain("C6");
+    });
+
+    it("window always covers an octave around the scale root", () => {
+      const s = studioFromText("steps 4\nscale A minor\n\n[a]\nlead C4 . . .");
+      const el = document.createElement("div");
+      const m = mountPiano(el, s);
+      m.render();
+      const names = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      expect(names).toContain("A3");
+      expect(names).toContain("A4");
+    });
+  });
+
   describe("harmony toolbar + routing", () => {
     const roll = (text: string) => {
       const s: any = studioFromText(text);
@@ -437,8 +484,9 @@ describe("mountPiano row-scoped roll", () => {
       (el.querySelector('[data-brush="chord"]') as HTMLElement).click();
       const from = el.querySelector('.pc.on[data-cell="0.69"]') as HTMLElement;
       const to = el.querySelector('.pc[data-cell="0.71"]') as HTMLElement; // brief specified 0.72, but the
-      // rendered window for a single A4 note is 67..71 (pitch ± 2 headroom) — 72 doesn't exist in the DOM.
-      // 71 preserves the test's intent (a different in-range pitch) without dereferencing a null element.
+      // rendered window's top for a single A4 note (scale A minor) is 71 (pitch + 2 headroom; the
+      // scale-root octave widens the bottom, not the top) — 72 doesn't exist in the DOM. 71 preserves
+      // the test's intent (a different in-range pitch) without dereferencing a null element.
       from.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
       to.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
       window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
