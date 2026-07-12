@@ -179,3 +179,14 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .pc.on.chord.locked{background:rgba(106,168,232,.45);border:1px dashed rgba(106,168,232,.8)}
 .chip.key{opacity:.75;border:1px dotted rgba(255,255,255,.35);pointer-events:none}
 .ptools{margin:2px 0}
+/* Arrangement: section cards + order editing (Slice 4) */
+.seccards { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 14px; }
+.seccard { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #234; border-radius: 8px; background: #101820; }
+.seccard .scname { font-weight: 600; color: #9fdcb4; }
+.seccard .rep { display: inline-flex; align-items: center; gap: 4px; }
+.seccard .rval { min-width: 26px; text-align: center; color: #cde; }
+.seccard button, .saddsec, .badd, .apick, .bdel { background: #16211b; color: #9fdcb4; border: 1px solid #2b4a36; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+.seccard button:hover, .saddsec:hover, .badd:hover, .apick:hover, .bdel:hover { background: #1f3327; }
+.seccard .sdel, .bdel { color: #e88; border-color: #533; }
+.block .bdel { margin-left: 8px; padding: 0 6px; }
+.addpick { display: inline-flex; gap: 6px; align-items: center; }
