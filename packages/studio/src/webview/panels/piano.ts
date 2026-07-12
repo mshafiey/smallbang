@@ -1,6 +1,7 @@
 import type { Studio } from "../../studio";
 import type { GridCell } from "../../model/gridModel";
 import { midiToName, noteNameToMidi } from "../../util/noteName";
+import { inScale, rootPc, scalePcs } from "../../util/harmony";
 
 // Row-scoped piano roll: one pitched row is "active" at a time (picked via row chips), rendered as
 // a full pitch lane (rows = semitones, columns = steps) driven directly by studio.grid(). Click an
@@ -12,13 +13,13 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
   let rowKey: number | null = null; // real grid row index of the active pitched row; null = default (first)
   let activeRealRow = 0; // kept in sync with the last render so the click handler maps to the right row
 
-  // A hold ("_") cell visually extends the nearest preceding note cell. Returns that note's pitch,
-  // or undefined if there is no preceding note (malformed/unreachable in practice).
-  function tiePitchAt(cells: GridCell[], step: number): number | undefined {
+  // A hold ("_") cell visually extends the nearest preceding note cell — ALL of its pitches
+  // (a chord's hold extends the whole chord). Empty array when there is no preceding note.
+  function tiePitchesAt(cells: GridCell[], step: number): number[] {
     for (let j = step - 1; j >= 0; j--) {
-      if (cells[j].value === "note" && cells[j].pitch != null) return cells[j].pitch;
+      if (cells[j].value === "note") return cells[j].pitches ?? (cells[j].pitch != null ? [cells[j].pitch!] : []);
     }
-    return undefined;
+    return [];
   }
 
   function render(): void {
@@ -45,7 +46,7 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
       `<span class="chip ${x.i === active.i ? "sel" : ""}" data-row="${x.i}">${x.r.name}</span>`).join("") + `</div>`;
 
     const steps = g.steps;
-    const pitches = row.cells.filter((c) => c.value === "note" && c.pitch != null).map((c) => c.pitch as number);
+    const pitches = row.cells.flatMap((c) => (c.value === "note" ? c.pitches ?? (c.pitch != null ? [c.pitch] : []) : []));
     let lo: number, hi: number;
     if (pitches.length > 0) { lo = Math.min(...pitches) - 2; hi = Math.max(...pitches) + 2; }
     else {
@@ -54,16 +55,24 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
     }
 
     const lanes: string[] = [];
+    const pcs = scalePcs(g.scale);
+    const root = rootPc(g.scale);
     for (let m = hi; m >= lo; m--) {
+      const laneIn = pcs !== null && inScale(m, g.scale);
+      const laneRoot = root !== null && ((m % 12) + 12) % 12 === root;
+      const laneCls = laneIn ? (laneRoot ? " ins rt" : " ins") : "";
       const cells = Array.from({ length: steps }, (_v, s) => {
         const cell = row.cells[s];
-        let cls = "pc";
+        let cls = "pc" + laneCls;
         let handle = "";
         let title = "";
-        if (cell.value === "note" && cell.pitch === m) {
+        const chord = cell.value === "note" && (cell.pitches?.length ?? 0) > 1;
+        if (chord && cell.pitches!.includes(m)) {
+          cls += cell.chordEditable ? " on chord" : " on locked chord";
+        } else if (!chord && cell.value === "note" && cell.pitch === m) {
           cls += cell.editable ? " on" : " on locked";
           if (cell.editable) handle = `<span class="pc-h"></span>`;
-        } else if (cell.display === "_" && tiePitchAt(row.cells, s) === m) {
+        } else if (cell.display === "_" && tiePitchesAt(row.cells, s).includes(m)) {
           cls += " on tie";
         } else if (cell.value === "hit" || cell.value === "accent" || cell.value === "ghost") {
           // A drum hit painted onto this (synth-voiced) row via the Step grid: it has no pitch, so
@@ -75,7 +84,7 @@ export function mountPiano(el: HTMLElement, studio: Studio): { render(): void } 
         return `<div class="${cls}" data-cell="${s}.${m}"${title}>${handle}</div>`;
       }).join("");
       const name = midiToName(m);
-      lanes.push(`<div class="prow"><span class="pk ${name.includes("#") ? "sharp" : ""}">${name}</span>` +
+      lanes.push(`<div class="prow"><span class="pk ${name.includes("#") ? "sharp" : ""}${laneCls}">${name}</span>` +
         `<div class="plane" style="grid-template-columns:repeat(${steps},1fr)">${cells}</div></div>`);
     }
     el.innerHTML = `${tabs}${rowChips}<div class="proll">${lanes.join("")}</div>` +

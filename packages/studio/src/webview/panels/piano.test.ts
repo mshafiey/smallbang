@@ -333,4 +333,51 @@ describe("mountPiano row-scoped roll", () => {
       expect(c.hasAttribute("title")).toBe(false);
     }
   });
+
+  describe("harmony rendering", () => {
+    it("in-key lanes get ins, the root lane rt (A minor)", () => {
+      const s = studioFromText("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      const el = document.createElement("div");
+      mountPiano(el, s).render();
+      const pk = (name: string) => [...el.querySelectorAll(".pk")].find((k) => k.textContent === name)!;
+      expect(pk("A4").classList.contains("ins")).toBe(true);
+      expect(pk("A4").classList.contains("rt")).toBe(true);
+      expect(pk("B4").classList.contains("ins")).toBe(true);
+      expect(pk("A#4").classList.contains("ins")).toBe(false);
+      // cells on the root lane are marked too
+      expect(el.querySelector('.pc.rt[data-cell="1.69"]')).toBeTruthy();
+    });
+    it("no scale -> no ins/rt anywhere", () => {
+      const s = studioFromText("steps 4\n\n[a]\nlead A4 . . .");
+      const el = document.createElement("div");
+      mountPiano(el, s).render();
+      expect(el.querySelector(".ins")).toBeNull();
+      expect(el.querySelector(".rt")).toBeNull();
+    });
+    it("a chord renders every pitch as on chord, and its tie extends all pitches", () => {
+      const s = studioFromText("steps 4\n\n[a]\nlead C4+E4+G4 _ . .");
+      const el = document.createElement("div");
+      mountPiano(el, s).render();
+      for (const m of [60, 64, 67]) {
+        expect(el.querySelector(`.pc.on.chord[data-cell="0.${m}"]`)).toBeTruthy();
+        expect(el.querySelector(`.pc.on.tie[data-cell="1.${m}"]`)).toBeTruthy();
+      }
+      // chords have no resize handle in this slice
+      expect(el.querySelector(".pc.chord .pc-h")).toBeNull();
+    });
+    it("a rolled chord renders locked", () => {
+      const s = studioFromText("steps 4\n\n[a]\nlead C4+E4+G4*2 . . .");
+      const el = document.createElement("div");
+      mountPiano(el, s).render();
+      expect(el.querySelector('.pc.on.locked.chord[data-cell="0.64"]')).toBeTruthy();
+    });
+    it("the pitch window spans all chord pitches", () => {
+      const s = studioFromText("steps 4\n\n[a]\nlead C4+E4+G4 . . .");
+      const el = document.createElement("div");
+      mountPiano(el, s).render();
+      const names = [...el.querySelectorAll(".pk")].map((k) => k.textContent);
+      expect(names).toContain("G4"); // 67 + 2 headroom = 69 top; G4 must be visible
+      expect(names).toContain("A4");
+    });
+  });
 });
