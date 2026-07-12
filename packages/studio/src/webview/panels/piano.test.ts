@@ -380,4 +380,87 @@ describe("mountPiano row-scoped roll", () => {
       expect(names).toContain("A4");
     });
   });
+
+  describe("harmony toolbar + routing", () => {
+    const roll = (text: string) => {
+      const s: any = studioFromText(text);
+      const el = document.createElement("div");
+      const m = mountPiano(el, s);
+      m.render();
+      return { s, el, m };
+    };
+    it("toolbar renders brush chips + Snap + key chip when a scale exists", () => {
+      const { el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      expect(el.querySelector('[data-brush="note"]')).toBeTruthy();
+      expect(el.querySelector('[data-brush="chord"]')).toBeTruthy();
+      expect(el.querySelector("[data-snap]")).toBeTruthy();
+      expect(el.querySelector(".chip.key")?.textContent).toBe("A minor");
+    });
+    it("no scale -> no Snap chip, no key chip, brush still there", () => {
+      const { el } = roll("steps 4\n\n[a]\nlead A4 . . .");
+      expect(el.querySelector("[data-snap]")).toBeNull();
+      expect(el.querySelector(".chip.key")).toBeNull();
+      expect(el.querySelector('[data-brush="chord"]')).toBeTruthy();
+    });
+    it("snap ON (default) redirects a click-add on an out-of-key lane to the nearest in-key pitch", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      s.addNote = vi.fn();
+      (el.querySelector('.pc[data-cell="1.70"]') as HTMLElement).click(); // A#4 -> A4 (69)
+      expect(s.addNote).toHaveBeenCalledWith(0, 0, 1, 69);
+    });
+    it("snap toggled OFF passes the raw pitch", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      s.addNote = vi.fn();
+      (el.querySelector("[data-snap]") as HTMLElement).click();
+      (el.querySelector('.pc[data-cell="1.70"]') as HTMLElement).click();
+      expect(s.addNote).toHaveBeenCalledWith(0, 0, 1, 70);
+    });
+    it("chord brush: rest click -> addChord with the snapped root", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      s.addChord = vi.fn();
+      (el.querySelector('[data-brush="chord"]') as HTMLElement).click();
+      (el.querySelector('.pc[data-cell="1.70"]') as HTMLElement).click();
+      expect(s.addChord).toHaveBeenCalledWith(0, 0, 1, 69);
+    });
+    it("chord brush: single-note click -> chordizeNote; chord click -> removeChord", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 C4+E4+G4 . .");
+      s.chordizeNote = vi.fn(); s.removeChord = vi.fn();
+      (el.querySelector('[data-brush="chord"]') as HTMLElement).click();
+      (el.querySelector('.pc[data-cell="0.69"]') as HTMLElement).click();
+      expect(s.chordizeNote).toHaveBeenCalledWith(0, 0, 0);
+      (el.querySelector('.pc.on.chord[data-cell="1.64"]') as HTMLElement).click();
+      expect(s.removeChord).toHaveBeenCalledWith(0, 0, 1);
+    });
+    it("chord brush never arms a drag", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      s.setCellPitch = vi.fn();
+      (el.querySelector('[data-brush="chord"]') as HTMLElement).click();
+      const from = el.querySelector('.pc.on[data-cell="0.69"]') as HTMLElement;
+      const to = el.querySelector('.pc[data-cell="0.71"]') as HTMLElement; // brief specified 0.72, but the
+      // rendered window for a single A4 note is 67..71 (pitch ± 2 headroom) — 72 doesn't exist in the DOM.
+      // 71 preserves the test's intent (a different in-range pitch) without dereferencing a null element.
+      from.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      to.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      expect(s.setCellPitch).not.toHaveBeenCalled();
+    });
+    it("click-move that snaps back onto the note's own pitch is a no-op", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      s.setCellPitch = vi.fn();
+      (el.querySelector('.pc[data-cell="0.70"]') as HTMLElement).click(); // A#4 snaps down to A4 = own pitch
+      expect(s.setCellPitch).not.toHaveBeenCalled();
+    });
+    it("drag-move drop pitch is snapped when Snap is on", () => {
+      const { s, el } = roll("steps 4\nscale A minor\n\n[a]\nlead A4 . . .");
+      s.setCellPitch = vi.fn();
+      const from = el.querySelector('.pc.on[data-cell="0.69"]') as HTMLElement;
+      const to = el.querySelector('.pc[data-cell="0.70"]') as HTMLElement; // A#4
+      from.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      to.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      // A#4 snaps DOWN to A4 = the start pitch -> snapped drop equals start; the panel must
+      // treat that as a no-move (no call) OR call with 69 — assert the pitch is never 70:
+      for (const call of (s.setCellPitch as any).mock.calls) expect(call[3]).not.toBe(70);
+    });
+  });
 });
