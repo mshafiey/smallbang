@@ -14,6 +14,7 @@ import { setParam, setSound } from "./gesture/inspectorGestures";
 import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 import { reorder } from "./gesture/arrangementGestures";
 import { addInstrument as addInstrumentGesture } from "./gesture/instAddGestures";
+import { setRepeat as setRepeatEdit, addPlay as addPlayEdit, removePlay as removePlayEdit, addSection as addSectionGesture, duplicateSection as duplicateSectionGesture, removeSection as removeSectionGesture } from "./gesture/sectionGestures";
 import type { Edit } from "./edit/edits";
 
 export interface StudioOptions { onEdit: (edit: Edit) => void }
@@ -54,6 +55,14 @@ export interface Studio {
   setFx(bus: "delay" | "reverb" | "master", key: string, value: number): void;
   // Arrangement: rewrite (or create) the arrange line in a new section order.
   reorderSections(order: string[]): void;
+  // Section building: header repeat, structural add/duplicate/remove, play-order entries.
+  setSectionRepeat(sectionIdx: number, n: number): void;
+  // Returns the new section's generated name, or null on parse-error state.
+  addSection(): string | null;
+  duplicateSection(sectionIdx: number): string | null;
+  removeSection(sectionIdx: number): void;
+  addPlay(name: string): void;
+  removePlay(index: number): void;
   // Mute/solo: audition-only studio state — NO source edit emitted.
   setMute(name: string, on: boolean): void;
   setSolo(name: string, on: boolean): void;
@@ -136,6 +145,24 @@ export function createStudio(opts: StudioOptions): Studio {
     },
     setFx: (bus, key, v) => emit(setFx(mixer, bus, key, v)),
     reorderSections: (order) => emit(reorder(arrangement, order)),
+    setSectionRepeat: (i, n) => emit(setRepeatEdit(arrangement, i, n)),
+    addSection: () => {
+      if (error || lastText === null) return null;
+      const r = addSectionGesture(lastText, grid, arrangement);
+      if (!r) return null;
+      emit(r.edit);
+      return r.name;
+    },
+    duplicateSection: (i) => {
+      if (error || lastText === null) return null;
+      const r = duplicateSectionGesture(lastText, grid, arrangement, i);
+      if (!r) return null;
+      emit(r.edit);
+      return r.name;
+    },
+    removeSection: (i) => { if (!error && lastText !== null) emit(removeSectionGesture(lastText, grid, arrangement, i)); },
+    addPlay: (name) => emit(addPlayEdit(arrangement, name)),
+    removePlay: (i) => emit(removePlayEdit(arrangement, i)),
     setMute: (name, on) => { if (on) muted.add(name); else muted.delete(name); },
     setSolo: (name, on) => { if (on) solo.add(name); else solo.delete(name); },
     mutedSet: () => muted,

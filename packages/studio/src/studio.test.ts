@@ -1,7 +1,7 @@
 // packages/studio/src/studio.test.ts
 import { describe, it, expect, vi } from "vitest";
 import { createStudio } from "./studio";
-import { applyEdit } from "./edit/edits";
+import { applyEdit, type Edit, type TextEdit, type ReplaceAll } from "./edit/edits";
 
 describe("createStudio", () => {
   it("setText derives models; a gesture emits a TextEdit to onEdit", () => {
@@ -135,5 +135,49 @@ describe("createStudio sound browser", () => {
     expect(name).toBe("sine");
     expect(edits).toHaveLength(1);
     expect(edits[0].replaceAll).toContain("inst sine = sine");
+  });
+});
+
+describe("section building wrappers", () => {
+  const text = ["steps 4", "", "inst kick = preset kick808", "", "[main x2]", "kick x x x x", "", "arrange main"].join("\n");
+  const make = () => {
+    const edits: Edit[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText(text);
+    return { s, edits };
+  };
+  it("setSectionRepeat rewrites the header span", () => {
+    const { s, edits } = make();
+    s.setSectionRepeat(0, 3);
+    expect(edits).toHaveLength(1);
+    expect((edits[0] as TextEdit).text).toBe("[main x3]");
+  });
+  it("addSection emits one ReplaceAll and returns the new name", () => {
+    const { s, edits } = make();
+    expect(s.addSection()).toBe("part");
+    expect(edits).toHaveLength(1);
+    expect((edits[0] as ReplaceAll).replaceAll).toContain("[part]");
+  });
+  it("duplicateSection emits one ReplaceAll and returns the copy's name", () => {
+    const { s, edits } = make();
+    expect(s.duplicateSection(0)).toBe("main2");
+    expect((edits[0] as ReplaceAll).replaceAll).toContain("[main2 x2]");
+  });
+  it("removeSection on the last section is a silent no-op", () => {
+    const { s, edits } = make();
+    s.removeSection(0);
+    expect(edits).toHaveLength(0);
+  });
+  it("addPlay / removePlay drive the arrange line", () => {
+    const { s, edits } = make();
+    s.addPlay("main");
+    s.removePlay(0);
+    expect(edits).toHaveLength(2);
+  });
+  it("addSection returns null in parse-error state", () => {
+    const { s, edits } = make();
+    s.setText("steps nope !!!");
+    expect(s.addSection()).toBeNull();
+    expect(edits).toHaveLength(0);
   });
 });

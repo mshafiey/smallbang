@@ -23,5 +23,6 @@ export type { ArrangementModel } from "./model/arrangementModel";
 export { setParam, setSound } from "./gesture/inspectorGestures";
 export { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 export { reorder } from "./gesture/arrangementGestures";
+export { setRepeat, addPlay, removePlay, autoSectionName, addSection, duplicateSection, removeSection } from "./gesture/sectionGestures";
 export { midiToName } from "./util/noteName";
 export { bytesToBase64, base64ToBytes } from "./webview/bytes";
