@@ -21,7 +21,7 @@ export type { Resolver, ResolveResult } from "./engine/resolveSong";
 export { buildTimeline } from "./engine/timeline";
 export type { Frame, Trigger } from "./engine/timeline";
 
-export { noteToFreq } from "./engine/notes";
+export { noteToFreq, SCALE_FLAVOURS } from "./engine/notes";
 export { stepDuration, swingDelay } from "./engine/timing";
 export { isGridString, isNoteToken } from "./parser/steps";
 
