@@ -3,7 +3,7 @@
   "displayName": "smallBANG track",
   "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
-  "version": "1.3.1",
+  "version": "1.4.0",
   "type": "commonjs",
   "publisher": "fastprompt",
   "license": "MIT",
@@ -11,7 +11,7 @@
   "categories": ["Programming Languages"],
   "engines": { "vscode": "^1.85.0" },
   "main": "./dist/extension.js",
-  "activationEvents": ["onLanguage:track", "onLanguage:track-project"],
+  "activationEvents": ["onLanguage:track", "onLanguage:track-project", "onWebviewPanel:smallbangStudio"],
   "contributes": {
     "languages": [
       { "id": "track", "extensions": [".track"], "aliases": ["smallBANG track", "track"], "configuration": "./language-configuration.json" },

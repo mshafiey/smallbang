@@ -242,12 +242,10 @@ export class StudioPanel {
     vscode.window.showInformationMessage(`smallBANG: exported → ${path.basename(target.fsPath)}`);
   }
 
-  private ensure(): vscode.WebviewPanel {
-    if (this.panel) return this.panel;
+  // Install html + handlers on a panel (created OR deserialized) and make it the singleton.
+  private wire(panel: vscode.WebviewPanel): vscode.WebviewPanel {
     const root = vscode.Uri.joinPath(this.ctx.extensionUri, "dist", "webview");
-    const panel = vscode.window.createWebviewPanel("smallbangStudio", "smallBANG Studio",
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [root] });
+    panel.webview.options = { enableScripts: true, localResourceRoots: [root] };
     const wv = panel.webview;
     // Version query defeats the webview service-worker cache: without it an extension update can
     // serve a stale resource next to a fresh one (old CSS + new JS) until every window restarts.
@@ -259,11 +257,34 @@ export class StudioPanel {
     wv.html = this.html(wv, studioUri, cssUri, workletUri);
     wv.onDidReceiveMessage((m) => { void this.onMessage(m).catch((e) => vscode.window.showErrorMessage(`smallBANG: ${e instanceof Error ? e.message : String(e)}`)); });
     panel.onDidDispose(() => {
+      if (this.panel !== panel) return; // a stale deserialized panel we declined to adopt
       this.panel = undefined;
       this.watcher?.dispose(); this.watcher = undefined; this.watchedDir = undefined;
     });
     this.panel = panel;
     return panel;
+  }
+
+  private ensure(): vscode.WebviewPanel {
+    if (this.panel) return this.panel;
+    return this.wire(vscode.window.createWebviewPanel("smallbangStudio", "smallBANG Studio",
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(this.ctx.extensionUri, "dist", "webview")] }));
+  }
+
+  // Revive a panel VS Code restored after a restart: re-point it at the doc the webview
+  // remembered (setState in studioEntry). A panel we can't revive is disposed — a dead empty
+  // pane is worse than no pane.
+  async adopt(panel: vscode.WebviewPanel, state: unknown): Promise<void> {
+    if (this.panel) { panel.dispose(); return; } // singleton already live
+    const docId = (state as { docId?: string } | undefined)?.docId;
+    if (!docId) { panel.dispose(); return; }
+    let doc: vscode.TextDocument;
+    try { doc = await vscode.workspace.openTextDocument(vscode.Uri.parse(docId)); }
+    catch { panel.dispose(); return; }
+    this.wire(panel);
+    this.current = doc;
+    this.push();
   }
 
   private html(wv: vscode.Webview, studio: vscode.Uri, css: vscode.Uri, worklet: vscode.Uri): string {

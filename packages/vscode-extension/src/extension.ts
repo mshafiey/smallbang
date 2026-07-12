@@ -58,6 +58,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("smallbang-track.newSong", () => void newSong()),
     vscode.window.onDidChangeActiveTextEditor((ed) => studio!.follow(ed?.document)),
     vscode.workspace.onDidChangeTextDocument((e) => studio!.onDocChange(e)),
+    vscode.window.registerWebviewPanelSerializer("smallbangStudio", {
+      deserializeWebviewPanel: (panel, state) => studio!.adopt(panel, state),
+    }),
     { dispose: () => studio!.dispose() },
   );
 }
