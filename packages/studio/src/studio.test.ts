@@ -92,6 +92,28 @@ describe("createStudio row gestures", () => {
     s.setCellPitch(0, 0, 0, 62); // C4 -> D4
     expect(edits.at(-1)).toMatchObject({ text: "D4" });
   });
+
+  it("addChord writes an in-key triad token using the song's scale", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("steps 4\nscale A minor\n\n[a]\nlead C4 . . .");
+    s.addChord(0, 0, 1, 60);
+    expect(edits).toEqual([expect.objectContaining({ text: "C4+E4+G4" })]);
+  });
+  it("chordizeNote roots the triad at the note's own pitch", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("steps 4\nscale C major\n\n[a]\nlead G4 . . .");
+    s.chordizeNote(0, 0, 0);
+    expect(edits).toEqual([expect.objectContaining({ text: "G4+B4+D5" })]);
+  });
+  it("removeChord turns the chord token into a rest", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("steps 4\n\n[a]\nlead C4+E4+G4 . . .");
+    s.removeChord(0, 0, 0);
+    expect(edits).toEqual([expect.objectContaining({ text: "." })]);
+  });
 });
 
 describe("createStudio sound browser", () => {

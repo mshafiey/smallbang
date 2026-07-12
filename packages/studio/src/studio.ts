@@ -7,6 +7,8 @@ import { deriveMixerModel, type MixerModel } from "./model/mixerModel";
 import { deriveArrangementModel, type ArrangementModel } from "./model/arrangementModel";
 import { toggleCell, cycleVelocity } from "./gesture/gridGestures";
 import { paintRow, setGate, setCellPitch } from "./gesture/rowGestures";
+import { addChord as addChordEdit, noteToChord, removeChord as removeChordEdit } from "./gesture/chordGestures";
+import { triadFrom } from "./util/harmony";
 import { setPitch, removeNote, addNote } from "./gesture/pianoGestures";
 import { setParam, setSound } from "./gesture/inspectorGestures";
 import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
@@ -35,6 +37,10 @@ export interface Studio {
   setGate(sec: number, row: number, step: number, gateSteps: number): void;
   // Rewrite a note cell to a new pitch.
   setCellPitch(sec: number, row: number, cell: number, midi: number): void;
+  // Chord brush: write an in-key triad on an empty cell / convert a note / remove a chord.
+  addChord(sec: number, row: number, cell: number, rootMidi: number): void;
+  chordizeNote(sec: number, row: number, cell: number): void;
+  removeChord(sec: number, row: number, cell: number): void;
   // Inspector: set (replace or append) an instrument param.
   setParam(name: string, param: string, value: number): void;
   // Sound browser: replace the instrument's source expression (wave/preset/sample form).
@@ -94,6 +100,18 @@ export function createStudio(opts: StudioOptions): Studio {
     paintRow: (s, r, from, to, mode) => { const row = grid.sections[s]?.rows[r]; if (row) emit(paintRow(row, from, to, mode)); },
     setGate: (s, r, step, gate) => { const row = grid.sections[s]?.rows[r]; if (row) emit(setGate(row, step, gate)); },
     setCellPitch: (s, r, c, midi) => { const cell = grid.sections[s]?.rows[r]?.cells[c]; if (cell) emit(setCellPitch(cell, midi)); },
+    addChord: (s, r, c, rootMidi) => {
+      const cell = grid.sections[s]?.rows[r]?.cells[c];
+      if (cell) emit(addChordEdit(cell, triadFrom(rootMidi, grid.scale)));
+    },
+    chordizeNote: (s, r, c) => {
+      const cell = grid.sections[s]?.rows[r]?.cells[c];
+      if (cell && cell.pitch != null) emit(noteToChord(cell, triadFrom(cell.pitch, grid.scale)));
+    },
+    removeChord: (s, r, c) => {
+      const cell = grid.sections[s]?.rows[r]?.cells[c];
+      if (cell) emit(removeChordEdit(cell));
+    },
     setParam: (name, p, v) => {
       const inst = inspector.instruments.find((i) => i.name === name);
       if (inst) emit(setParam(inst, p, v));
