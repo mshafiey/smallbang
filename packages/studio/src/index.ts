@@ -26,3 +26,5 @@ export { reorder } from "./gesture/arrangementGestures";
 export { setRepeat, addPlay, removePlay, autoSectionName, addSection, duplicateSection, removeSection } from "./gesture/sectionGestures";
 export { midiToName } from "./util/noteName";
 export { bytesToBase64, base64ToBytes } from "./webview/bytes";
+export { SONG_STARTERS } from "./project/starters";
+export type { SongStarter } from "./project/starters";

@@ -1,8 +1,11 @@
 // packages/vscode-extension/src/extension.ts
 import * as path from "path";
 import * as vscode from "vscode";
+import { existsSync } from "fs";
 import { LanguageClient, TransportKind, type ServerOptions, type LanguageClientOptions } from "vscode-languageclient/node";
+import { SONG_STARTERS } from "@track/studio";
 import { StudioPanel } from "./studioPanel";
+import { validateSongName } from "./newSongCore";
 
 let client: LanguageClient | undefined;
 let studio: StudioPanel | undefined;
@@ -31,8 +34,28 @@ export function activate(context: vscode.ExtensionContext): void {
     else void vscode.workspace.openTextDocument(target).then((d) => studio!.show(d));
   };
 
+  const newSong = async (): Promise<void> => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    if (!folder) { vscode.window.showErrorMessage("smallBANG: open a folder first."); return; }
+    const name = await vscode.window.showInputBox({
+      prompt: "New song file name (creates <name>.track)",
+      validateInput: (v) => validateSongName(v, (f) => existsSync(path.join(folder.uri.fsPath, f))),
+    });
+    if (!name) return;
+    const pick = await vscode.window.showQuickPick(
+      SONG_STARTERS.map((s) => ({ label: s.label, detail: s.detail, body: s.body })),
+      { placeHolder: "Starter template" });
+    if (!pick) return;
+    const uri = vscode.Uri.joinPath(folder.uri, `${name}.track`);
+    await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(pick.body));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    await vscode.window.showTextDocument(doc, { preview: false });
+    studio!.show(doc);
+  };
+
   context.subscriptions.push(
     vscode.commands.registerCommand("smallbang-track.openStudio", openStudio),
+    vscode.commands.registerCommand("smallbang-track.newSong", () => void newSong()),
     vscode.window.onDidChangeActiveTextEditor((ed) => studio!.follow(ed?.document)),
     vscode.workspace.onDidChangeTextDocument((e) => studio!.onDocChange(e)),
     { dispose: () => studio!.dispose() },

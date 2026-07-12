@@ -19,11 +19,13 @@
     ],
     "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }],
     "commands": [
-      { "command": "smallbang-track.openStudio", "title": "Open Studio", "category": "smallBANG", "icon": "$(piano)" }
+      { "command": "smallbang-track.openStudio", "title": "Open Studio", "category": "smallBANG", "icon": "$(piano)" },
+      { "command": "smallbang-track.newSong", "title": "New Song", "category": "smallBANG", "icon": "$(new-file)" }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb" }
+        { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb" },
+        { "command": "smallbang-track.newSong" }
       ],
       "editor/title": [
         { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb", "group": "navigation@1" }
