@@ -53,4 +53,27 @@ describe("deriveGridModel", () => {
     const g = deriveGridModel(ir);
     expect(g.sections[0].loc?.line).toBe(3);
   });
+  it("note cells carry the full pitches array (single note -> 1 element)", () => {
+    const ir = parseTrack("steps 4\n\n[a]\nlead C4 . C4+E4+G4 .", { source: true }).ir!;
+    const row = deriveGridModel(ir).sections[0].rows[0];
+    expect(row.cells[0].pitches).toEqual([60]);
+    expect(row.cells[2].pitches).toEqual([60, 64, 67]);
+  });
+  it("a clean chord is chordEditable (and not editable); a single note is the reverse", () => {
+    const ir = parseTrack("steps 4\n\n[a]\nlead C4 . C4+E4+G4 .", { source: true }).ir!;
+    const row = deriveGridModel(ir).sections[0].rows[0];
+    expect(row.cells[0]).toMatchObject({ editable: true, chordEditable: false });
+    expect(row.cells[2]).toMatchObject({ editable: false, chordEditable: true });
+  });
+  it("a chord with a roll modifier is NOT chordEditable", () => {
+    const ir = parseTrack("steps 4\n\n[a]\nlead C4+E4+G4*2 . . .", { source: true }).ir!;
+    const cell = deriveGridModel(ir).sections[0].rows[0].cells[0];
+    expect(cell.chordEditable).toBe(false);
+  });
+  // NOTE: the brief's suggested shared-loc chord fixture (`C4+E4+G4 x2`) does not parse in this
+  // grammar — count shorthand (`COUNT_RE` in parser/steps.ts) only matches `\d+[._oxX]`, a single
+  // base char, never a `+`-joined chord token. There is also no other construct (groups `<>`/`[]`
+  // produce one `cycle`/`choice` step, not multiple shared-loc steps; `fast`/`slow` transforms drop
+  // `loc` entirely) that yields two chord steps sharing one loc. Per the brief's decision rule, this
+  // "shared-loc chord run is NOT chordEditable" test is omitted — see task-2-report.md.
 });

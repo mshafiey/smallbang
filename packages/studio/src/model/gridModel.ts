@@ -4,7 +4,7 @@ import type { SongIR, Step, SourceSpan } from "smallbang";
 export type CellValue = "rest" | "ghost" | "hit" | "accent" | "note" | "other";
 // `source` is the verbatim source token at the cell's loc (e.g. "1+3+5", "_", "x?", "*2"). It lets
 // read-only cells (chords/holds/rolls/cycles) show what's actually in the code instead of a blank.
-export interface GridCell { value: CellValue; display: string; loc?: SourceSpan; editable: boolean; pitch?: number; source?: string }
+export interface GridCell { value: CellValue; display: string; loc?: SourceSpan; editable: boolean; pitch?: number; pitches?: number[]; chordEditable?: boolean; source?: string }
 export interface GridRow { name: string; kind: "drum" | "pitched"; loc?: SourceSpan; cells: GridCell[] }
 export interface StepGridModel { steps: number; scale?: { root: string; flavour: string }; sections: { name: string; loc?: SourceSpan; rows: GridRow[] }[] }
 
@@ -26,8 +26,13 @@ function cellOf(step: Step): GridCell {
     return { value: v, display: v === "accent" ? "X" : v === "ghost" ? "o" : "x", loc: step.loc, editable };
   }
   // note
-  const editable = !!step.loc && step.roll == null && step.prob == null && step.pitches.length === 1 && step.glideTo == null;
-  return { value: "note", display: "", loc: step.loc, editable, pitch: step.pitches[0] };
+  const clean = !!step.loc && step.roll == null && step.prob == null && step.glideTo == null;
+  return {
+    value: "note", display: "", loc: step.loc,
+    editable: clean && step.pitches.length === 1,
+    chordEditable: clean && step.pitches.length > 1,
+    pitch: step.pitches[0], pitches: [...step.pitches],
+  };
 }
 
 export function deriveGridModel(ir: SongIR, text?: string): StepGridModel {
@@ -45,6 +50,7 @@ export function deriveGridModel(ir: SongIR, text?: string): StepGridModel {
       for (let i = 0; i < cells.length; i++) {
         if ((i > 0 && sameLoc(cells[i].loc, cells[i - 1].loc)) || (i < cells.length - 1 && sameLoc(cells[i].loc, cells[i + 1].loc))) {
           cells[i].editable = false;
+          cells[i].chordEditable = false;
         }
       }
       return { name: t.name, kind: t.kind, loc: t.loc, cells };
