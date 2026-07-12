@@ -170,3 +170,12 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono)}
 .scard.armed{background:rgba(46,230,110,.18)}
 .scard .use{margin-left:8px;padding:2px 8px;background:#2ee66e;color:#04140a;border-radius:4px;font-weight:600}
 .chip.new{border:1px dashed rgba(255,255,255,.35)}
+/* Piano roll harmony */
+.pc.ins:not(.on):not(.beat){background:rgba(46,230,110,.05)}
+.pc.rt:not(.on):not(.beat){background:rgba(46,230,110,.11)}
+.pk.ins{color:#9fdcb4}
+.pk.rt{color:#2ee66e;font-weight:600}
+.pc.on.chord{background:#6aa8e8}
+.pc.on.chord.locked{background:rgba(106,168,232,.45);border:1px dashed rgba(106,168,232,.8)}
+.chip.key{opacity:.75;border:1px dotted rgba(255,255,255,.35);pointer-events:none}
+.ptools{margin:2px 0}
