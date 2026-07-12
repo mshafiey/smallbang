@@ -4,7 +4,7 @@ import { parseTrack } from "smallbang";
 import { deriveArrangementModel } from "../model/arrangementModel";
 import { deriveGridModel } from "../model/gridModel";
 import { applyEdit } from "../edit/edits";
-import { setRepeat, addPlay, removePlay } from "./sectionGestures";
+import { setRepeat, addPlay, removePlay, autoSectionName, addSection, duplicateSection, removeSection } from "./sectionGestures";
 
 const models = (text: string) => {
   const ir = parseTrack(text, { source: true }).ir!;
@@ -68,5 +68,91 @@ describe("addPlay / removePlay", () => {
   });
   it("out-of-range index is null", () => {
     expect(removePlay(models(text).arr, 5)).toBeNull();
+  });
+});
+
+describe("autoSectionName", () => {
+  it("defaults to part, dedupes case-insensitively", () => {
+    expect(autoSectionName([])).toBe("part");
+    expect(autoSectionName(["Part", "part2"])).toBe("part3");
+  });
+  it("derives from a base name", () => {
+    expect(autoSectionName(["main"], "main")).toBe("main2");
+  });
+});
+
+describe("addSection", () => {
+  const text = ["steps 4", "", "inst kick = preset kick808", "inst hat = preset hat808", "",
+    "[main x2]", "kick x x x x", "hat x . x .", "", "arrange main"].join("\n");
+  it("adds a header + one all-rests row per instrument and appends to arrange", () => {
+    const { grid, arr } = models(text);
+    const r = addSection(text, grid, arr)!;
+    const out = applyEdit(text, r.edit);
+    expect(r.name).toBe("part");
+    const ir = reparse(out);
+    expect(ir.sections.map((s) => s.name)).toEqual(["main", "part"]);
+    expect(ir.sections[1].tracks.map((t) => t.name)).toEqual(["kick", "hat"]);
+    expect(ir.sections[1].tracks.every((t) => t.steps.every((st) => st.type === "rest"))).toBe(true);
+    expect(ir.arrange).toEqual(["main", "part"]);
+    expect(out).toContain("kick . . . .");
+  });
+  it("creates the arrange line when absent (seeded with the old order)", () => {
+    const t2 = ["steps 4", "[main]", "kick x x x x"].join("\n");
+    const { grid, arr } = models(t2);
+    const out = applyEdit(t2, addSection(t2, grid, arr)!.edit);
+    expect(reparse(out).arrange).toEqual(["main", "part"]);
+  });
+});
+
+describe("duplicateSection", () => {
+  const text = ["steps 4", "[main x2 fade out]", "kick x x x x", "hat x . x .", "", "arrange main"].join("\n");
+  it("copies rows verbatim under a fresh name, keeping repeat + fade, and appends to arrange", () => {
+    const { grid, arr } = models(text);
+    const r = duplicateSection(text, grid, arr, 0)!;
+    const out = applyEdit(text, r.edit);
+    expect(r.name).toBe("main2");
+    const ir = reparse(out);
+    expect(ir.sections.map((s) => s.name)).toEqual(["main", "main2"]);
+    expect(ir.sections[1].repeat).toBe(2);
+    expect(ir.sections[1].fade).toBe("out");
+    expect(out.match(/kick x x x x/g)!.length).toBe(2);
+    expect(ir.arrange).toEqual(["main", "main2"]);
+  });
+  it("returns null for an implicit headerless section", () => {
+    const t2 = "steps 4\nkick x x x x";
+    const { grid, arr } = models(t2);
+    expect(duplicateSection(t2, grid, arr, 0)).toBeNull();
+  });
+});
+
+describe("removeSection", () => {
+  const text = ["steps 4", "", "[a]", "kick x x x x", "", "[b]", "kick x . x .", "", "arrange a b a"].join("\n");
+  it("removes the lines and every arrange occurrence", () => {
+    const { grid, arr } = models(text);
+    const out = applyEdit(text, removeSection(text, grid, arr, 0)!);
+    const ir = reparse(out);
+    expect(ir.sections.map((s) => s.name)).toEqual(["b"]);
+    expect(ir.arrange).toEqual(["b"]);
+    expect(out).not.toContain("[a]");
+    expect(out).not.toContain("x x x x");
+  });
+  it("deletes the arrange line when it would become empty", () => {
+    const t2 = ["steps 4", "[a]", "kick x x x x", "[b]", "kick x . x .", "arrange a"].join("\n");
+    const { grid, arr } = models(t2);
+    const out = applyEdit(t2, removeSection(t2, grid, arr, 0)!);
+    expect(out).not.toContain("arrange");
+    expect(reparse(out).sections.map((s) => s.name)).toEqual(["b"]);
+  });
+  it("refuses to remove the last remaining section", () => {
+    const t3 = ["steps 4", "[only]", "kick x x x x"].join("\n");
+    const { grid, arr } = models(t3);
+    expect(removeSection(t3, grid, arr, 0)).toBeNull();
+  });
+  it("round-trips on CRLF documents", () => {
+    const t4 = ["steps 4", "[a]", "kick x x x x", "[b]", "kick x . x .", "arrange a b"].join("\r\n");
+    const { grid, arr } = models(t4);
+    const out = applyEdit(t4, removeSection(t4, grid, arr, 0)!);
+    expect(out).toContain("\r\n");
+    expect(reparse(out).sections.map((s) => s.name)).toEqual(["b"]);
   });
 });
