@@ -16,4 +16,10 @@ describe("deriveArrangementModel", () => {
     expect(m.hasArrangeLine).toBe(false);
     expect(m.order.map((o) => o.name)).toEqual(["verse", "chorus"]);
   });
+  it("passes fade and header loc through to sections", () => {
+    const text = ["steps 4", "[verse x2 fade out]", "kick x x x x"].join("\n");
+    const m = deriveArrangementModel(parseTrack(text, { source: true }).ir!);
+    expect(m.sections[0]).toMatchObject({ name: "verse", repeat: 2, fade: "out" });
+    expect(m.sections[0].loc).toMatchObject({ line: 2, startCol: 0, endCol: 19 });
+  });
 });
