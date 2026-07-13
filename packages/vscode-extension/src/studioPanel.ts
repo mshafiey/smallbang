@@ -181,11 +181,14 @@ export class StudioPanel {
     if (!this.current || this.current.uri.toString() !== m.docId) {
       this.postBeatboxStatus(m.docId, "error", "Studio switched files — try again."); return;
     }
-    const picks = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Voice → beat", filters: { "WAV audio": ["wav"] } });
-    if (!picks || !picks[0]) return;
+    // Go busy BEFORE the picker so the button is disabled for the whole operation (the dialog can
+    // sit open a long time); a cancel resets to idle so the button re-enables.
     this.beatboxBusy = true;
-    this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
+    this.postBeatboxStatus(m.docId, "analyzing", "Choose a WAV file…");
     try {
+      const picks = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Voice → beat", filters: { "WAV audio": ["wav"] } });
+      if (!picks || !picks[0]) { this.postBeatboxStatus(m.docId, "ok", ""); return; }
+      this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
       const bytes = await vscode.workspace.fs.readFile(picks[0]);
       // The dialog can sit open indefinitely while the active doc changes; re-validate before we
       // build a whole-file ReplaceAll (which ignores live text) so we never overwrite another doc.
