@@ -5,6 +5,8 @@ import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, ty
 import { type Edit, bytesToBase64 } from "@track/studio";
 import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
 import { resolveProjectPacks } from "./projectPacks";
+import { callLLM, type AiConfig } from "./ai/providers";
+import { runAiEdit } from "./ai/aiPipeline";
 
 function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
 
@@ -18,6 +20,7 @@ export class StudioPanel {
   private applyChain: Promise<void> = Promise.resolve();
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
+  private aiBusy = false;
   private watcher: vscode.FileSystemWatcher | undefined;
   private watchedDir: string | undefined;
   constructor(private readonly ctx: vscode.ExtensionContext) {}
@@ -98,6 +101,7 @@ export class StudioPanel {
     if (m?.type === "ready") { this.push(); return; }
     if (m?.type === "error") { vscode.window.showErrorMessage(`smallBANG audio: ${m.message}`); return; }
     if (m?.type === "edit") return this.applyEdit(m.docId, m.edit);
+    if (m?.type === "ai-prompt") return this.onAiPrompt(m);
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
     if (m?.type === "playProject") return this.playProject();
@@ -116,6 +120,44 @@ export class StudioPanel {
     const full = new vscode.Range(this.current.positionAt(0), this.current.positionAt(this.current.getText().length));
     we.replace(this.current.uri, full, next);
     await vscode.workspace.applyEdit(we); // change event → onDocChange → push
+  }
+
+  private postAiStatus(state: "busy" | "ok" | "error", message: string): void {
+    this.panel?.webview.postMessage({ type: "ai-status", docId: this.current?.uri.toString() ?? "", state, message });
+  }
+
+  // Whole-song LLM edit. One prompt in flight per panel; the doc is re-read after the model
+  // answers so the ReplaceAll (one undo) applies over whatever the user typed meanwhile.
+  private async onAiPrompt(m: { docId: string; prompt: string }): Promise<void> {
+    if (this.aiBusy) return;
+    if (!this.current || this.current.uri.toString() !== m.docId) {
+      this.postAiStatus("error", "Studio switched files — try again."); return;
+    }
+    const conf = vscode.workspace.getConfiguration("smallbang.ai");
+    const provider = conf.get<string>("provider", "anthropic") as AiConfig["provider"];
+    const cfg: AiConfig = {
+      provider,
+      model: conf.get<string>("model", "claude-sonnet-5"),
+      baseUrl: conf.get<string>("baseUrl", ""),
+      apiKey: (await this.ctx.secrets.get(`smallbang.ai.apiKey.${provider}`)) ?? "",
+    };
+    if (!cfg.apiKey) {
+      this.postAiStatus("error", `No API key for ${provider} — run "smallBANG: Set AI API Key".`); return;
+    }
+    this.aiBusy = true;
+    this.postAiStatus("busy", "Thinking…");
+    try {
+      const result = await runAiEdit(this.current.getText(), m.prompt,
+        (system, user) => callLLM(cfg, system, user),
+        (t) => {
+          const { ir, errors } = parseTrack(t, { source: true });
+          return { ok: !!ir && errors.length === 0, errors: errors.map((e) => (e as { message?: string })?.message ?? String(e)) };
+        });
+      await this.applyEdit(m.docId, { replaceAll: result });
+      this.postAiStatus("ok", "Applied — Ctrl+Z to undo");
+    } catch (e) {
+      this.postAiStatus("error", e instanceof Error ? e.message : String(e));
+    } finally { this.aiBusy = false; }
   }
 
   private async onRpc(m: RpcMsg): Promise<void> {

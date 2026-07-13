@@ -53,9 +53,22 @@ export function activate(context: vscode.ExtensionContext): void {
     studio!.show(doc);
   };
 
+  const setAiKey = async (): Promise<void> => {
+    const provider = vscode.workspace.getConfiguration("smallbang.ai").get<string>("provider", "anthropic");
+    const key = await vscode.window.showInputBox({
+      prompt: `API key for "${provider}" (stored in VS Code secret storage; leave empty to clear)`,
+      password: true, ignoreFocusOut: true,
+    });
+    if (key === undefined) return; // Esc = cancel
+    const slot = `smallbang.ai.apiKey.${provider}`;
+    if (key === "") { await context.secrets.delete(slot); vscode.window.showInformationMessage(`smallBANG: cleared the ${provider} API key.`); }
+    else { await context.secrets.store(slot, key); vscode.window.showInformationMessage(`smallBANG: stored the ${provider} API key.`); }
+  };
+
   context.subscriptions.push(
     vscode.commands.registerCommand("smallbang-track.openStudio", openStudio),
     vscode.commands.registerCommand("smallbang-track.newSong", () => void newSong()),
+    vscode.commands.registerCommand("smallbang-track.setAiKey", () => void setAiKey()),
     vscode.window.onDidChangeActiveTextEditor((ed) => studio!.follow(ed?.document)),
     vscode.workspace.onDidChangeTextDocument((e) => studio!.onDocChange(e)),
     vscode.window.registerWebviewPanelSerializer("smallbangStudio", {

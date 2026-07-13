@@ -3,7 +3,7 @@
   "displayName": "smallBANG track",
   "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "commonjs",
   "publisher": "fastprompt",
   "license": "MIT",
@@ -20,16 +20,26 @@
     "grammars": [{ "language": "track", "scopeName": "source.track", "path": "./syntaxes/track.tmLanguage.json" }],
     "commands": [
       { "command": "smallbang-track.openStudio", "title": "Open Studio", "category": "smallBANG", "icon": "$(piano)" },
-      { "command": "smallbang-track.newSong", "title": "New Song", "category": "smallBANG", "icon": "$(new-file)" }
+      { "command": "smallbang-track.newSong", "title": "New Song", "category": "smallBANG", "icon": "$(new-file)" },
+      { "command": "smallbang-track.setAiKey", "title": "Set AI API Key", "category": "smallBANG", "icon": "$(key)" }
     ],
     "menus": {
       "commandPalette": [
         { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb" },
-        { "command": "smallbang-track.newSong" }
+        { "command": "smallbang-track.newSong" },
+        { "command": "smallbang-track.setAiKey" }
       ],
       "editor/title": [
         { "command": "smallbang-track.openStudio", "when": "resourceExtname == .track || resourceExtname == .sb", "group": "navigation@1" }
       ]
+    },
+    "configuration": {
+      "title": "smallBANG",
+      "properties": {
+        "smallbang.ai.provider": { "type": "string", "enum": ["anthropic", "openai"], "default": "anthropic", "description": "Wire format for the Studio AI prompt box. \"openai\" covers any OpenAI-compatible host (OpenRouter, Groq, Ollama, ...) via smallbang.ai.baseUrl." },
+        "smallbang.ai.model": { "type": "string", "default": "claude-sonnet-5", "description": "Model id sent to the provider." },
+        "smallbang.ai.baseUrl": { "type": "string", "default": "", "description": "Provider base URL override. Empty = https://api.anthropic.com (anthropic) or https://api.openai.com/v1 (openai)." }
+      }
     }
   },
   "scripts": {
