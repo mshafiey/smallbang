@@ -156,3 +156,27 @@ describe("removeSection", () => {
     expect(reparse(out).sections.map((s) => s.name)).toEqual(["b"]);
   });
 });
+
+describe("sections with interleaved non-row lines", () => {
+  // fx lines (and lane blocks) are position-independent in the grammar: they may legally sit
+  // between two rows of a section. Copy/delete must refuse rather than touch them.
+  const text = ["steps 4", "[main]", "kick x x x x", "fx delay time 0.3", "hat x . x .", "",
+    "[b]", "kick x x x x", "", "arrange main b"].join("\n");
+  it("removeSection refuses when an fx line sits between the rows", () => {
+    const { grid, arr } = models(text);
+    expect(removeSection(text, grid, arr, 0)).toBeNull();
+  });
+  it("duplicateSection refuses too", () => {
+    const { grid, arr } = models(text);
+    expect(duplicateSection(text, grid, arr, 0)).toBeNull();
+  });
+  it("comment and blank lines between rows are still fine", () => {
+    const t2 = ["steps 4", "[main]", "kick x x x x", "# groove", "", "hat x . x .", "",
+      "[b]", "kick x x x x", "", "arrange main b"].join("\n");
+    const { grid, arr } = models(t2);
+    const out = applyEdit(t2, removeSection(t2, grid, arr, 0)!);
+    const ir = reparse(out);
+    expect(ir.sections.map((s) => s.name)).toEqual(["b"]);
+    expect(out).not.toContain("# groove");
+  });
+});

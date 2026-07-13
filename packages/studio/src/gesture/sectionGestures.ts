@@ -41,12 +41,26 @@ export function autoSectionName(taken: string[], base = "part"): string {
 }
 
 // 1-based inclusive source line range of a section: header line .. last row line. Null when the
-// section is implicit (no header loc). Rows are contiguous after the header in the grammar.
+// section is implicit (no header loc).
 function sectionLineRange(grid: StepGridModel, arrangement: ArrangementModel, i: number): { start: number; end: number } | null {
   const header = arrangement.sections[i]?.loc?.line;
   if (!header) return null;
   const rowLines = grid.sections[i]?.rows.map((r) => r.loc?.line ?? 0).filter((l) => l > 0) ?? [];
   return { start: header, end: Math.max(header, ...rowLines) };
+}
+
+// fx lines and lane blocks are position-independent in the grammar — one may legally sit between
+// two rows of a section, inside the line range above. Copying or deleting the range would then
+// touch unrelated content, so gestures that consume the whole span must refuse unless every line
+// after the header is one of the section's own rows, blank, or a comment.
+function spanHasOnlySectionContent(text: string, grid: StepGridModel, i: number, range: { start: number; end: number }): boolean {
+  const rowLines = new Set(grid.sections[i]?.rows.map((r) => r.loc?.line ?? 0) ?? []);
+  const docLines = text.split(/\r?\n/);
+  for (let l = range.start + 1; l <= range.end; l++) {
+    const t = docLines[l - 1]?.trim() ?? "";
+    if (!rowLines.has(l) && t !== "" && !t.startsWith("#")) return false;
+  }
+  return true;
 }
 
 // Shared tail for addSection/duplicateSection: rewrite arrange FIRST (a span edit shifts no
@@ -83,7 +97,7 @@ export function addSection(text: string, grid: StepGridModel, arrangement: Arran
 export function duplicateSection(text: string, grid: StepGridModel, arrangement: ArrangementModel, sectionIdx: number): { edit: ReplaceAll; name: string } | null {
   const range = sectionLineRange(grid, arrangement, sectionIdx);
   const src = arrangement.sections[sectionIdx];
-  if (!range || !src) return null;
+  if (!range || !src || !spanHasOnlySectionContent(text, grid, sectionIdx, range)) return null;
   const name = autoSectionName(arrangement.sections.map((s) => s.name), src.name);
   const docLines = text.split(/\r?\n/);
   const copied = docLines.slice(range.start - 1, range.end);
@@ -98,7 +112,7 @@ export function removeSection(text: string, grid: StepGridModel, arrangement: Ar
   if (arrangement.sections.length <= 1) return null;
   const range = sectionLineRange(grid, arrangement, sectionIdx);
   const name = arrangement.sections[sectionIdx]?.name;
-  if (!range || !name) return null;
+  if (!range || !name || !spanHasOnlySectionContent(text, grid, sectionIdx, range)) return null;
   const sep = text.includes("\r\n") ? "\r\n" : "\n";
   const docLines = text.split(/\r?\n/);
   const drop = new Set<number>(); // 1-based line numbers
