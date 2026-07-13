@@ -187,6 +187,10 @@ export class StudioPanel {
     this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
     try {
       const bytes = await vscode.workspace.fs.readFile(picks[0]);
+      // The dialog can sit open indefinitely while the active doc changes; re-validate before we
+      // build a whole-file ReplaceAll (which ignores live text) so we never overwrite another doc.
+      if (!this.current || this.current.uri.toString() !== m.docId)
+        throw new Error("Studio switched files while the picker was open — nothing applied.");
       const text = this.current.getText();
       const { ir, errors } = parseTrack(text, { source: true });
       if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
