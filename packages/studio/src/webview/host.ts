@@ -34,7 +34,8 @@ export type InboundMessage =
   | { type: "text"; docId: string; kind: DocKind; text: string }
   | { type: "rpcResult"; reqId: string; result: unknown }
   | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[]; intent?: "play" | "swap"; seq?: number }
-  | { type: "fileChanged"; rel: string };
+  | { type: "fileChanged"; rel: string }
+  | { type: "ai-status"; docId: string; state: "busy" | "ok" | "error"; message: string };
 
 // Webview → extension.
 export type OutboundMessage =
@@ -45,7 +46,8 @@ export type OutboundMessage =
   | { type: "error"; message: string }
   | { type: "rpc"; reqId: string; method: RpcMethod; payload: unknown }
   | { type: "playProject"; docId: string }
-  | { type: "buildProject"; docId: string; seq: number };
+  | { type: "buildProject"; docId: string; seq: number }
+  | { type: "ai-prompt"; docId: string; prompt: string };
 
 export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks" | "readProjectBytes";
 

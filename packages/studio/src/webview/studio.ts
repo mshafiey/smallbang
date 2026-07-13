@@ -11,6 +11,7 @@ import { mountPiano } from "./panels/piano";
 import { mountInspector } from "./panels/inspector";
 import { mountMixer } from "./panels/mixer";
 import { mountArrangement } from "./panels/arrangement";
+import { mountAi } from "./panels/ai";
 import { mountProjectPanel } from "./panels/projectPanel";
 import type { TimelineAudition } from "./panels/timeline";
 import { highlightGrid, clearGrid } from "./playhead";
@@ -53,6 +54,7 @@ const SHELL_HTML = `
   <button class="ptab" data-tab="inspector">Sound</button>
   <button class="ptab" data-tab="mixer">Mixer</button>
   <button class="ptab" data-tab="arrangement">Arrangement</button>
+  <button class="ptab" data-tab="ai">AI</button>
 </div>
 <div id="panels">
   <div class="pane" data-pane="grid" id="p-grid"></div>
@@ -60,6 +62,7 @@ const SHELL_HTML = `
   <div class="pane" data-pane="inspector" id="p-inspector" hidden></div>
   <div class="pane" data-pane="mixer" id="p-mixer" hidden></div>
   <div class="pane" data-pane="arrangement" id="p-arrangement" hidden></div>
+  <div class="pane" data-pane="ai" id="p-ai" hidden></div>
 </div>
 <div id="project-panel" hidden></div>`;
 
@@ -129,12 +132,16 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   const projectStudio = createProjectStudio({ onEdit: (edit) => { if (docId) host.post({ type: "edit", docId, edit }); } });
 
   const gridEl = $("#p-grid");
+  const aiPanel = mountAi($("#p-ai"), studio, {
+    postPrompt: (prompt) => { if (docId) host.post({ type: "ai-prompt", docId, prompt }); },
+  });
   const panelRenders: Record<string, () => void> = {
     grid: mountGrid(gridEl, studio).render,
     piano: mountPiano($("#p-piano"), studio).render,
     inspector: mountInspector($("#p-inspector"), studio, { onAudition: auditionSource }).render,
     mixer: mountMixer($("#p-mixer"), studio).render,
     arrangement: mountArrangement($("#p-arrangement"), studio).render,
+    ai: aiPanel.render,
   };
   let audition: TimelineAudition = { muted: new Set(), solo: new Set() };
   const projectPanel = mountProjectPanel($("#project-panel"), projectStudio, bridge, {
@@ -398,7 +405,9 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
     if (m.type === "fileChanged") { if (kind === "project") projectPanel.fileChanged(m.rel); if (playing) scheduleRebuild(); return; }
     if (m.type === "projectBundle") { if (m.intent === "swap") void swapProjectLive(m); else void startProject(m); return; }
+    if (m.type === "ai-status") { aiPanel.setStatus(m.state, m.message); return; }
     if (m.type === "text") {
+      if (docId && docId !== m.docId) aiPanel.reset(); // new doc → stale AI status
       docId = m.docId;
       if (m.kind !== kind) applyKind(m.kind);
       renderText(m.text);

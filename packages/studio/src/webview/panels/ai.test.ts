@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from "vitest";
+import { mountAi } from "./ai";
+
+function fakeStudio() {
+  return {
+    grid: () => ({ steps: 16, sections: [{ name: "main", rows: [] }, { name: "drop", rows: [] }] }),
+    aiGenerate: vi.fn(),
+  } as any;
+}
+const mount = () => {
+  const el = document.createElement("div");
+  const hooks = { postPrompt: vi.fn() };
+  const panel = mountAi(el, fakeStudio(), hooks);
+  panel.render();
+  return { el, hooks, panel };
+};
+
+describe("mountAi generators", () => {
+  it("renders section select (2 sections), style select, 4 generator buttons", () => {
+    const { el } = mount();
+    expect(el.querySelector(".aisec")).toBeTruthy();
+    expect(el.querySelector(".aistyle")).toBeTruthy();
+    expect(el.querySelectorAll(".aigen").length).toBe(4);
+  });
+  it("clicking Bassline calls aiGenerate with kind, selected section and style", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio();
+    mountAi(el, s, { postPrompt: vi.fn() }).render();
+    (el.querySelector(".aisec") as HTMLSelectElement).value = "1";
+    ([...el.querySelectorAll(".aigen")] as HTMLElement[]).find((b) => b.dataset.kind === "bassline")!.click();
+    expect(s.aiGenerate).toHaveBeenCalledWith("bassline", 1, "house");
+  });
+});
+
+describe("mountAi prompt box", () => {
+  it("Go posts the trimmed prompt; empty prompt posts nothing", () => {
+    const { el, hooks } = mount();
+    (el.querySelector(".aigo") as HTMLElement).click();
+    expect(hooks.postPrompt).not.toHaveBeenCalled();
+    (el.querySelector(".aiprompt") as HTMLTextAreaElement).value = "  darker beat  ";
+    (el.querySelector(".aigo") as HTMLElement).click();
+    expect(hooks.postPrompt).toHaveBeenCalledWith("darker beat");
+  });
+  it("busy status disables Go and shows the message; ok re-enables", () => {
+    const { el, panel } = mount();
+    panel.setStatus("busy", "Thinking…");
+    expect((el.querySelector(".aigo") as HTMLButtonElement).disabled).toBe(true);
+    expect(el.querySelector(".aistatus")!.textContent).toBe("Thinking…");
+    panel.setStatus("ok", "Applied — Ctrl+Z to undo");
+    expect((el.querySelector(".aigo") as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("re-render preserves the typed prompt", () => {
+    const { el, panel } = mount();
+    (el.querySelector(".aiprompt") as HTMLTextAreaElement).value = "keep me";
+    panel.render();
+    expect((el.querySelector(".aiprompt") as HTMLTextAreaElement).value).toBe("keep me");
+  });
+});
