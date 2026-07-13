@@ -126,9 +126,10 @@ export class StudioPanel {
     this.panel?.webview.postMessage({ type: "ai-status", docId, state, message });
   }
 
-  // Whole-song LLM edit. One prompt in flight per panel; the text snapshot sent to the model is
-  // compared again at apply time — if the doc changed or Studio switched files while the model
-  // was thinking, nothing is applied and the status says so (never clobber a manual edit).
+  // Whole-song LLM edit. One prompt in flight per panel. Per the spec, if the doc changed while
+  // the model was thinking the result still applies (the user asked for a whole-song rewrite;
+  // one Ctrl+Z restores the pre-apply text INCLUDING those newer edits) — but the status message
+  // says so. Only a doc switch/dispose aborts the apply: the target is gone.
   private async onAiPrompt(m: { docId: string; prompt: string }): Promise<void> {
     if (this.aiBusy) return;
     if (!this.current || this.current.uri.toString() !== m.docId) {
@@ -157,10 +158,11 @@ export class StudioPanel {
         });
       if (this.disposed || !this.current || this.current.uri.toString() !== m.docId)
         throw new Error("Studio switched files while the AI was working — nothing applied.");
-      if (this.current.getText() !== before)
-        throw new Error("The file changed while the AI was working — nothing applied. Re-run the prompt.");
+      const changed = this.current.getText() !== before;
       await this.applyEdit(m.docId, { replaceAll: result });
-      this.postAiStatus(m.docId, "ok", "Applied — Ctrl+Z to undo");
+      this.postAiStatus(m.docId, "ok", changed
+        ? "Applied over your newer edits — Ctrl+Z restores them"
+        : "Applied — Ctrl+Z to undo");
     } catch (e) {
       this.postAiStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
     } finally { this.aiBusy = false; }

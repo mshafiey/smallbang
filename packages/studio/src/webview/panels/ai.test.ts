@@ -50,6 +50,19 @@ describe("mountAi prompt box", () => {
     panel.setStatus("ok", "Applied — Ctrl+Z to undo");
     expect((el.querySelector(".aigo") as HTMLButtonElement).disabled).toBe(false);
   });
+  it("busy also disables the generator buttons and ignores their clicks", () => {
+    const el = document.createElement("div");
+    const s = fakeStudio();
+    const panel = mountAi(el, s, { postPrompt: vi.fn() });
+    panel.render();
+    panel.setStatus("busy", "Thinking…");
+    const gens = [...el.querySelectorAll(".aigen")] as HTMLButtonElement[];
+    expect(gens.every((b) => b.disabled)).toBe(true);
+    gens[0].click();
+    expect(s.aiGenerate).not.toHaveBeenCalled();
+    panel.setStatus("ok", "Applied — Ctrl+Z to undo");
+    expect(([...el.querySelectorAll(".aigen")] as HTMLButtonElement[]).every((b) => !b.disabled)).toBe(true);
+  });
   it("re-render preserves the typed prompt", () => {
     const { el, panel } = mount();
     (el.querySelector(".aiprompt") as HTMLTextAreaElement).value = "keep me";
