@@ -63,6 +63,17 @@ describe("mountStudio", () => {
     expect(edit).toMatchObject({ type: "edit", docId: "file://s.track" });
   });
 
+  it("an ai-status for a DIFFERENT doc never paints the shown doc's AI panel", () => {
+    const f = fakeHost();
+    mountStudio(root, f.host, { workletUri: "x.js", makeEngine: async () => fakeEngine() as any });
+    f.send({ type: "text", docId: "file://s.track", kind: "song", text: SONG });
+    (root.querySelector('.ptab[data-tab="ai"]') as HTMLButtonElement).click(); // render the AI pane
+    f.send({ type: "ai-status", docId: "file://other.track", state: "busy", message: "Thinking…" });
+    expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("");
+    f.send({ type: "ai-status", docId: "file://s.track", state: "ok", message: "Applied — Ctrl+Z to undo" });
+    expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("Applied — Ctrl+Z to undo");
+  });
+
   it("switches to the project view for a project text", () => {
     const f = fakeHost();
     mountStudio(root, f.host, { workletUri: "x.js", makeEngine: async () => fakeEngine() as any });

@@ -405,7 +405,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     if (m.type === "rpcResult") { rpc.resolve(m); return; }
     if (m.type === "fileChanged") { if (kind === "project") projectPanel.fileChanged(m.rel); if (playing) scheduleRebuild(); return; }
     if (m.type === "projectBundle") { if (m.intent === "swap") void swapProjectLive(m); else void startProject(m); return; }
-    if (m.type === "ai-status") { aiPanel.setStatus(m.state, m.message); return; }
+    if (m.type === "ai-status") { if (m.docId === docId) aiPanel.setStatus(m.state, m.message); return; }
     if (m.type === "text") {
       if (docId && docId !== m.docId) aiPanel.reset(); // new doc → stale AI status
       docId = m.docId;
