@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { callLLM, type AiConfig } from "./providers";
 
 const capture = (responseBody: unknown, ok = true, status = 200) => {
@@ -51,5 +51,31 @@ describe("callLLM errors", () => {
   it("missing text in the response throws", async () => {
     const { fetchImpl } = capture({ content: [] });
     await expect(callLLM(cfg(), "s", "u", fetchImpl as any)).rejects.toThrow(/no text/i);
+  });
+  it("openai empty choices / null content throws no-text", async () => {
+    for (const body of [{ choices: [] }, { choices: [{ message: { content: null } }] }]) {
+      const { fetchImpl } = capture(body);
+      await expect(callLLM(cfg({ provider: "openai" }), "s", "u", fetchImpl as any)).rejects.toThrow(/no text/i);
+    }
+  });
+  it("a 2xx non-JSON body throws a friendly error, not a raw SyntaxError", async () => {
+    const fetchImpl = async () => ({ ok: true, status: 200, text: async () => "<html>oops</html>" });
+    await expect(callLLM(cfg(), "s", "u", fetchImpl as any)).rejects.toThrow(/not valid JSON/i);
+  });
+  it("a trailing slash on baseUrl does not produce a double slash", async () => {
+    const { calls, fetchImpl } = capture({ choices: [{ message: { content: "x" } }] });
+    await callLLM(cfg({ provider: "openai", baseUrl: "https://openrouter.ai/api/v1/" }), "s", "u", fetchImpl as any);
+    expect(calls[0].url).toBe("https://openrouter.ai/api/v1/chat/completions");
+  });
+  it("aborts a hung request after the 60s timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = (_url: string, init: any) =>
+        new Promise((_res, rej) => init.signal.addEventListener("abort", () => rej(new Error("request aborted"))));
+      const p = callLLM(cfg(), "s", "u", fetchImpl as any);
+      const assertion = expect(p).rejects.toThrow(/aborted/);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await assertion;
+    } finally { vi.useRealTimers(); }
   });
 });

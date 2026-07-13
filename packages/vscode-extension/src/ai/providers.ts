@@ -15,7 +15,7 @@ export async function callLLM(cfg: AiConfig, system: string, user: string,
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {
     const anthropic = cfg.provider === "anthropic";
-    const base = cfg.baseUrl || (anthropic ? "https://api.anthropic.com" : "https://api.openai.com/v1");
+    const base = (cfg.baseUrl || (anthropic ? "https://api.anthropic.com" : "https://api.openai.com/v1")).replace(/\/+$/, "");
     const url = anthropic ? `${base}/v1/messages` : `${base}/chat/completions`;
     const headers: Record<string, string> = anthropic
       ? { "content-type": "application/json", "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01" }
@@ -26,7 +26,8 @@ export async function callLLM(cfg: AiConfig, system: string, user: string,
     const r = await fetchImpl(url, { method: "POST", headers, body, signal: ac.signal });
     const raw = await r.text();
     if (!r.ok) throw new Error(`AI request failed (${r.status}): ${raw.slice(0, 200)}`);
-    const j = JSON.parse(raw);
+    let j;
+    try { j = JSON.parse(raw); } catch { throw new Error("AI response was not valid JSON"); }
     const t = anthropic
       ? (j.content ?? []).find((b: { type?: string; text?: string }) => b.type === "text")?.text
       : j.choices?.[0]?.message?.content;
