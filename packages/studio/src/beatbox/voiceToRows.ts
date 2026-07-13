@@ -5,7 +5,7 @@ import type { InspectorModel } from "../model/inspectorModel";
 import type { ReplaceAll } from "../edit/edits";
 import { upsertRows } from "../generate/generators";
 import { detectOnsets } from "./onsets";
-import { classifyHit, type Lane } from "./classify";
+import { classifyHits, type Lane } from "./classify";
 import { quantizeToGrid } from "./quantize";
 
 export interface BeatboxCtx { bpm: number; beats: number; steps: number; bars: number; sectionIdx: number; startSec: number }
@@ -22,10 +22,12 @@ export function voiceToRows(text: string, wav: Uint8Array, grid: StepGridModel, 
   const barSec = (ctx.beats * 60) / ctx.bpm;
   const durSec = samples.length / sampleRate;
   const bars = ctx.bars > 0 ? ctx.bars : Math.max(1, Math.round((durSec - ctx.startSec) / barSec));
-  const hits = detectOnsets(samples, sampleRate)
-    .filter((t) => t >= ctx.startSec)
-    .map((t) => ({ timeSec: t, lane: classifyHit(samples, sampleRate, t) }));
-  if (!hits.length) return null;
+  const times = detectOnsets(samples, sampleRate).filter((t) => t >= ctx.startSec);
+  if (!times.length) return null;
+  // Classify the whole set together: kick/snare/hat are separated by RELATIVE brightness within
+  // this take, so real recordings (whose absolute spectral balance varies) still split sensibly.
+  const lanes0 = classifyHits(samples, sampleRate, times);
+  const hits = times.map((t, i) => ({ timeSec: t, lane: lanes0[i] }));
   const lanes = quantizeToGrid(hits, { bpm: ctx.bpm, beats: ctx.beats, steps: ctx.steps, bars, startSec: ctx.startSec });
   const rows = LANES
     .filter((l) => lanes[l].some(Boolean))

@@ -27,7 +27,7 @@ export { setRepeat, addPlay, removePlay, autoSectionName, addSection, duplicateS
 export { generateBeat, generateBassline, generateMelody, generateVariation, type BeatStyle, type Rng } from "./generate/generators";
 export { voiceToRows, type BeatboxCtx } from "./beatbox/voiceToRows";
 export { detectOnsets } from "./beatbox/onsets";
-export { classifyHit, type Lane } from "./beatbox/classify";
+export { classifyHits, type Lane } from "./beatbox/classify";
 export { midiToName } from "./util/noteName";
 export { bytesToBase64, base64ToBytes } from "./webview/bytes";
 export { SONG_STARTERS } from "./project/starters";
