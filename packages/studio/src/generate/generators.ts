@@ -27,7 +27,7 @@ const scalePattern = (p16: string, steps: number): string[] =>
 // Write (replace-or-append) whole rows in ONE section, adding missing `inst` lines, folded into
 // one ReplaceAll. Row replacements rewrite lines in place (no shift); inserts apply bottom-up.
 // Rows are pushed in reverse so same-anchor inserts land top-down in the given order.
-function upsertRows(text: string, grid: StepGridModel, inspector: InspectorModel, sectionIdx: number,
+export function upsertRows(text: string, grid: StepGridModel, inspector: InspectorModel, sectionIdx: number,
   rows: { name: string; source: string; cells: string[] }[]): ReplaceAll | null {
   const sec = grid.sections[sectionIdx];
   if (!sec) return null;
