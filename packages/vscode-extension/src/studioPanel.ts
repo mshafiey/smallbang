@@ -122,16 +122,17 @@ export class StudioPanel {
     await vscode.workspace.applyEdit(we); // change event → onDocChange → push
   }
 
-  private postAiStatus(state: "busy" | "ok" | "error", message: string): void {
-    this.panel?.webview.postMessage({ type: "ai-status", docId: this.current?.uri.toString() ?? "", state, message });
+  private postAiStatus(docId: string, state: "busy" | "ok" | "error", message: string): void {
+    this.panel?.webview.postMessage({ type: "ai-status", docId, state, message });
   }
 
-  // Whole-song LLM edit. One prompt in flight per panel; the doc is re-read after the model
-  // answers so the ReplaceAll (one undo) applies over whatever the user typed meanwhile.
+  // Whole-song LLM edit. One prompt in flight per panel; the text snapshot sent to the model is
+  // compared again at apply time — if the doc changed or Studio switched files while the model
+  // was thinking, nothing is applied and the status says so (never clobber a manual edit).
   private async onAiPrompt(m: { docId: string; prompt: string }): Promise<void> {
     if (this.aiBusy) return;
     if (!this.current || this.current.uri.toString() !== m.docId) {
-      this.postAiStatus("error", "Studio switched files — try again."); return;
+      this.postAiStatus(m.docId, "error", "Studio switched files — try again."); return;
     }
     const conf = vscode.workspace.getConfiguration("smallbang.ai");
     const provider = conf.get<string>("provider", "anthropic") as AiConfig["provider"];
@@ -142,21 +143,26 @@ export class StudioPanel {
       apiKey: (await this.ctx.secrets.get(`smallbang.ai.apiKey.${provider}`)) ?? "",
     };
     if (!cfg.apiKey) {
-      this.postAiStatus("error", `No API key for ${provider} — run "smallBANG: Set AI API Key".`); return;
+      this.postAiStatus(m.docId, "error", `No API key for ${provider} — run "smallBANG: Set AI API Key".`); return;
     }
     this.aiBusy = true;
-    this.postAiStatus("busy", "Thinking…");
+    this.postAiStatus(m.docId, "busy", "Thinking…");
+    const before = this.current.getText();
     try {
-      const result = await runAiEdit(this.current.getText(), m.prompt,
+      const result = await runAiEdit(before, m.prompt,
         (system, user) => callLLM(cfg, system, user),
         (t) => {
           const { ir, errors } = parseTrack(t, { source: true });
           return { ok: !!ir && errors.length === 0, errors: errors.map((e) => (e as { message?: string })?.message ?? String(e)) };
         });
+      if (this.disposed || !this.current || this.current.uri.toString() !== m.docId)
+        throw new Error("Studio switched files while the AI was working — nothing applied.");
+      if (this.current.getText() !== before)
+        throw new Error("The file changed while the AI was working — nothing applied. Re-run the prompt.");
       await this.applyEdit(m.docId, { replaceAll: result });
-      this.postAiStatus("ok", "Applied — Ctrl+Z to undo");
+      this.postAiStatus(m.docId, "ok", "Applied — Ctrl+Z to undo");
     } catch (e) {
-      this.postAiStatus("error", e instanceof Error ? e.message : String(e));
+      this.postAiStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
     } finally { this.aiBusy = false; }
   }
 
