@@ -24,6 +24,7 @@ export { setParam, setSound } from "./gesture/inspectorGestures";
 export { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 export { reorder } from "./gesture/arrangementGestures";
 export { setRepeat, addPlay, removePlay, autoSectionName, addSection, duplicateSection, removeSection } from "./gesture/sectionGestures";
+export { generateBeat, generateBassline, generateMelody, generateVariation, type BeatStyle, type Rng } from "./generate/generators";
 export { midiToName } from "./util/noteName";
 export { bytesToBase64, base64ToBytes } from "./webview/bytes";
 export { SONG_STARTERS } from "./project/starters";

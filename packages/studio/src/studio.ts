@@ -15,6 +15,7 @@ import { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 import { reorder } from "./gesture/arrangementGestures";
 import { addInstrument as addInstrumentGesture } from "./gesture/instAddGestures";
 import { setRepeat as setRepeatEdit, addPlay as addPlayEdit, removePlay as removePlayEdit, addSection as addSectionGesture, duplicateSection as duplicateSectionGesture, removeSection as removeSectionGesture } from "./gesture/sectionGestures";
+import { generateBeat, generateBassline, generateMelody, generateVariation, type BeatStyle } from "./generate/generators";
 import type { Edit } from "./edit/edits";
 
 export interface StudioOptions { onEdit: (edit: Edit) => void }
@@ -63,6 +64,9 @@ export interface Studio {
   removeSection(sectionIdx: number): void;
   addPlay(name: string): void;
   removePlay(index: number): void;
+  // AI tab: instant local generators. Beat/bassline/melody upsert rows in ONE section;
+  // variation nudges ~15% of its editable cells. Each call = one undo step (or silent no-op).
+  aiGenerate(kind: "beat" | "bassline" | "melody" | "variation", sectionIdx: number, style?: BeatStyle): void;
   // Mute/solo: audition-only studio state — NO source edit emitted.
   setMute(name: string, on: boolean): void;
   setSolo(name: string, on: boolean): void;
@@ -163,6 +167,14 @@ export function createStudio(opts: StudioOptions): Studio {
     removeSection: (i) => { if (!error && lastText !== null) emit(removeSectionGesture(lastText, grid, arrangement, i)); },
     addPlay: (name) => emit(addPlayEdit(arrangement, name)),
     removePlay: (i) => emit(removePlayEdit(arrangement, i)),
+    aiGenerate: (kind, i, style) => {
+      if (error || lastText === null) return;
+      const rng = Math.random;
+      emit(kind === "beat" ? generateBeat(lastText, grid, inspector, i, style ?? "house", rng)
+        : kind === "bassline" ? generateBassline(lastText, grid, inspector, i, rng)
+        : kind === "melody" ? generateMelody(lastText, grid, inspector, i, rng)
+        : generateVariation(lastText, grid, i, rng));
+    },
     setMute: (name, on) => { if (on) muted.add(name); else muted.delete(name); },
     setSolo: (name, on) => { if (on) solo.add(name); else solo.delete(name); },
     mutedSet: () => muted,

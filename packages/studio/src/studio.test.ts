@@ -1,5 +1,6 @@
 // packages/studio/src/studio.test.ts
 import { describe, it, expect, vi } from "vitest";
+import { parseTrack } from "smallbang";
 import { createStudio } from "./studio";
 import { applyEdit, type Edit, type TextEdit, type ReplaceAll } from "./edit/edits";
 
@@ -179,5 +180,29 @@ describe("section building wrappers", () => {
     s.setText("steps nope !!!");
     expect(s.addSection()).toBeNull();
     expect(edits).toHaveLength(0);
+  });
+});
+
+describe("aiGenerate", () => {
+  const text = ["bpm 120", "beats 4", "steps 16", "scale A minor", "inst pad = preset supersaw", "",
+    "[main]", "pad . . . . . . . . . . . . . . . ."].join("\n");
+  it("emits one parse-clean ReplaceAll per generator kind", () => {
+    for (const kind of ["beat", "bassline", "melody", "variation"] as const) {
+      const edits: any[] = [];
+      const s = createStudio({ onEdit: (e) => edits.push(e) });
+      s.setText(text);
+      s.aiGenerate(kind, 0, "house");
+      if (kind === "variation" && edits.length === 0) continue; // rest-only section may be ineligible
+      expect(edits.length).toBe(1);
+      expect(edits[0].replaceAll).toBeTruthy();
+      expect(parseTrack(edits[0].replaceAll, { source: true }).errors).toEqual([]);
+    }
+  });
+  it("no-ops in parse-error state", () => {
+    const edits: any[] = [];
+    const s = createStudio({ onEdit: (e) => edits.push(e) });
+    s.setText("bpm nope [[[");
+    s.aiGenerate("beat", 0, "house");
+    expect(edits).toEqual([]);
   });
 });
