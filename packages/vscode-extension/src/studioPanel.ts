@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { randomBytes } from "crypto";
 import * as path from "path";
 import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
-import { type Edit, bytesToBase64 } from "@track/studio";
+import { type Edit, bytesToBase64, voiceToRows, deriveGridModel, deriveInspectorModel } from "@track/studio";
 import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
 import { resolveProjectPacks } from "./projectPacks";
 import { callLLM, type AiConfig } from "./ai/providers";
@@ -21,6 +21,7 @@ export class StudioPanel {
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
   private aiBusy = false;
+  private beatboxBusy = false;
   private watcher: vscode.FileSystemWatcher | undefined;
   private watchedDir: string | undefined;
   constructor(private readonly ctx: vscode.ExtensionContext) {}
@@ -102,6 +103,7 @@ export class StudioPanel {
     if (m?.type === "error") { vscode.window.showErrorMessage(`smallBANG audio: ${m.message}`); return; }
     if (m?.type === "edit") return this.applyEdit(m.docId, m.edit);
     if (m?.type === "ai-prompt") return this.onAiPrompt(m);
+    if (m?.type === "beatbox-file") return this.onBeatboxFile(m);
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
     if (m?.type === "playProject") return this.playProject();
@@ -166,6 +168,38 @@ export class StudioPanel {
     } catch (e) {
       this.postAiStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
     } finally { this.aiBusy = false; }
+  }
+
+  private postBeatboxStatus(docId: string, state: "analyzing" | "ok" | "error", message: string): void {
+    this.panel?.webview.postMessage({ type: "beatbox-status", docId, state, message });
+  }
+
+  // Phase-1 voice-to-rhythm: pick a WAV, turn it into kick/snare/hat rows in the target section
+  // as ONE ReplaceAll (one undo). Same host->apply path the mic recorder will reuse.
+  private async onBeatboxFile(m: { docId: string; sectionIdx: number }): Promise<void> {
+    if (this.beatboxBusy) return;
+    if (!this.current || this.current.uri.toString() !== m.docId) {
+      this.postBeatboxStatus(m.docId, "error", "Studio switched files — try again."); return;
+    }
+    const picks = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Voice → beat", filters: { "WAV audio": ["wav"] } });
+    if (!picks || !picks[0]) return;
+    this.beatboxBusy = true;
+    this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
+    try {
+      const bytes = await vscode.workspace.fs.readFile(picks[0]);
+      const text = this.current.getText();
+      const { ir, errors } = parseTrack(text, { source: true });
+      if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
+      const grid = deriveGridModel(ir, text);
+      const inspector = deriveInspectorModel(ir);
+      const edit = voiceToRows(text, bytes, grid, inspector,
+        { bpm: ir.bpm, beats: ir.beats, steps: ir.steps, bars: 0, sectionIdx: m.sectionIdx, startSec: 0 });
+      if (!edit) { this.postBeatboxStatus(m.docId, "error", "No clear hits found in that recording."); return; }
+      await this.applyEdit(m.docId, edit);
+      this.postBeatboxStatus(m.docId, "ok", "Beat from your voice — Ctrl+Z to undo");
+    } catch (e) {
+      this.postBeatboxStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
+    } finally { this.beatboxBusy = false; }
   }
 
   private async onRpc(m: RpcMsg): Promise<void> {

@@ -1,6 +1,6 @@
 import type { Studio } from "../../studio";
 
-export interface AiPanelHooks { postPrompt(prompt: string): void }
+export interface AiPanelHooks { postPrompt(prompt: string): void; pickFile(sectionIdx: number): void }
 
 // Generators row (instant, local) + whole-song prompt box. The panel never talks to the network:
 // Go posts ai-prompt to the host; the extension answers with ai-status which lands in setStatus.
@@ -21,6 +21,8 @@ export function mountAi(el: HTMLElement, studio: Studio, hooks: AiPanelHooks): {
       `<select class="aistyle"><option value="house">house</option><option value="breaks">breaks</option><option value="hiphop">hiphop</option></select>` +
       `<button class="aigen" data-kind="beat"${dis}>Beat</button><button class="aigen" data-kind="bassline"${dis}>Bassline</button>` +
       `<button class="aigen" data-kind="melody"${dis}>Melody</button><button class="aigen" data-kind="variation"${dis}>Variation</button></div>` +
+      `<div class="airow btbrow"><span class="btblabel">Voice → beat</span>` +
+      `<button class="btbfile" data-kind="file"${dis}>From a WAV file…</button></div>` +
       `<textarea class="aiprompt" rows="3" placeholder="Describe a change — e.g. darker techno beat with a rolling bassline"></textarea>` +
       `<div class="airow"><button class="aigo"${dis}>Go</button><span class="aistatus">${status}</span></div>` +
       `<div class="phint">Generators are instant and local · Go sends the whole song to your configured AI — either way, one Ctrl+Z undoes it</div>`;
@@ -35,6 +37,9 @@ export function mountAi(el: HTMLElement, studio: Studio, hooks: AiPanelHooks): {
     } else if (t.classList.contains("aigo") && !busy) {
       const prompt = (el.querySelector(".aiprompt") as HTMLTextAreaElement).value.trim();
       if (prompt) hooks.postPrompt(prompt);
+    } else if (t.classList.contains("btbfile") && !busy) {
+      const sec = Number((el.querySelector(".aisec") as HTMLSelectElement | null)?.value ?? 0);
+      hooks.pickFile(sec);
     }
   });
   return {

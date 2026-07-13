@@ -74,6 +74,17 @@ describe("mountStudio", () => {
     expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("Applied — Ctrl+Z to undo");
   });
 
+  it("a beatbox-status for a DIFFERENT doc never paints the shown doc's AI panel", () => {
+    const f = fakeHost();
+    mountStudio(root, f.host, { workletUri: "x.js", makeEngine: async () => fakeEngine() as any });
+    f.send({ type: "text", docId: "file://s.track", kind: "song", text: SONG });
+    (root.querySelector('.ptab[data-tab="ai"]') as HTMLButtonElement).click();
+    f.send({ type: "beatbox-status", docId: "file://other.track", state: "analyzing", message: "Analyzing…" });
+    expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("");
+    f.send({ type: "beatbox-status", docId: "file://s.track", state: "ok", message: "Beat from your voice — Ctrl+Z to undo" });
+    expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("Beat from your voice — Ctrl+Z to undo");
+  });
+
   it("switches to the project view for a project text", () => {
     const f = fakeHost();
     mountStudio(root, f.host, { workletUri: "x.js", makeEngine: async () => fakeEngine() as any });
