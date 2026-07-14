@@ -3,7 +3,7 @@
   "displayName": "smallBANG track",
   "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
-  "version": "1.6.2",
+  "version": "1.7.0",
   "type": "commonjs",
   "publisher": "fastprompt",
   "license": "MIT",
@@ -38,7 +38,11 @@
       "properties": {
         "smallbang.ai.provider": { "type": "string", "enum": ["anthropic", "openai"], "default": "anthropic", "description": "Wire format for the Studio AI prompt box. \"openai\" covers any OpenAI-compatible host (OpenRouter, Groq, Ollama, ...) via smallbang.ai.baseUrl." },
         "smallbang.ai.model": { "type": "string", "default": "claude-sonnet-5", "description": "Model id sent to the provider." },
-        "smallbang.ai.baseUrl": { "type": "string", "default": "", "description": "Provider base URL override. Empty = https://api.anthropic.com (anthropic) or https://api.openai.com/v1 (openai)." }
+        "smallbang.ai.baseUrl": { "type": "string", "default": "", "description": "Provider base URL override. Empty = https://api.anthropic.com (anthropic) or https://api.openai.com/v1 (openai)." },
+        "smallbang.beatbox.ffmpegPath": { "type": "string", "default": "", "description": "Path to an ffmpeg binary for the Voice → beat recorder. Empty = look for ffmpeg on PATH. ffmpeg is detected, never downloaded — install it (e.g. winget install ffmpeg) if the recorder says it's missing." },
+        "smallbang.beatbox.inputDevice": { "type": "string", "default": "", "description": "Microphone input device for recording (dshow name on Windows, avfoundation index on macOS, alsa device on Linux). Empty = system default." },
+        "smallbang.beatbox.countInBeats": { "type": "number", "default": 0, "description": "Count-in clicks before recording starts. 0 = use the song's beats-per-bar." },
+        "smallbang.beatbox.sensitivity": { "type": "number", "default": 0.5, "description": "Onset detection sensitivity for Voice → beat (0..1, higher = more hits detected)." }
       }
     }
   },

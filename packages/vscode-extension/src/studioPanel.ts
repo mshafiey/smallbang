@@ -7,6 +7,8 @@ import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./s
 import { resolveProjectPacks } from "./projectPacks";
 import { callLLM, type AiConfig } from "./ai/providers";
 import { runAiEdit } from "./ai/aiPipeline";
+import { findFfmpeg, installHint } from "./beatbox/ffmpeg";
+import { recordMic } from "./beatbox/record";
 
 function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
 
@@ -104,6 +106,7 @@ export class StudioPanel {
     if (m?.type === "edit") return this.applyEdit(m.docId, m.edit);
     if (m?.type === "ai-prompt") return this.onAiPrompt(m);
     if (m?.type === "beatbox-file") return this.onBeatboxFile(m);
+    if (m?.type === "beatbox-record") return this.onBeatboxRecord(m);
     if (m?.type === "exportSong") return this.exportSong();
     if (m?.type === "exportProject") return this.exportProject();
     if (m?.type === "playProject") return this.playProject();
@@ -170,7 +173,7 @@ export class StudioPanel {
     } finally { this.aiBusy = false; }
   }
 
-  private postBeatboxStatus(docId: string, state: "analyzing" | "ok" | "error", message: string): void {
+  private postBeatboxStatus(docId: string, state: "setup" | "recording" | "analyzing" | "ok" | "error", message: string): void {
     this.panel?.webview.postMessage({ type: "beatbox-status", docId, state, message });
   }
 
@@ -190,26 +193,72 @@ export class StudioPanel {
       if (!picks || !picks[0]) { this.postBeatboxStatus(m.docId, "ok", ""); return; }
       this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
       const bytes = await vscode.workspace.fs.readFile(picks[0]);
-      // The dialog can sit open indefinitely while the active doc changes; re-validate before we
-      // build a whole-file ReplaceAll (which ignores live text) so we never overwrite another doc.
-      if (!this.current || this.current.uri.toString() !== m.docId)
-        throw new Error("Studio switched files while the picker was open — nothing applied.");
-      const text = this.current.getText();
-      const { ir, errors } = parseTrack(text, { source: true });
-      if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
-      const grid = deriveGridModel(ir, text);
-      const inspector = deriveInspectorModel(ir);
-      const result = voiceToRows(text, bytes, grid, inspector,
-        { bpm: ir.bpm, beats: ir.beats, steps: ir.steps, bars: 0, sectionIdx: m.sectionIdx, startSec: 0 });
-      if (!result.ok) {
-        const why =
-          result.reason === "no-section" ? "This song has no section to write into — add a [section] first."
-          : result.reason === "no-anchor" ? "That section has no rows to attach to — add a line to it, then try again."
-          : "No clear hits found — record louder, with a short gap between each hit.";
-        this.postBeatboxStatus(m.docId, "error", why); return;
+      // bars 0 → auto-derive the bar count from the WAV length; no count-in in the file path.
+      await this.applyBeatboxWav(m.docId, bytes, m.sectionIdx, 0, 0);
+    } catch (e) {
+      this.postBeatboxStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
+    } finally { this.beatboxBusy = false; }
+  }
+
+  // Shared analyse+apply for both the WAV-file and mic-record paths. Re-validates the active doc
+  // (a ReplaceAll ignores live text, so it must never land on another doc), runs the Phase-1
+  // voiceToRows core, applies as ONE ReplaceAll, and posts the final status.
+  private async applyBeatboxWav(docId: string, wav: Uint8Array, sectionIdx: number, bars: number, startSec: number): Promise<void> {
+    if (!this.current || this.current.uri.toString() !== docId)
+      throw new Error("Studio switched files — nothing applied.");
+    const text = this.current.getText();
+    const { ir, errors } = parseTrack(text, { source: true });
+    if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
+    const grid = deriveGridModel(ir, text);
+    const inspector = deriveInspectorModel(ir);
+    const result = voiceToRows(text, wav, grid, inspector,
+      { bpm: ir.bpm, beats: ir.beats, steps: ir.steps, bars, sectionIdx, startSec });
+    if (!result.ok) {
+      const why =
+        result.reason === "no-section" ? "This song has no section to write into — add a [section] first."
+        : result.reason === "no-anchor" ? "That section has no rows to attach to — add a line to it, then try again."
+        : "No clear hits found — record louder, with a short gap between each hit.";
+      this.postBeatboxStatus(docId, "error", why); return;
+    }
+    await this.applyEdit(docId, result.edit);
+    this.postBeatboxStatus(docId, "ok", "Beat from your voice — Ctrl+Z to undo");
+  }
+
+  // Mic path: detect ffmpeg (never download — guide the user to install if missing), record exactly
+  // count-in + bars locked to the song BPM, discard the count-in via startSec, then analyse+apply.
+  private async onBeatboxRecord(m: { docId: string; sectionIdx: number; bars: number }): Promise<void> {
+    if (this.beatboxBusy) return;
+    if (!this.current || this.current.uri.toString() !== m.docId) {
+      this.postBeatboxStatus(m.docId, "error", "Studio switched files — try again."); return;
+    }
+    this.beatboxBusy = true;
+    this.postBeatboxStatus(m.docId, "setup", "Setting up recorder…");
+    try {
+      const cfg = vscode.workspace.getConfiguration("smallbang.beatbox");
+      const ff = await findFfmpeg({ ffmpegPath: cfg.get<string>("ffmpegPath", "") });
+      if (!ff) {
+        const hint = installHint();
+        this.postBeatboxStatus(m.docId, "error", hint.message);
+        void vscode.window.showErrorMessage(hint.message, "Open install page").then((pick) => {
+          if (pick) void vscode.env.openExternal(vscode.Uri.parse(hint.url));
+        });
+        return;
       }
-      await this.applyEdit(m.docId, result.edit);
-      this.postBeatboxStatus(m.docId, "ok", "Beat from your voice — Ctrl+Z to undo");
+      if (!this.current || this.current.uri.toString() !== m.docId)
+        throw new Error("Studio switched files — nothing recorded.");
+      const { ir, errors } = parseTrack(this.current.getText(), { source: true });
+      if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
+      const countInBeats = cfg.get<number>("countInBeats", 0) || ir.beats;
+      const seconds = ((countInBeats + m.bars * ir.beats) * 60) / ir.bpm;
+      const beatMs = 60000 / ir.bpm;
+      const startSec = (countInBeats * 60) / ir.bpm;
+      // Co-start capture and the webview count-in clicks; the count-in window is discarded by startSec
+      // so ffmpeg spawn latency never anchors quantization.
+      this.postBeatboxStatus(m.docId, "recording", "Recording… beatbox now");
+      this.panel?.webview.postMessage({ type: "beatbox-countin", docId: m.docId, beatMs, beats: countInBeats });
+      const wav = await recordMic(ff, { seconds, device: cfg.get<string>("inputDevice", "") || undefined });
+      this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
+      await this.applyBeatboxWav(m.docId, wav, m.sectionIdx, m.bars, startSec);
     } catch (e) {
       this.postBeatboxStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
     } finally { this.beatboxBusy = false; }
