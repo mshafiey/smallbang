@@ -135,6 +135,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
   const aiPanel = mountAi($("#p-ai"), studio, {
     postPrompt: (prompt) => { if (docId) host.post({ type: "ai-prompt", docId, prompt }); },
     pickFile: (sectionIdx) => { if (docId) host.post({ type: "beatbox-file", docId, sectionIdx }); },
+    record: (sectionIdx, bars) => { if (docId) host.post({ type: "beatbox-record", docId, sectionIdx, bars }); },
   });
   const panelRenders: Record<string, () => void> = {
     grid: mountGrid(gridEl, studio).render,
@@ -408,6 +409,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
     if (m.type === "projectBundle") { if (m.intent === "swap") void swapProjectLive(m); else void startProject(m); return; }
     if (m.type === "ai-status") { if (m.docId === docId) aiPanel.setStatus(m.state, m.message); return; }
     if (m.type === "beatbox-status") { if (m.docId === docId) aiPanel.setStatus(m.state === "ok" ? "ok" : m.state === "error" ? "error" : "busy", m.message); return; }
+    if (m.type === "beatbox-countin") { if (m.docId === docId) aiPanel.countIn(m.beatMs, m.beats); return; }
     if (m.type === "text") {
       if (docId && docId !== m.docId) aiPanel.reset(); // new doc → stale AI status
       docId = m.docId;

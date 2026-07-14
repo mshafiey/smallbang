@@ -10,7 +10,7 @@ function fakeStudio() {
 }
 const mount = () => {
   const el = document.createElement("div");
-  const hooks = { postPrompt: vi.fn(), pickFile: vi.fn() };
+  const hooks = { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() };
   const panel = mountAi(el, fakeStudio(), hooks);
   panel.render();
   return { el, hooks, panel };
@@ -26,7 +26,7 @@ describe("mountAi generators", () => {
   it("clicking Bassline calls aiGenerate with kind, selected section and style", () => {
     const el = document.createElement("div");
     const s = fakeStudio();
-    mountAi(el, s, { postPrompt: vi.fn(), pickFile: vi.fn() }).render();
+    mountAi(el, s, { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() }).render();
     (el.querySelector(".aisec") as HTMLSelectElement).value = "1";
     ([...el.querySelectorAll(".aigen")] as HTMLElement[]).find((b) => b.dataset.kind === "bassline")!.click();
     expect(s.aiGenerate).toHaveBeenCalledWith("bassline", 1, "house");
@@ -53,7 +53,7 @@ describe("mountAi prompt box", () => {
   it("busy also disables the generator buttons and ignores their clicks", () => {
     const el = document.createElement("div");
     const s = fakeStudio();
-    const panel = mountAi(el, s, { postPrompt: vi.fn(), pickFile: vi.fn() });
+    const panel = mountAi(el, s, { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() });
     panel.render();
     panel.setStatus("busy", "Thinking…");
     const gens = [...el.querySelectorAll(".aigen")] as HTMLButtonElement[];
@@ -75,7 +75,7 @@ describe("mountAi beatbox (file)", () => {
   it("Voice→beat button calls pickFile with the selected section", () => {
     const el = document.createElement("div");
     const s = fakeStudio();
-    const hooks = { postPrompt: vi.fn(), pickFile: vi.fn() };
+    const hooks = { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() };
     mountAi(el, s, hooks).render();
     (el.querySelector(".aisec") as HTMLSelectElement).value = "1";
     (el.querySelector(".btbfile") as HTMLButtonElement).click();
@@ -83,9 +83,44 @@ describe("mountAi beatbox (file)", () => {
   });
   it("busy disables the Voice→beat button", () => {
     const el = document.createElement("div");
-    const panel = mountAi(el, fakeStudio(), { postPrompt: vi.fn(), pickFile: vi.fn() });
+    const panel = mountAi(el, fakeStudio(), { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() });
     panel.render();
     panel.setStatus("busy", "Analyzing…");
     expect((el.querySelector(".btbfile") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("mountAi beatbox (record)", () => {
+  it("Record calls record(section, bars) with the selected section and bars", () => {
+    const el = document.createElement("div");
+    const hooks = { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() };
+    mountAi(el, fakeStudio(), hooks).render();
+    (el.querySelector(".aisec") as HTMLSelectElement).value = "1";
+    (el.querySelector(".btbbars") as HTMLSelectElement).value = "2";
+    (el.querySelector(".btbrec") as HTMLButtonElement).click();
+    expect(hooks.record).toHaveBeenCalledWith(1, 2);
+  });
+  it("defaults to 1 bar", () => {
+    const el = document.createElement("div");
+    const hooks = { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() };
+    mountAi(el, fakeStudio(), hooks).render();
+    (el.querySelector(".btbrec") as HTMLButtonElement).click();
+    expect(hooks.record).toHaveBeenCalledWith(0, 1);
+  });
+  it("busy disables the Record button and bars selector", () => {
+    const el = document.createElement("div");
+    const panel = mountAi(el, fakeStudio(), { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() });
+    panel.render();
+    panel.setStatus("busy", "Recording… beatbox now");
+    expect((el.querySelector(".btbrec") as HTMLButtonElement).disabled).toBe(true);
+    expect((el.querySelector(".btbbars") as HTMLSelectElement).disabled).toBe(true);
+  });
+  it("countIn invokes the injected count-in player with (beatMs, beats)", () => {
+    const el = document.createElement("div");
+    const play = vi.fn();
+    const panel = mountAi(el, fakeStudio(), { postPrompt: vi.fn(), pickFile: vi.fn(), record: vi.fn() }, play);
+    panel.render();
+    panel.countIn(500, 4);
+    expect(play).toHaveBeenCalledWith(500, 4);
   });
 });

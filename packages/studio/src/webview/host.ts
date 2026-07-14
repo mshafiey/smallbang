@@ -36,7 +36,8 @@ export type InboundMessage =
   | { type: "projectBundle"; docId: string; master: number; bpm: number; layers: ProjectBundleLayer[]; clips: BundleClip[]; intent?: "play" | "swap"; seq?: number }
   | { type: "fileChanged"; rel: string }
   | { type: "ai-status"; docId: string; state: "busy" | "ok" | "error"; message: string }
-  | { type: "beatbox-status"; docId: string; state: "analyzing" | "ok" | "error"; message: string };
+  | { type: "beatbox-status"; docId: string; state: "setup" | "recording" | "analyzing" | "ok" | "error"; message: string }
+  | { type: "beatbox-countin"; docId: string; beatMs: number; beats: number };
 
 // Webview → extension.
 export type OutboundMessage =
@@ -49,7 +50,8 @@ export type OutboundMessage =
   | { type: "playProject"; docId: string }
   | { type: "buildProject"; docId: string; seq: number }
   | { type: "ai-prompt"; docId: string; prompt: string }
-  | { type: "beatbox-file"; docId: string; sectionIdx: number };
+  | { type: "beatbox-file"; docId: string; sectionIdx: number }
+  | { type: "beatbox-record"; docId: string; sectionIdx: number; bars: number };
 
 export type RpcMethod = "readProjectFile" | "pickLayerFile" | "checkPacks" | "readProjectBytes";
 

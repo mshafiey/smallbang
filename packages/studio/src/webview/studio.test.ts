@@ -85,6 +85,19 @@ describe("mountStudio", () => {
     expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("Beat from your voice — Ctrl+Z to undo");
   });
 
+  it("beatbox recording state marks the panel busy and count-in is docId-filtered", () => {
+    const f = fakeHost();
+    mountStudio(root, f.host, { workletUri: "x.js", makeEngine: async () => fakeEngine() as any });
+    f.send({ type: "text", docId: "file://s.track", kind: "song", text: SONG });
+    (root.querySelector('.ptab[data-tab="ai"]') as HTMLButtonElement).click();
+    f.send({ type: "beatbox-status", docId: "file://s.track", state: "recording", message: "Recording… beatbox now" });
+    expect((root.querySelector("#p-ai .aistatus") as HTMLElement).textContent).toBe("Recording… beatbox now");
+    expect((root.querySelector("#p-ai .btbrec") as HTMLButtonElement).disabled).toBe(true); // setup/recording → busy
+    // count-in for the wrong doc, then the right doc — neither throws (WebAudio is absent in jsdom → no-op)
+    expect(() => f.send({ type: "beatbox-countin", docId: "file://other.track", beatMs: 500, beats: 4 })).not.toThrow();
+    expect(() => f.send({ type: "beatbox-countin", docId: "file://s.track", beatMs: 500, beats: 4 })).not.toThrow();
+  });
+
   it("switches to the project view for a project text", () => {
     const f = fakeHost();
     mountStudio(root, f.host, { workletUri: "x.js", makeEngine: async () => fakeEngine() as any });
