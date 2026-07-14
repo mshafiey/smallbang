@@ -199,10 +199,16 @@ export class StudioPanel {
       if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
       const grid = deriveGridModel(ir, text);
       const inspector = deriveInspectorModel(ir);
-      const edit = voiceToRows(text, bytes, grid, inspector,
+      const result = voiceToRows(text, bytes, grid, inspector,
         { bpm: ir.bpm, beats: ir.beats, steps: ir.steps, bars: 0, sectionIdx: m.sectionIdx, startSec: 0 });
-      if (!edit) { this.postBeatboxStatus(m.docId, "error", "No clear hits found in that recording."); return; }
-      await this.applyEdit(m.docId, edit);
+      if (!result.ok) {
+        const why =
+          result.reason === "no-section" ? "This song has no section to write into — add a [section] first."
+          : result.reason === "no-anchor" ? "That section has no rows to attach to — add a line to it, then try again."
+          : "No clear hits found — record louder, with a short gap between each hit.";
+        this.postBeatboxStatus(m.docId, "error", why); return;
+      }
+      await this.applyEdit(m.docId, result.edit);
       this.postBeatboxStatus(m.docId, "ok", "Beat from your voice — Ctrl+Z to undo");
     } catch (e) {
       this.postBeatboxStatus(m.docId, "error", e instanceof Error ? e.message : String(e));

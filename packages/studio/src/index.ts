@@ -25,7 +25,7 @@ export { setPan, setDuck, setFx } from "./gesture/mixerGestures";
 export { reorder } from "./gesture/arrangementGestures";
 export { setRepeat, addPlay, removePlay, autoSectionName, addSection, duplicateSection, removeSection } from "./gesture/sectionGestures";
 export { generateBeat, generateBassline, generateMelody, generateVariation, type BeatStyle, type Rng } from "./generate/generators";
-export { voiceToRows, type BeatboxCtx } from "./beatbox/voiceToRows";
+export { voiceToRows, type BeatboxCtx, type BeatboxResult, type BeatboxFail } from "./beatbox/voiceToRows";
 export { detectOnsets } from "./beatbox/onsets";
 export { classifyHits, type Lane } from "./beatbox/classify";
 export { midiToName } from "./util/noteName";

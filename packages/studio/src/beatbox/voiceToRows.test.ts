@@ -36,24 +36,35 @@ describe("voiceToRows", () => {
     place(buf, 1.0, highs([9000, 12000])); // hat at step 4
     const wav = new Uint8Array(encodeWav(buf, SR));
     const { grid, inspector } = models(TEXT);
-    const edit = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0 })!;
-    const out = applyEdit(TEXT, edit);
+    const res = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0 });
+    if (!res.ok) throw new Error(`expected ok, got ${res.reason}`);
+    const out = applyEdit(TEXT, res.edit);
     expect(out).toMatch(/^inst kick = preset kick808$/m);
     expect(out).toMatch(/^inst hat = preset hat808$/m);
     expect(out).toMatch(/^kick x \. \. \. \. \. \. \.$/m);
     expect(out).toMatch(/^hat \. \. \. \. x \. \. \.$/m);
     expect(parseTrack(out, { source: true }).errors).toEqual([]);
   });
-  it("returns null when there are no detectable hits", () => {
+  it("reports no-hits when there are no detectable hits", () => {
     const wav = new Uint8Array(encodeWav(new Float32Array(SR), SR));
     const { grid, inspector } = models(TEXT);
-    expect(voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0 })).toBeNull();
+    expect(voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0 }))
+      .toEqual({ ok: false, reason: "no-hits" });
   });
-  it("null on a bad section index", () => {
-    const buf = new Float32Array(SR); place(buf, 0.0, tone(60));
+  it("clamps a bad section index to the first section instead of failing", () => {
+    const buf = new Float32Array(SR * 2); place(buf, 0.03, tone(60));
     const wav = new Uint8Array(encodeWav(buf, SR));
     const { grid, inspector } = models(TEXT);
-    expect(voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 9, startSec: 0 })).toBeNull();
+    const res = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 9, startSec: 0 });
+    expect(res.ok).toBe(true); // section 9 doesn't exist -> clamps to section 0 (main)
+  });
+  it("reports no-section when the song has no sections at all", () => {
+    const noSec = ["bpm 120", "beats 4", "steps 8", "inst pad = preset supersaw"].join("\n");
+    const buf = new Float32Array(SR * 2); place(buf, 0.03, tone(60));
+    const wav = new Uint8Array(encodeWav(buf, SR));
+    const { grid, inspector } = models(noSec);
+    expect(voiceToRows(noSec, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0 }))
+      .toEqual({ ok: false, reason: "no-section" });
   });
   it("auto-bars: a ~2-bar buffer yields steps*2-length rows", () => {
     const buf = new Float32Array(SR * 4); // 2 bars = 4 s
@@ -61,8 +72,9 @@ describe("voiceToRows", () => {
     place(buf, 2.0, tone(60)); // start of bar 2
     const wav = new Uint8Array(encodeWav(buf, SR));
     const { grid, inspector } = models(TEXT);
-    const edit = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 0, sectionIdx: 0, startSec: 0 })!;
-    const out = applyEdit(TEXT, edit);
+    const res = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 0, sectionIdx: 0, startSec: 0 });
+    if (!res.ok) throw new Error(`expected ok, got ${res.reason}`);
+    const out = applyEdit(TEXT, res.edit);
     expect(out).toMatch(/^kick x(?: \.){7} x(?: \.){7}$/m); // 16 cells: x + 7 rests + x + 7 rests
     expect(parseTrack(out, { source: true }).errors).toEqual([]);
   });
