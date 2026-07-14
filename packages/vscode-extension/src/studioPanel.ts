@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { randomBytes } from "crypto";
 import * as path from "path";
+import * as os from "os";
 import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
 import { type Edit, bytesToBase64, voiceToRows, deriveGridModel, deriveInspectorModel } from "@track/studio";
 import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
@@ -268,6 +269,14 @@ export class StudioPanel {
       this.postBeatboxStatus(m.docId, "recording", "Recording… beatbox now");
       this.panel?.webview.postMessage({ type: "beatbox-countin", docId: m.docId, beatMs, beats: countInBeats });
       const wav = await recordMic(ff, { seconds, device: device || undefined });
+      // Optional tuning aid: dump the exact recorded WAV so classification can be diagnosed offline.
+      if (cfg.get<boolean>("saveDebugWav", false)) {
+        const p = path.join(os.tmpdir(), "smallbang-beatbox-last.wav");
+        try {
+          await vscode.workspace.fs.writeFile(vscode.Uri.file(p), wav);
+          void vscode.window.showInformationMessage(`smallBANG: saved your recording for tuning → ${p}`);
+        } catch { /* best-effort; never block the beat on the debug dump */ }
+      }
       this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
       // The count-in cues the user to start on beat 1, so align the first hit to the downbeat —
       // this cancels reaction time + ffmpeg spawn latency that would otherwise shift the beat late.

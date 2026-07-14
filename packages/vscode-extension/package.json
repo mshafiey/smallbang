@@ -3,7 +3,7 @@
   "displayName": "smallBANG track",
   "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
-  "version": "1.7.3",
+  "version": "1.7.4",
   "type": "commonjs",
   "publisher": "fastprompt",
   "license": "MIT",
@@ -42,7 +42,8 @@
         "smallbang.beatbox.ffmpegPath": { "type": "string", "default": "", "description": "Path to an ffmpeg binary for the Voice → beat recorder. Empty = look for ffmpeg on PATH. ffmpeg is detected, never downloaded — install it (e.g. winget install ffmpeg) if the recorder says it's missing." },
         "smallbang.beatbox.inputDevice": { "type": "string", "default": "", "description": "Microphone input device for recording (dshow name on Windows, avfoundation index on macOS, alsa device on Linux). Empty = system default." },
         "smallbang.beatbox.countInBeats": { "type": "number", "default": 0, "description": "Count-in clicks before recording starts. 0 = use the song's beats-per-bar." },
-        "smallbang.beatbox.sensitivity": { "type": "number", "default": 0.5, "description": "Onset detection sensitivity for Voice → beat (0..1, higher = more hits detected)." }
+        "smallbang.beatbox.sensitivity": { "type": "number", "default": 0.5, "description": "Onset detection sensitivity for Voice → beat (0..1, higher = more hits detected)." },
+        "smallbang.beatbox.saveDebugWav": { "type": "boolean", "default": false, "description": "Diagnostic: save the last mic recording to the temp folder (smallbang-beatbox-last.wav) for tuning. Leave off for normal use." }
       }
     }
   },
