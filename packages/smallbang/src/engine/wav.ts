@@ -65,7 +65,12 @@ export function decodeWav(input: ArrayBuffer | Uint8Array): { samples: Float32Ar
       bitsPerSample = view.getUint16(body + 14, true);
     } else if (id === "data") {
       dataOff = body;
-      dataLen = size;
+      // A WAV streamed to a non-seekable sink (e.g. ffmpeg `-f wav pipe:1`) can't backfill the data
+      // chunk size, so it writes a placeholder (0 or 0xFFFFFFFF). Trusting it would over-allocate
+      // (Float32Array of ~2 billion → "Array buffer allocation failed") or read nothing — fall back
+      // to the bytes actually present when the declared size is zero or impossibly large.
+      const avail = bytes.byteLength - body;
+      dataLen = size === 0 || size > avail ? avail : size;
       break;
     }
     off = body + size + (size & 1); // chunks are word-aligned

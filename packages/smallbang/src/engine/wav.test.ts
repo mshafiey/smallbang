@@ -1,5 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { encodeWav } from "./wav";
+import { encodeWav, decodeWav } from "./wav";
+
+// Overwrite the "data" chunk's size field (simulating a WAV muxed to a non-seekable pipe).
+function patchDataSize(buf: Uint8Array, value: number): Uint8Array {
+  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let off = 12;
+  while (off + 8 <= buf.byteLength) {
+    const id = String.fromCharCode(v.getUint8(off), v.getUint8(off + 1), v.getUint8(off + 2), v.getUint8(off + 3));
+    const size = v.getUint32(off + 4, true);
+    if (id === "data") { v.setUint32(off + 4, value >>> 0, true); return buf; }
+    off = off + 8 + size + (size & 1);
+  }
+  throw new Error("no data chunk");
+}
 
 function str(view: DataView, off: number, len: number): string {
   let s = "";
@@ -56,5 +69,26 @@ describe("encodeWav", () => {
     expect(v.getInt16(46, true)).toBe(0);        // R[0]
     expect(v.getInt16(48, true)).toBe(0);        // L[1]
     expect(v.getInt16(50, true)).toBe(-32768);  // R[1]
+  });
+});
+
+describe("decodeWav with a bogus (streamed) data size", () => {
+  it("recovers samples when the data size is a 0xFFFFFFFF placeholder (piped WAV)", () => {
+    const wav = new Uint8Array(encodeWav(new Float32Array([0.1, -0.2, 0.3, -0.4, 0.5]), 44100));
+    patchDataSize(wav, 0xffffffff);
+    const { samples, sampleRate } = decodeWav(wav);
+    expect(sampleRate).toBe(44100);
+    expect(samples.length).toBe(5); // uses bytes present, not the ~4GB the header claims
+  });
+  it("recovers samples when the data size is written as 0", () => {
+    const wav = new Uint8Array(encodeWav(new Float32Array([0.1, 0.2, 0.3]), 44100));
+    patchDataSize(wav, 0);
+    expect(decodeWav(wav).samples.length).toBe(3);
+  });
+  it("still honours a correct data size (unchanged for valid files)", () => {
+    const wav = new Uint8Array(encodeWav(new Float32Array([0.1, 0.2, 0.3, 0.4]), 22050));
+    const { samples, sampleRate } = decodeWav(wav);
+    expect(sampleRate).toBe(22050);
+    expect(samples.length).toBe(4);
   });
 });

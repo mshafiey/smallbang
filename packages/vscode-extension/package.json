@@ -3,7 +3,7 @@
   "displayName": "smallBANG track",
   "description": "Language support for smallBANG .track files: syntax highlighting + LSP (diagnostics, completions, hover, outline).",
   "private": true,
-  "version": "1.7.1",
+  "version": "1.7.2",
   "type": "commonjs",
   "publisher": "fastprompt",
   "license": "MIT",

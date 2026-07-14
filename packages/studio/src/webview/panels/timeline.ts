@@ -58,10 +58,10 @@ export function mountTimeline(el: HTMLElement, studio: ProjectStudio, assets: As
   let drag: DragState | null = null;
   let suppressClick = false;                                    // a drag's trailing click must not re-run selection
   el.classList.add("tl");
-  console.log("[smallbang-timeline] editing build active (beatbox rec, ext 1.7.1)");
+  console.log("[smallbang-timeline] editing build active (beatbox rec, ext 1.7.2)");
   // On-screen pipeline status (build stamp + edit round-trip state + last JS error): lets a user
   // report exactly what the panel is doing without opening developer tools.
-  const IDLE_STATUS = "editing v1.7.1";
+  const IDLE_STATUS = "editing v1.7.2";
   let statusMsg = IDLE_STATUS;
   function setStatus(s: string): void {
     statusMsg = s;
