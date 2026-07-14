@@ -45,6 +45,23 @@ describe("voiceToRows", () => {
     expect(out).toMatch(/^hat \. \. \. \. x \. \. \.$/m);
     expect(parseTrack(out, { source: true }).errors).toEqual([]);
   });
+  it("align 'downbeat' cancels count-in latency so a late take lands on-grid", () => {
+    const buf = new Float32Array(SR * 2); // one bar = 2 s; stepSec = 0.25 s (steps 8)
+    place(buf, 0.18, tone(60));            // kick started late — intended step 0, but 0.18 s ≈ step 0.72
+    place(buf, 1.18, highs([9000, 12000])); // hat — intended step 4 (1.0 s), also 0.18 s late
+    const wav = new Uint8Array(encodeWav(buf, SR));
+    const { grid, inspector } = models(TEXT);
+    // Without alignment the whole beat is shifted one step late.
+    const drift = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0 });
+    if (!drift.ok) throw new Error(`expected ok, got ${drift.reason}`);
+    expect(applyEdit(TEXT, drift.edit)).toMatch(/^kick \. x \. \. \. \. \. \.$/m);
+    // With align 'downbeat' the first hit defines beat 1, so kick → step 0 and hat → step 4.
+    const aligned = voiceToRows(TEXT, wav, grid, inspector, { bpm: 120, beats: 4, steps: 8, bars: 1, sectionIdx: 0, startSec: 0, align: "downbeat" });
+    if (!aligned.ok) throw new Error(`expected ok, got ${aligned.reason}`);
+    const out = applyEdit(TEXT, aligned.edit);
+    expect(out).toMatch(/^kick x \. \. \. \. \. \. \.$/m);
+    expect(out).toMatch(/^hat \. \. \. \. x \. \. \.$/m);
+  });
   it("reports no-hits when there are no detectable hits", () => {
     const wav = new Uint8Array(encodeWav(new Float32Array(SR), SR));
     const { grid, inspector } = models(TEXT);

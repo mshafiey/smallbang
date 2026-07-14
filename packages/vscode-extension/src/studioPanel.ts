@@ -193,8 +193,9 @@ export class StudioPanel {
       if (!picks || !picks[0]) { this.postBeatboxStatus(m.docId, "ok", ""); return; }
       this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
       const bytes = await vscode.workspace.fs.readFile(picks[0]);
-      // bars 0 → auto-derive the bar count from the WAV length; no count-in in the file path.
-      await this.applyBeatboxWav(m.docId, bytes, m.sectionIdx, 0, 0);
+      // bars 0 → auto-derive the bar count from the WAV length; no count-in in the file path, so
+      // only correct sub-step jitter ("nearest") rather than forcing the first hit to the downbeat.
+      await this.applyBeatboxWav(m.docId, bytes, m.sectionIdx, 0, 0, "nearest");
     } catch (e) {
       this.postBeatboxStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
     } finally { this.beatboxBusy = false; }
@@ -203,7 +204,7 @@ export class StudioPanel {
   // Shared analyse+apply for both the WAV-file and mic-record paths. Re-validates the active doc
   // (a ReplaceAll ignores live text, so it must never land on another doc), runs the Phase-1
   // voiceToRows core, applies as ONE ReplaceAll, and posts the final status.
-  private async applyBeatboxWav(docId: string, wav: Uint8Array, sectionIdx: number, bars: number, startSec: number): Promise<void> {
+  private async applyBeatboxWav(docId: string, wav: Uint8Array, sectionIdx: number, bars: number, startSec: number, align: "downbeat" | "nearest"): Promise<void> {
     if (!this.current || this.current.uri.toString() !== docId)
       throw new Error("Studio switched files — nothing applied.");
     const text = this.current.getText();
@@ -211,8 +212,9 @@ export class StudioPanel {
     if (!ir || errors.length) throw new Error("song has parse errors — fix them first");
     const grid = deriveGridModel(ir, text);
     const inspector = deriveInspectorModel(ir);
+    const sensitivity = vscode.workspace.getConfiguration("smallbang.beatbox").get<number>("sensitivity", 0.5);
     const result = voiceToRows(text, wav, grid, inspector,
-      { bpm: ir.bpm, beats: ir.beats, steps: ir.steps, bars, sectionIdx, startSec });
+      { bpm: ir.bpm, beats: ir.beats, steps: ir.steps, bars, sectionIdx, startSec, sensitivity, align });
     if (!result.ok) {
       const why =
         result.reason === "no-section" ? "This song has no section to write into — add a [section] first."
@@ -267,7 +269,9 @@ export class StudioPanel {
       this.panel?.webview.postMessage({ type: "beatbox-countin", docId: m.docId, beatMs, beats: countInBeats });
       const wav = await recordMic(ff, { seconds, device: device || undefined });
       this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
-      await this.applyBeatboxWav(m.docId, wav, m.sectionIdx, m.bars, startSec);
+      // The count-in cues the user to start on beat 1, so align the first hit to the downbeat —
+      // this cancels reaction time + ffmpeg spawn latency that would otherwise shift the beat late.
+      await this.applyBeatboxWav(m.docId, wav, m.sectionIdx, m.bars, startSec, "downbeat");
     } catch (e) {
       this.postBeatboxStatus(m.docId, "error", e instanceof Error ? e.message : String(e));
     } finally { this.beatboxBusy = false; }
