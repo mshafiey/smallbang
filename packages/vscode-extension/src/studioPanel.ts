@@ -8,7 +8,7 @@ import { resolveProjectPacks } from "./projectPacks";
 import { callLLM, type AiConfig } from "./ai/providers";
 import { runAiEdit } from "./ai/aiPipeline";
 import { findFfmpeg, installHint } from "./beatbox/ffmpeg";
-import { recordMic } from "./beatbox/record";
+import { recordMic, enumerateInputs } from "./beatbox/record";
 
 function docKind(uri: vscode.Uri): "song" | "project" { return uri.path.toLowerCase().endsWith(".sb") ? "project" : "song"; }
 
@@ -252,11 +252,20 @@ export class StudioPanel {
       const seconds = ((countInBeats + m.bars * ir.beats) * 60) / ir.bpm;
       const beatMs = 60000 / ir.bpm;
       const startSec = (countInBeats * 60) / ir.bpm;
+      // Resolve the mic device. dshow (Windows) has no "default" alias, so pick the first enumerated
+      // audio device when none is configured; avfoundation/alsa accept "default" and skip this.
+      let device = cfg.get<string>("inputDevice", "").trim();
+      if (process.platform === "win32" && !device) {
+        const found = await enumerateInputs(ff);
+        if (!found.length)
+          throw new Error("No microphone found for recording. Run `ffmpeg -list_devices true -f dshow -i dummy` in a terminal to see device names, then set `smallbang.beatbox.inputDevice`.");
+        device = found[0];
+      }
       // Co-start capture and the webview count-in clicks; the count-in window is discarded by startSec
       // so ffmpeg spawn latency never anchors quantization.
       this.postBeatboxStatus(m.docId, "recording", "Recording… beatbox now");
       this.panel?.webview.postMessage({ type: "beatbox-countin", docId: m.docId, beatMs, beats: countInBeats });
-      const wav = await recordMic(ff, { seconds, device: cfg.get<string>("inputDevice", "") || undefined });
+      const wav = await recordMic(ff, { seconds, device: device || undefined });
       this.postBeatboxStatus(m.docId, "analyzing", "Analyzing…");
       await this.applyBeatboxWav(m.docId, wav, m.sectionIdx, m.bars, startSec);
     } catch (e) {
