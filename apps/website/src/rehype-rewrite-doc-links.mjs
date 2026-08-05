@@ -1,7 +1,7 @@
 import { visit } from "unist-util-visit";
 
 const BASE = (process.env.SMALLBANG_BASE || "/smallbang/").replace(/\/?$/, "/");
-const REPO = "https://github.com/fastprompt/smallbang";
+const REPO = "https://github.com/mshafiey/smallbang";
 
 // Split an href into its path part and an optional #anchor / ?query suffix.
 function splitHash(href) {

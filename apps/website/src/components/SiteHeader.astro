@@ -2,7 +2,8 @@
 // One nav, used by every page (landing + docs) so the menu is identical everywhere.
 const base = import.meta.env.BASE_URL;
 const { active, lang = "en" } = Astro.props;
-const REPO = "https://github.com/fastprompt/smallbang";
+const REPO = "https://github.com/mshafiey/smallbang";
+const PLAY = "https://play.smallbang.dev/";
 
 const labels = {
   en: { home: "Home", tutorial: "Tutorial", reference: "Reference", engine: "Engine",
@@ -18,7 +19,7 @@ const nav = [
   { href: `${base}reference/`, key: "reference", label: t.reference },
   { href: `${base}engine/`, key: "engine", label: t.engine },
   { href: `${base}learn/`, key: "learn", label: t.learn },
-  { href: `${base}play/`, key: "play", label: t.play },
+  { href: PLAY, key: "play", label: t.play, external: true },
   { href: REPO, key: "github", label: t.github, external: true },
 ];
 ---

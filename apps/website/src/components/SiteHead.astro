@@ -2,7 +2,7 @@
 import Analytics from "./Analytics.astro";
 
 // One source of truth for everything in <head> except page-specific <style>. Builds absolute
-// canonical + Open Graph URLs from Astro.site (https://fastprompt.github.io) and the page path,
+// canonical + Open Graph URLs from Astro.site (https://mshafiey.github.io) and the page path,
 // so they include the /smallbang/ base. Favicon + default OG image use BASE_URL.
 const base = import.meta.env.BASE_URL;
 const { title, description, lang = "en", image } = Astro.props;

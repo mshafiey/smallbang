@@ -6,9 +6,9 @@ import sitemap from "@astrojs/sitemap";
 // Repo root holds the canonical docs/ — let Vite read markdown from outside src.
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
-// Multi-language static site for GitHub Pages — https://fastprompt.github.io/smallbang/
+// Multi-language static site for GitHub Pages — https://mshafiey.github.io/smallbang/
 export default defineConfig({
-  site: "https://fastprompt.github.io",
+  site: "https://mshafiey.github.io",
   base: "/smallbang/",
   integrations: [sitemap()],
   i18n: {

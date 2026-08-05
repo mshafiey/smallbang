@@ -5,8 +5,6 @@ on:
     branches: [main]
     paths:
       - "apps/website/**"
-      - "apps/playground/**"
-      - "packages/smallbang/**"
       - ".github/workflows/deploy-website.yml"
   workflow_dispatch:
 
@@ -34,12 +32,6 @@ jobs:
 
       - name: Build website
         run: npm run build -w @track/website
-
-      - name: Build playground (base-aware) and stage at /play/
-        run: |
-          PLAYGROUND_BASE=/smallbang/play/ npm run build -w @track/playground
-          mkdir -p apps/website/dist/play
-          cp -r apps/playground/dist/. apps/website/dist/play/
 
       - uses: actions/upload-pages-artifact@v3
         with:
