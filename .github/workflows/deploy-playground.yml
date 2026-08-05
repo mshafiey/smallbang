@@ -1,0 +1,34 @@
+name: Deploy Playground
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/playground/**"
+      - "packages/smallbang/**"
+      - ".github/workflows/deploy-playground.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build playground
+        run: npm run build -w @track/playground
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/playground
+          command: pages deploy dist --project-name=smallbang-playground

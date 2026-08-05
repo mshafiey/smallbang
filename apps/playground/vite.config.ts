@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 export default defineConfig({
-  // "/" for local dev; the Pages build sets PLAYGROUND_BASE=/smallbang/play/.
+  // "/" for both local dev and the standalone Cloudflare Pages deploy at play.smallbang.dev.
   base: process.env.PLAYGROUND_BASE ?? "/",
   build: { target: "es2022" },
   server: { fs: { allow: [repoRoot] } },
