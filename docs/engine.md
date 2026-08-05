@@ -140,4 +140,4 @@ const midiBytes = trackToMidi(trackText); // .track source → SMF bytes
 - **[Tutorial](./language-tutorial.md)** — learn the `.track` language from zero.
 - **[Reference](./language-reference.md)** — every keyword, parameter, and default.
 - **[Learn](./learn/)** — the sound & music ideas behind the language.
-- **[GitHub](https://github.com/fastprompt/smallbang)** — source, issues, and releases.
+- **[GitHub](https://github.com/mshafiey/smallbang)** — source, issues, and releases.
