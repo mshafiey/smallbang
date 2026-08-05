@@ -1,3 +1,5 @@
+▶ **[Try it live](https://play.smallbang.dev/)**
+
 <p align="center">
   <img src="docs/assets/smallbang-logo.png" alt="smallBANG" width="220">
 </p>
@@ -84,6 +86,14 @@ reference's [§17 Projects & the Timeline](docs/language-reference.md#17-project
 Issues and pull requests are welcome. The test suite is the contract: `npm test` must stay
 green, and every code example in the reference and tutorial is parsed by CI — docs cannot
 drift from the parser.
+
+## About
+
+smallBANG is built and maintained by Mohsen Shafiey. It exists because music-making
+software shouldn't require a DAW's learning curve to get a sound out of your head and
+into the world — `.track` is meant to be readable by a 10-year-old on day one.
+
+Questions, feedback, or want to get involved? **hello@smallbang.dev**
 
 ## License
 
