@@ -27,11 +27,35 @@ describe("WorkletEngine (protocol)", () => {
     ]);
   });
 
-  it("update() posts updateLayer for index 0, matching what the worklet actually handles", () => {
+  it("update() before any load() bootstraps via loadProject — updateLayer on an empty track array is a silent no-op in the worklet", () => {
     const p = fakePort();
     const eng = new WorkletEngine(p);
     eng.update(ir);
-    expect(p.sent).toEqual([{ type: "updateLayer", index: 0, ir }]);
+    expect(p.sent).toEqual([
+      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1, windows: null }], clips: [], master: null, projectLen: null },
+    ]);
+  });
+
+  it("update() after load() (or after an earlier update()) posts updateLayer, not another loadProject", () => {
+    const p = fakePort();
+    const eng = new WorkletEngine(p);
+    eng.load(ir);
+    eng.update(ir);
+    expect(p.sent).toEqual([
+      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1, windows: null }], clips: [], master: null, projectLen: null },
+      { type: "updateLayer", index: 0, ir },
+    ]);
+  });
+
+  it("a second bare update() (no load() in between) also posts updateLayer, not loadProject again", () => {
+    const p = fakePort();
+    const eng = new WorkletEngine(p);
+    eng.update(ir); // bootstraps
+    eng.update(ir); // now updates
+    expect(p.sent).toEqual([
+      { type: "loadProject", layers: [{ ir, gainL: 1, gainR: 1, windows: null }], clips: [], master: null, projectLen: null },
+      { type: "updateLayer", index: 0, ir },
+    ]);
   });
 
   it("routes step events to setOnStep", () => {

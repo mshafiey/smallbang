@@ -29,10 +29,16 @@ export async function addWorkletModule(ctx: AudioContext, url: string): Promise<
 // events. The worklet only understands the multi-track protocol (loadProject/updateLayer/...,
 // see synthProcessor.ts) — load()/update() wrap a lone IR as a one-layer project so playback
 // works, matching MultiTrackEngine's message shapes exactly (kept in sync with it deliberately).
+// updateLayer only mutates an *existing* track slot (synthProcessor.ts's "updateLayer" case is a
+// no-op if this.tracks[index] doesn't exist yet) — so the first ever load()/update() call must
+// bootstrap the track via loadProject, same as Studio's usage of MultiTrackEngine always calls
+// loadProject before the first play(). The playground's main.ts only ever calls update() (never
+// load()), so update() itself tracks whether a track has been bootstrapped yet.
 // The message protocol is exercised through the injected port (testable without Web Audio).
 export class WorkletEngine implements AudioEngine {
   private onStep?: (info: StepInfo) => void;
   private ctx?: AudioContext;
+  private loaded = false;
 
   constructor(private readonly port: EnginePort) {
     this.port.onmessage = (e: { data: unknown }) => {
@@ -54,6 +60,18 @@ export class WorkletEngine implements AudioEngine {
   }
 
   load(ir: SongIR): void {
+    this.postLoadProject(ir);
+  }
+
+  update(ir: SongIR): void {
+    if (this.loaded) {
+      this.port.postMessage({ type: "updateLayer", index: 0, ir });
+    } else {
+      this.postLoadProject(ir);
+    }
+  }
+
+  private postLoadProject(ir: SongIR): void {
     this.port.postMessage({
       type: "loadProject",
       layers: [{ ir, gainL: 1, gainR: 1, windows: null }],
@@ -61,10 +79,7 @@ export class WorkletEngine implements AudioEngine {
       master: null,
       projectLen: null,
     });
-  }
-
-  update(ir: SongIR): void {
-    this.port.postMessage({ type: "updateLayer", index: 0, ir });
+    this.loaded = true;
   }
 
   async play(): Promise<void> {
