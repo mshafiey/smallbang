@@ -1,5 +1,6 @@
 import type { SongIR } from "../ir/types";
 import type { AudioEngine, StepInfo } from "../engine/types";
+import type { EnginePort } from "./multiTrackEngine";
 
 // Load the AudioWorklet module. A direct addModule(url) is a CORS *module* fetch; in a sandboxed,
 // cross-origin host (e.g. the VS Code webview, whose dist resources live on a separate
@@ -24,16 +25,18 @@ export async function addWorkletModule(ctx: AudioContext, url: string): Promise<
 }
 
 // AudioEngine backed by the AudioWorklet ("track-synth"). The worklet owns the transport and
-// synthesis; this class is a thin bridge: it posts IR/play/stop/master and relays step events.
+// synthesis; this class is a thin bridge: it posts a single-layer project and relays step
+// events. The worklet only understands the multi-track protocol (loadProject/updateLayer/...,
+// see synthProcessor.ts) — load()/update() wrap a lone IR as a one-layer project so playback
+// works, matching MultiTrackEngine's message shapes exactly (kept in sync with it deliberately).
+// The message protocol is exercised through the injected port (testable without Web Audio).
 export class WorkletEngine implements AudioEngine {
   private onStep?: (info: StepInfo) => void;
+  private ctx?: AudioContext;
 
-  private constructor(
-    private ctx: AudioContext,
-    private node: AudioWorkletNode,
-  ) {
-    this.node.port.onmessage = (e: MessageEvent) => {
-      const m = e.data;
+  constructor(private readonly port: EnginePort) {
+    this.port.onmessage = (e: { data: unknown }) => {
+      const m = e.data as { type?: string } & StepInfo;
       if (m && m.type === "step" && this.onStep) {
         this.onStep({ step: m.step, posInSection: m.posInSection, section: m.section, when: m.when });
       }
@@ -45,34 +48,36 @@ export class WorkletEngine implements AudioEngine {
     await addWorkletModule(ctx, workletUrl);
     const node = new AudioWorkletNode(ctx, "track-synth", { outputChannelCount: [2] });
     node.connect(ctx.destination);
-    return new WorkletEngine(ctx, node);
+    const eng = new WorkletEngine(node.port as unknown as EnginePort);
+    eng.ctx = ctx;
+    return eng;
   }
 
   load(ir: SongIR): void {
-    this.node.port.postMessage({ type: "load", ir });
+    this.port.postMessage({
+      type: "loadProject",
+      layers: [{ ir, gainL: 1, gainR: 1, windows: null }],
+      clips: [],
+      master: null,
+      projectLen: null,
+    });
   }
 
   update(ir: SongIR): void {
-    this.node.port.postMessage({ type: "update", ir });
+    this.port.postMessage({ type: "updateLayer", index: 0, ir });
   }
 
   async play(): Promise<void> {
-    if (this.ctx.state === "suspended") await this.ctx.resume();
-    this.node.port.postMessage({ type: "play" });
+    if (this.ctx?.state === "suspended") await this.ctx.resume();
+    this.port.postMessage({ type: "play" });
   }
 
   stop(): void {
-    this.node.port.postMessage({ type: "stop" });
+    this.port.postMessage({ type: "stop" });
   }
 
   setMaster(value: number): void {
-    this.node.port.postMessage({ type: "setMaster", value });
-  }
-
-  // Send decoded samples (name -> mono Float32Array at the context's sample rate) to the
-  // worklet. They take priority over the built-in drums, like RenderOptions.samples offline.
-  setSamples(samples: Record<string, Float32Array>): void {
-    this.node.port.postMessage({ type: "samples", samples });
+    this.port.postMessage({ type: "setMaster", value });
   }
 
   setOnStep(cb: (info: StepInfo) => void): void {
@@ -80,6 +85,6 @@ export class WorkletEngine implements AudioEngine {
   }
 
   now(): number {
-    return this.ctx.currentTime;
+    return this.ctx ? this.ctx.currentTime : 0;
   }
 }
