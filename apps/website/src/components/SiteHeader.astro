@@ -5,15 +5,16 @@ const { active, lang = "en" } = Astro.props;
 const REPO = "https://github.com/mshafiey/smallbang";
 
 const labels = {
-  en: { home: "Home", tutorial: "Tutorial", reference: "Reference", engine: "Engine",
+  en: { home: "Home", about: "About", tutorial: "Tutorial", reference: "Reference", engine: "Engine",
         learn: "Learn", play: "Play", github: "GitHub" },
-  fa: { home: "خانه", tutorial: "آموزش", reference: "مرجع", engine: "موتور",
+  fa: { home: "خانه", about: "درباره", tutorial: "آموزش", reference: "مرجع", engine: "موتور",
         learn: "یادگیری", play: "پلی‌گراند", github: "گیت‌هاب" },
 };
 const t = labels[lang] ?? labels.en;
 
 const nav = [
   { href: base, key: "home", label: t.home },
+  { href: `${base}about/`, key: "about", label: t.about },
   { href: `${base}tutorial/`, key: "tutorial", label: t.tutorial },
   { href: `${base}reference/`, key: "reference", label: t.reference },
   { href: `${base}engine/`, key: "engine", label: t.engine },

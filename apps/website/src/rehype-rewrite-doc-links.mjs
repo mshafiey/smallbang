@@ -1,6 +1,6 @@
 import { visit } from "unist-util-visit";
 
-const BASE = (process.env.SMALLBANG_BASE || "/smallbang/").replace(/\/?$/, "/");
+const BASE = (process.env.SMALLBANG_BASE || "/").replace(/\/?$/, "/");
 const REPO = "https://github.com/mshafiey/smallbang";
 
 // Split an href into its path part and an optional #anchor / ?query suffix.
@@ -25,6 +25,8 @@ function mapDocPath(rawPath) {
   if (/(^|\/)language-reference\.md$/.test(p)) return `${BASE}reference/`;
   // language-tutorial.md   →  tutorial/
   if (/(^|\/)language-tutorial\.md$/.test(p)) return `${BASE}tutorial/`;
+  // engine.md  →  engine/
+  if (/(^|\/)engine\.md$/.test(p)) return `${BASE}engine/`;
 
   // learn/  index, with or without README.md
   if (/(^|\/)learn\/?$/.test(p)) return `${BASE}learn/`;
