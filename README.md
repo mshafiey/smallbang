@@ -1,4 +1,4 @@
-▶ **[Try it live](https://mshafiey.github.io/smallbang/play/)**
+▶ **[Try it live](https://smallbang.dev/play/)**
 
 <p align="center">
   <img src="docs/assets/smallbang-logo.png" alt="smallBANG" width="220">

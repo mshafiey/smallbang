@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mshafiey.github.io/smallbang/sitemap-index.xml
+Sitemap: https://smallbang.dev/sitemap-index.xml

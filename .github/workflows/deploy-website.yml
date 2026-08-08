@@ -38,7 +38,7 @@ jobs:
 
       - name: Build playground (base-aware) and stage at /play/
         run: |
-          PLAYGROUND_BASE=/smallbang/play/ npm run build -w @track/playground
+          PLAYGROUND_BASE=/play/ npm run build -w @track/playground
           mkdir -p apps/website/dist/play
           cp -r apps/playground/dist/. apps/website/dist/play/
 

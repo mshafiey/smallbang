@@ -6,10 +6,10 @@ import sitemap from "@astrojs/sitemap";
 // Repo root holds the canonical docs/ — let Vite read markdown from outside src.
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
-// Multi-language static site for GitHub Pages — https://mshafiey.github.io/smallbang/
+// Multi-language static site for GitHub Pages, served at the smallbang.dev custom domain.
 export default defineConfig({
-  site: "https://mshafiey.github.io",
-  base: "/smallbang/",
+  site: "https://smallbang.dev",
+  base: "/",
   integrations: [sitemap()],
   i18n: {
     defaultLocale: "en",
