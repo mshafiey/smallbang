@@ -18,8 +18,8 @@ const nav = [
   { href: `${base}reference/`, key: "reference", label: t.reference },
   { href: `${base}engine/`, key: "engine", label: t.engine },
   { href: `${base}learn/`, key: "learn", label: t.learn },
-  { href: `${base}play/`, key: "play", label: t.play },
-  { href: REPO, key: "github", label: t.github, external: true },
+  { href: `${base}play/`, key: "play", label: t.play, newTab: true },
+  { href: REPO, key: "github", label: t.github, newTab: true },
 ];
 ---
 <header class="site-header">
@@ -32,7 +32,7 @@ const nav = [
         href={n.href}
         class={active === n.key ? "on" : undefined}
         aria-current={active === n.key ? "page" : undefined}
-        {...(n.external ? { target: "_blank", rel: "noopener" } : {})}
+        {...(n.newTab ? { target: "_blank", rel: "noopener" } : {})}
       >{n.label}</a>
     ))}
   </nav>
