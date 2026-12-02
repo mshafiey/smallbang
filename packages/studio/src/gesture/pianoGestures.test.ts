@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { derivePianoModel } from "../model/pianoModel";
 import { applyEdit } from "../edit/edits";
 import { setPitch, removeNote } from "./pianoGestures";

@@ -1,4 +1,4 @@
-import { LANGUAGE_CATALOG } from "smallbang";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 import { lineAt, classifyContext } from "./positions";
 
 export interface LspCompletion { label: string; kind: "keyword" | "param" | "preset" | "kit" | "sample" | "scale" | "value"; detail?: string }

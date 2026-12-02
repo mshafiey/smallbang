@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LANGUAGE_CATALOG } from "smallbang";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 import { WAVE_CARDS, CATEGORIES, voiceOf, canonicalSource } from "./soundLibrary";
 
 describe("soundLibrary", () => {

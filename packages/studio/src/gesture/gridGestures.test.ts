@@ -1,6 +1,6 @@
 // packages/studio/src/gesture/gridGestures.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveGridModel } from "../model/gridModel";
 import { applyEdit } from "../edit/edits";
 import { toggleCell, cycleVelocity } from "./gridGestures";

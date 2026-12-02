@@ -1,4 +1,4 @@
-import { SCALE_FLAVOURS } from "smallbang";
+import { SCALE_FLAVOURS } from "smallbang-sound-engine";
 import { noteNameToMidi } from "./noteName";
 
 // Matches StepGridModel.scale — the panel passes studio.grid().scale straight in.

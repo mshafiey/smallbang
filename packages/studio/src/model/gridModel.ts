@@ -1,5 +1,5 @@
 // packages/studio/src/model/gridModel.ts
-import type { SongIR, Step, SourceSpan } from "smallbang";
+import type { SongIR, Step, SourceSpan } from "smallbang-sound-engine";
 
 export type CellValue = "rest" | "ghost" | "hit" | "accent" | "note" | "other";
 // `source` is the verbatim source token at the cell's loc (e.g. "1+3+5", "_", "x?", "*2"). It lets

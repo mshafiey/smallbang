@@ -1,6 +1,6 @@
 import type { ProjectStudio } from "../../project/projectStudio";
 import { referencedPacks } from "../../project/referencedPacks";
-import type { PackStatus } from "smallbang";
+import type { PackStatus } from "smallbang-sound-engine";
 import type { PanelBridge } from "../panelBridge";
 import { createAssetStore } from "../../timeline/assetStore";
 import { mountTimeline, type TimelineAudition } from "./timeline";

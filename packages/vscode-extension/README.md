@@ -4,7 +4,7 @@ Makes `.track` a first-class language in VS Code: syntax highlighting (a TextMat
 grammar) plus live language intelligence — diagnostics, completions, hover, and an
 outline — powered by the smallBANG language server.
 
-The extension bundles the language server (and the `smallbang` engine it depends on)
+The extension bundles the language server (and the `smallbang-sound-engine` engine it depends on)
 into a single standalone `dist/server.js` with esbuild, then launches it over Node IPC
 via `vscode-languageclient`. No Docker, no separate install step.
 

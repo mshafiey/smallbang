@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseProject } from "smallbang";
+import { parseProject } from "smallbang-sound-engine";
 import { applyEdit } from "../edit/edits";
 import { createProjectStudio } from "./projectStudio";
 

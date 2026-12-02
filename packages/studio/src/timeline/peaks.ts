@@ -1,4 +1,4 @@
-import { decodeWav } from "smallbang";
+import { decodeWav } from "smallbang-sound-engine";
 
 export interface ClipAsset { durationSec: number; peaks: Float32Array }
 

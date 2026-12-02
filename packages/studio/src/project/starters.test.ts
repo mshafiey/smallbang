@@ -1,6 +1,6 @@
 // src/project/starters.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { SONG_STARTERS } from "./starters";
 
 describe("SONG_STARTERS", () => {

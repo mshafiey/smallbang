@@ -1,6 +1,6 @@
 // packages/studio/src/gesture/instAddGestures.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveGridModel } from "../model/gridModel";
 import { deriveInspectorModel } from "../model/inspectorModel";
 import { autoName, addInstrument } from "./instAddGestures";

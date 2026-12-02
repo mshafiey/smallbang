@@ -27,7 +27,7 @@ await build({ ...common, entryPoints: ["src/extension.ts"], outfile: "dist/exten
 //    Plus the AudioWorklet processor IIFE.
 const web = { bundle: true, platform: "browser", format: "iife", target: "es2020", conditions };
 // Node's require.resolve ignores custom conditions, so locate the worklet source from the package root.
-const workletEntry = path.join(path.dirname(require.resolve("smallbang/package.json")), "src/worklet/synthProcessor.ts");
+const workletEntry = path.join(path.dirname(require.resolve("smallbang-sound-engine/package.json")), "src/worklet/synthProcessor.ts");
 await build({ ...web, entryPoints: ["../studio/src/webview/studioEntry.ts"], outfile: "dist/webview/studio.js", loader: { ".css": "css" } });
 await build({ ...web, entryPoints: [workletEntry], outfile: "dist/webview/track-synth.js" });
 

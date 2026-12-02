@@ -1,4 +1,4 @@
-import { parseProject } from "smallbang";
+import { parseProject } from "smallbang-sound-engine";
 import type { ProjectStudio } from "../../project/projectStudio";
 import type { AssetStore } from "../../timeline/assetStore";
 import { deriveTimelineModel, type TimelineModel, type TimelineLane, type TimelinePlacement } from "../../timeline/timelineModel";

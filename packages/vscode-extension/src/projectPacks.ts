@@ -1,4 +1,4 @@
-import { parseProject, parseTrack, loadPacks, referencedSamplePacks, type LoadPacksResult } from "smallbang";
+import { parseProject, parseTrack, loadPacks, referencedSamplePacks, type LoadPacksResult } from "smallbang-sound-engine";
 
 export type ReadText = (rel: string) => Promise<string | null>;
 export type ReadBytes = (rel: string) => Promise<Uint8Array>;

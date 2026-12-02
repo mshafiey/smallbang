@@ -1,13 +1,13 @@
 # AI Skills
 
 Skill definitions that teach AI coding assistants how to author `.track` files and work
-with the `smallbang` engine API.
+with the `smallbang-sound-engine` engine API.
 
 ## Claude / Claude Code
 
 **`claude/track-authoring.md`** — a Claude Code skill covering:
 - Full `.track` grammar cheat sheet
-- `smallbang` API (`parseTrack`, `resolveSong`, `renderSongToWav`, `LANGUAGE_CATALOG`, …)
+- `smallbang-sound-engine` API (`parseTrack`, `resolveSong`, `renderSongToWav`, `LANGUAGE_CATALOG`, …)
 - Validation workflow (parse → fix errors → retry)
 - Common mistakes and pitfalls
 - Pointers to key source files
@@ -31,7 +31,7 @@ Both skills teach:
 - The full instrument-parameter set (filter/envelope/routing + synth-shaping + sample-only)
 - Glide and inline pitch slides (`A->B`)
 - **Multi-layer projects** (`parseProject`/`renderProject`) and **MIDI import/export** (`midiToTrack`/`trackToMidi`)
-- The `smallbang` TypeScript API
+- The `smallbang-sound-engine` TypeScript API
 - Row-length rules (must be a multiple of `steps`)
 - Note format (`C4`, `F#3`, `Eb2` — one-digit octave)
 - Validation via `parseTrack().errors`

@@ -9,6 +9,6 @@
     "./webview": "./src/webview/studio.ts"
   },
   "scripts": { "test": "vitest run", "build": "tsc --noEmit" },
-  "dependencies": { "smallbang": "*" },
+  "dependencies": { "smallbang-sound-engine": "*" },
   "devDependencies": { "happy-dom": "^14.0.0", "jsdom": "^24.0.0" }
 }

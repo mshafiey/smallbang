@@ -1,5 +1,5 @@
 // src/model/arrangementModel.ts
-import type { SongIR, SourceSpan } from "smallbang";
+import type { SongIR, SourceSpan } from "smallbang-sound-engine";
 export interface ArrangementModel {
   order: { name: string; loc?: SourceSpan }[]; arrangeLoc?: SourceSpan; hasArrangeLine: boolean;
   sections: { name: string; repeat: number; fade?: "in" | "out"; loc?: SourceSpan }[];

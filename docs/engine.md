@@ -33,7 +33,7 @@ The package ships TypeScript types and has **no runtime dependencies**.
 ## Quick start — render a song to WAV
 
 ```ts
-import { parseTrack, renderSongToWav } from "smallbang";
+import { parseTrack, renderSongToWav } from "smallbang-sound-engine";
 
 const { ir, errors } = parseTrack(`
 bpm 120
@@ -58,13 +58,13 @@ The package exposes three import paths:
 
 | Import | What it gives you |
 |---|---|
-| `smallbang` | The headless API — parse, render-to-WAV/samples, projects, MIDI, the catalog. |
-| `smallbang/web` | `WorkletEngine` — live playback in the browser over the Web Audio API. |
-| `smallbang/worklet` | The `AudioWorklet` processor source, for bundling the live playback worklet. |
+| `smallbang-sound-engine` | The headless API — parse, render-to-WAV/samples, projects, MIDI, the catalog. |
+| `smallbang-sound-engine/web` | `WorkletEngine` — live playback in the browser over the Web Audio API. |
+| `smallbang-sound-engine/worklet` | The `AudioWorklet` processor source, for bundling the live playback worklet. |
 
 ## The headless API
 
-Everything below is importable from `smallbang`:
+Everything below is importable from `smallbang-sound-engine`:
 
 | Function | Purpose |
 |---|---|
@@ -85,12 +85,12 @@ Everything below is importable from `smallbang`:
 
 ## Live in the browser
 
-`smallbang/web` provides a `WorkletEngine` that plays a song through the Web Audio API and calls
+`smallbang-sound-engine/web` provides a `WorkletEngine` that plays a song through the Web Audio API and calls
 you back on every step (handy for a playhead or step grid):
 
 ```ts
-import { parseTrack } from "smallbang";
-import { WorkletEngine } from "smallbang/web";
+import { parseTrack } from "smallbang-sound-engine";
+import { WorkletEngine } from "smallbang-sound-engine/web";
 
 const { ir } = parseTrack(source);
 const engine = new WorkletEngine();
@@ -113,7 +113,7 @@ own little grammar, so you parse it with `parseProject` (not `parseTrack`) and r
 `renderProject`, passing a resolver that turns a layer reference into song text or decoded audio:
 
 ```ts
-import { parseProject, renderProject } from "smallbang";
+import { parseProject, renderProject } from "smallbang-sound-engine";
 
 const { spec, errors } = parseProject(projectSource);
 const [left, right] = await renderProject(spec!, resolve, { sampleRate: 44100 });
@@ -129,7 +129,7 @@ See [§17 of the reference](./language-reference.md) for the project file syntax
 survive a `midiToTrack` → `trackToMidi` → re-parse cycle within tolerance.
 
 ```ts
-import { midiToTrack, trackToMidi } from "smallbang";
+import { midiToTrack, trackToMidi } from "smallbang-sound-engine";
 
 const trackText = midiToTrack(midiBytes); // Uint8Array/ArrayBuffer SMF → .track source
 const midiBytes = trackToMidi(trackText); // .track source → SMF bytes

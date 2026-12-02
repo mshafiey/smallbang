@@ -5,7 +5,7 @@
 ## Names
 
 - **smallBANG** — the engine / library / framework (note the **two L's**: *small* + *BANG*).
-  - npm package id: **`smallbang`** (lowercase) · folder `packages/smallbang`.
+  - npm package id: **`smallbang-sound-engine`** (`smallbang` is taken on npm) · folder `packages/smallbang`.
   - Write it **smallBANG** in prose/UI (lowercase "small", uppercase "BANG").
 - **`.track`** — the language smallBANG plays (file extension `.track`). The language name is
   **not** "smallBANG"; smallBANG is the engine that renders `.track`.

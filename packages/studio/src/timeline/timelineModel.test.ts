@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseProject } from "smallbang";
+import { parseProject } from "smallbang-sound-engine";
 import { deriveTimelineModel, type AssetEntry } from "./timelineModel";
 
 const clipOk = (durationSec: number): AssetEntry =>

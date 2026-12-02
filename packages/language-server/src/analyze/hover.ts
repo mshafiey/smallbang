@@ -1,4 +1,4 @@
-import { LANGUAGE_CATALOG } from "smallbang";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 import { lineAt, tokenAt, type TokenSpan, type Range } from "./positions";
 
 export interface LspHover { contents: string; range?: Range }

@@ -61,7 +61,7 @@ Sample-only: reverse · start · speed
 ## smallbang API
 
 ```ts
-import { parseTrack, resolveSong, renderSongToWav, LANGUAGE_CATALOG } from "smallbang";
+import { parseTrack, resolveSong, renderSongToWav, LANGUAGE_CATALOG } from "smallbang-sound-engine";
 
 // Parse a single file
 const { ir, errors } = parseTrack(source);
@@ -74,16 +74,16 @@ const { ir, errors } = await resolveSong(source, async (name) => fileContent(nam
 const wav: Uint8Array = renderSongToWav(ir!);
 
 // Render to raw stereo samples
-import { renderSongToSamples } from "smallbang";
+import { renderSongToSamples } from "smallbang-sound-engine";
 const [L, R]: [Float32Array, Float32Array] = renderSongToSamples(ir!);
 
 // Enumerate valid vocabulary (waves, presets, kits, samples, header, instrumentParams)
 const { presets, kits } = LANGUAGE_CATALOG;
 
 // Multi-layer projects (project file, not a song): parse with parseProject, render with renderProject
-import { parseProject, renderProject } from "smallbang";
+import { parseProject, renderProject } from "smallbang-sound-engine";
 // MIDI import/export (pure converters, not language syntax):
-import { midiToTrack, trackToMidi } from "smallbang";
+import { midiToTrack, trackToMidi } from "smallbang-sound-engine";
 const trackText = midiToTrack(midiBytes); // SMF -> .track
 const midiBytes = trackToMidi(trackText); // .track -> SMF
 ```

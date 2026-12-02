@@ -1,4 +1,4 @@
-import type { ProjectSpec, Placement, PlacementLocs } from "smallbang";
+import type { ProjectSpec, Placement, PlacementLocs } from "smallbang-sound-engine";
 import type { NotePreview } from "./notePreview";
 
 export type AssetEntry =

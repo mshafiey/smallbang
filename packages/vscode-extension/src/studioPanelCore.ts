@@ -1,6 +1,6 @@
 import * as path from "path";
 import { applyEdit, type Edit } from "@track/studio";
-import { parseProject, type Placement } from "smallbang";
+import { parseProject, type Placement } from "smallbang-sound-engine";
 
 // Compute the next full document text after applying one studio edit. Pure.
 export function applyEditToText(text: string, edit: Edit): string { return applyEdit(text, edit); }

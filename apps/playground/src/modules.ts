@@ -1,4 +1,4 @@
-import type { Resolver } from "smallbang";
+import type { Resolver } from "smallbang-sound-engine";
 
 // Resolves a module name to a bundled .track served from public/tracks/.
 // Returns null when the file is missing or the fetch fails. Note: dev servers

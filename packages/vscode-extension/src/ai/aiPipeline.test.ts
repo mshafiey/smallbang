@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { runAiEdit, SYSTEM_PROMPT } from "./aiPipeline";
 
 const VALID = "bpm 120\nbeats 4\nsteps 4\ninst kick = preset kick808\n[main]\nkick x . x .\n";

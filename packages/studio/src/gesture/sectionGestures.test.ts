@@ -1,6 +1,6 @@
 // src/gesture/sectionGestures.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveArrangementModel } from "../model/arrangementModel";
 import { deriveGridModel } from "../model/gridModel";
 import { applyEdit } from "../edit/edits";

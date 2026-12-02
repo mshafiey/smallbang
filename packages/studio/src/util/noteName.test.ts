@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { midiToName, noteNameToMidi } from "./noteName";
-import { noteToFreq } from "smallbang"; // sanity: name parses back
+import { noteToFreq } from "smallbang-sound-engine"; // sanity: name parses back
 describe("midiToName", () => {
   it("60 -> C4, 69 -> A4, 66 -> F#4", () => {
     expect(midiToName(60)).toBe("C4");

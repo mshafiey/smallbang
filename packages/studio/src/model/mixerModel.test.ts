@@ -1,6 +1,6 @@
 // src/model/mixerModel.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveMixerModel } from "./mixerModel";
 
 describe("deriveMixerModel", () => {

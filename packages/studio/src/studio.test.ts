@@ -1,6 +1,6 @@
 // packages/studio/src/studio.test.ts
 import { describe, it, expect, vi } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { createStudio } from "./studio";
 import { applyEdit, type Edit, type TextEdit, type ReplaceAll } from "./edit/edits";
 

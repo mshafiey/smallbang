@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SCALE_FLAVOURS } from "smallbang";
+import { SCALE_FLAVOURS } from "smallbang-sound-engine";
 import { scalePcs, rootPc, inScale, snapToScale, triadFrom } from "./harmony";
 
 const aMinor = { root: "A", flavour: "minor" };

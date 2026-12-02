@@ -7,7 +7,7 @@ description: Teaches Claude how to write, edit, and validate .track files and us
 
 ## What this skill covers
 
-`.track` is a plain-text music sequencer language. `smallbang` is the TypeScript engine that
+`.track` is a plain-text music sequencer language. `smallbang-sound-engine` is the TypeScript engine that
 parses and renders it. This skill covers the complete language grammar, the library API, and
 the validation workflow.
 
@@ -134,7 +134,7 @@ import {
   renderSongToSamples, // offline render → [Float32Array, Float32Array] (L/R)
   renderSongToWav,  // offline render → Uint8Array (16-bit stereo WAV)
   LANGUAGE_CATALOG, // enumerate all valid vocabulary
-} from "smallbang";
+} from "smallbang-sound-engine";
 
 // Single file
 const { ir, errors } = parseTrack(source);
@@ -195,7 +195,7 @@ master limit -1dB
 - `master limit DB` — master-bus ceiling so a hot stack won't clip.
 
 ```ts
-import { parseProject, renderProject } from "smallbang";
+import { parseProject, renderProject } from "smallbang-sound-engine";
 const { project, errors } = parseProject(source);
 // resolve maps a layer ref to song text or decoded audio
 const [L, R] = await renderProject(project!, resolve, opts);
@@ -204,7 +204,7 @@ const [L, R] = await renderProject(project!, resolve, opts);
 ## MIDI import / export (library functions, not language syntax)
 
 ```ts
-import { midiToTrack, trackToMidi } from "smallbang";
+import { midiToTrack, trackToMidi } from "smallbang-sound-engine";
 const text  = midiToTrack(bytes); // Uint8Array/ArrayBuffer SMF -> .track source
 const bytes = trackToMidi(text);  // .track source -> SMF bytes
 ```

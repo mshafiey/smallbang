@@ -1,8 +1,6 @@
 # Publish name
 
-`smallbang` is already taken on the npm registry by an unrelated package. When this
-package is ready to publish (still deferred — see project memory), rename this
-`package.json`'s `"name"` field to `smallbang-sound-engine` (confirmed available) and
-update the ~60 internal `from "smallbang"` / `from "smallbang/web"` import sites and the
-4 workspace `package.json` dependency declarations that reference it (`apps/playground`,
-`apps/studio-harness`, `packages/language-server`, `packages/studio`).
+`smallbang` is already taken on the npm registry by an unrelated package, so this package is
+published as **`smallbang-sound-engine`**. The folder stays `packages/smallbang`, and the brand
+name in prose stays **smallBANG**. Inside the monorepo, every package imports it by its npm name
+(`smallbang-sound-engine`, `smallbang-sound-engine/web`, `smallbang-sound-engine/worklet`).

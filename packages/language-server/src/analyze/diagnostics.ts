@@ -1,4 +1,4 @@
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { lineAt, type Range } from "./positions";
 
 export interface LspDiagnostic { range: Range; message: string; severity: "error" }

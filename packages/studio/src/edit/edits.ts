@@ -1,4 +1,4 @@
-import type { SourceSpan } from "smallbang";
+import type { SourceSpan } from "smallbang-sound-engine";
 
 // A surgical replacement on one line. line is 1-based; cols are 0-based, half-open [startCol,endCol).
 export interface TextEdit { line: number; startCol: number; endCol: number; text: string }

@@ -1,6 +1,6 @@
 // packages/studio/src/webview/panelBridge.ts
 import type { HostRpc } from "./host";
-import type { PackStatus } from "smallbang";
+import type { PackStatus } from "smallbang-sound-engine";
 import { base64ToBytes } from "./bytes";
 
 // The shape mountProjectPanel consumes (matches its existing PanelBridge interface).

@@ -1,5 +1,5 @@
 {
-  "name": "smallbang",
+  "name": "smallbang-sound-engine",
   "version": "0.1.0",
   "description": "The .track sound engine: parse plain-text music, render WAV headlessly, and play it live in the browser with an AudioWorklet. Pure TypeScript.",
   "keywords": [
