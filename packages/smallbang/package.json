@@ -1,21 +1,65 @@
 {
   "name": "smallbang",
-  "private": true,
-  "version": "1.0.0",
-  "type": "module",
+  "version": "0.1.0",
+  "description": "The .track sound engine: parse plain-text music, render WAV headlessly, and play it live in the browser with an AudioWorklet. Pure TypeScript.",
+  "keywords": [
+    "music",
+    "audio",
+    "synthesizer",
+    "sequencer",
+    "live-coding",
+    "web-audio",
+    "audioworklet",
+    "wav",
+    "dsl",
+    "generative-music",
+    "typescript",
+    "track"
+  ],
+  "homepage": "https://smallbang.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mshafiey/smallbang.git",
+    "directory": "packages/smallbang"
+  },
+  "bugs": {
+    "url": "https://github.com/mshafiey/smallbang/issues"
+  },
   "license": "MIT",
+  "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./web": "./src/web.ts",
-    "./worklet": "./src/worklet/synthProcessor.ts"
+    ".": {
+      "smallbang-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./web": {
+      "smallbang-source": "./src/web.ts",
+      "types": "./dist/web.d.ts",
+      "default": "./dist/web.js"
+    },
+    "./worklet": {
+      "smallbang-source": "./src/worklet/synthProcessor.ts",
+      "types": "./dist/worklet/synthProcessor.d.ts",
+      "default": "./dist/worklet.js"
+    },
+    "./package.json": "./package.json"
   },
-  "module": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "vitest run",
     "build": "npm run build:lib",
-    "build:lib": "vite build --config vite.lib.config.ts"
+    "build:lib": "vite build --config vite.lib.config.ts && vite build --config vite.lib.config.ts --mode worklet",
+    "prepack": "npm run build:lib"
   }
 }

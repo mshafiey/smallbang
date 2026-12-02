@@ -1,1 +1,1 @@
-{ "compilerOptions": { "target": "es2020", "module": "esnext", "moduleResolution": "bundler", "lib": ["es2020", "dom", "dom.iterable"], "strict": true, "skipLibCheck": true, "noEmit": true, "types": ["vite/client"] }, "include": ["src"] }
+{ "compilerOptions": { "target": "es2020", "module": "esnext", "moduleResolution": "bundler", "lib": ["es2020", "dom", "dom.iterable"], "strict": true, "skipLibCheck": true, "customConditions": ["smallbang-source"], "noEmit": true, "types": ["vite/client"] }, "include": ["src"] }

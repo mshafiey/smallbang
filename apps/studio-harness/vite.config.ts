@@ -1,2 +1,3 @@
 import { defineConfig } from "vite";
-export default defineConfig({});
+// In this monorepo, resolve the engine ("smallbang") to its TypeScript source, not its built dist/.
+export default defineConfig({ resolve: { conditions: ["smallbang-source"] } });
