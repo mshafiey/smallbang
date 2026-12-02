@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { encodeWav } from "smallbang";
+import { encodeWav } from "smallbang-sound-engine";
 import { createAssetStore } from "./assetStore";
 
 const wavBytes = new Uint8Array(encodeWav(new Float32Array(800).fill(0.25), 8000));

@@ -1,5 +1,5 @@
 import type { Edit } from "../edit/edits";
-import type { PackStatus, Placement } from "smallbang";
+import type { PackStatus, Placement } from "smallbang-sound-engine";
 
 export type DocKind = "song" | "project";
 

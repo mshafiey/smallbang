@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LANGUAGE_CATALOG } from "smallbang";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 import { completions } from "./completions";
 const labels = (text: string, line: number, col: number) => completions(text, line, col).map((c) => c.label);
 

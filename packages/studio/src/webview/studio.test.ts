@@ -170,7 +170,7 @@ describe("mountStudio", () => {
     mountStudio(root, f.host, { workletUri: "x", makeEngine: async () => eng as any });
     f.send({ type: "text", docId: "file://p.sb", kind: "project", text: `bpm 120\n` });
     (root.querySelector("#play") as HTMLButtonElement).click();
-    const { encodeWav } = await import("smallbang");
+    const { encodeWav } = await import("smallbang-sound-engine");
     const { bytesToBase64 } = await import("./bytes");
     // The bundle carries the WAV as base64 (it must survive the extension->webview boundary).
     const wav = bytesToBase64(new Uint8Array(encodeWav(new Float32Array([0.1, 0.2, 0.3, 0.4]), 44100)));
@@ -191,7 +191,7 @@ describe("mountStudio", () => {
     const sb = [`bpm 120`, `layer vox = clip "vocal.wav"`, `  at 0`, `  at 1 gain -6`, `mix`, `  vox gain 0dB pan 0`].join("\n") + "\n";
     f.send({ type: "text", docId: "file://p.sb", kind: "project", text: sb });
     (root.querySelector("#play") as HTMLButtonElement).click();
-    const { encodeWav } = await import("smallbang");
+    const { encodeWav } = await import("smallbang-sound-engine");
     const { bytesToBase64 } = await import("./bytes");
     const wav = bytesToBase64(new Uint8Array(encodeWav(new Float32Array([0.1, 0.2, 0.3, 0.4]), 44100)));
     f.send({ type: "projectBundle", docId: "file://p.sb", master: 0.9, bpm: 120, layers: [], clips: [

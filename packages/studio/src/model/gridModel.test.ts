@@ -1,6 +1,6 @@
 // packages/studio/src/model/gridModel.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveGridModel } from "./gridModel";
 
 describe("deriveGridModel", () => {

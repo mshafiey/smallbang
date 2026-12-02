@@ -1,5 +1,5 @@
 // packages/studio/src/beatbox/voiceToRows.ts
-import { decodeWav } from "smallbang";
+import { decodeWav } from "smallbang-sound-engine";
 import type { StepGridModel } from "../model/gridModel";
 import type { InspectorModel } from "../model/inspectorModel";
 import type { ReplaceAll } from "../edit/edits";

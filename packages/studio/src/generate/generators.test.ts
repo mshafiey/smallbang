@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveGridModel } from "../model/gridModel";
 import { deriveInspectorModel } from "../model/inspectorModel";
 import { applyEdit } from "../edit/edits";

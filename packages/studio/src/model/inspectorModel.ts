@@ -1,6 +1,6 @@
 // src/model/inspectorModel.ts
-import type { SongIR, InstrumentSpec, SourceSpan } from "smallbang";
-import { LANGUAGE_CATALOG } from "smallbang";
+import type { SongIR, InstrumentSpec, SourceSpan } from "smallbang-sound-engine";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 
 export interface InspectorParam { name: string; value: number; unit: string; present: boolean; loc?: SourceSpan }
 export interface InspectorInstrument {

@@ -1,4 +1,4 @@
-import { parseProject, type SourceSpan } from "smallbang";
+import { parseProject, type SourceSpan } from "smallbang-sound-engine";
 import { fmt } from "../gesture/inspectorGestures";
 
 export interface ProjectLayerRow {

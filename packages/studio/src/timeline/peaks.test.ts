@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { encodeWav } from "smallbang";
+import { encodeWav } from "smallbang-sound-engine";
 import { computePeaks, deriveClipAsset } from "./peaks";
 
 describe("computePeaks", () => {

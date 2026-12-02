@@ -1,6 +1,6 @@
 // Whole-song LLM edit: prompt + full file in, validated full file out. Vocabulary is pulled
 // from LANGUAGE_CATALOG at module load so the prompt cannot drift from the engine.
-import { LANGUAGE_CATALOG } from "smallbang";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 
 export const SYSTEM_PROMPT = [
   "You edit smallBANG .track music files.",

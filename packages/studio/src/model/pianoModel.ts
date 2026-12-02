@@ -1,5 +1,5 @@
 // packages/studio/src/model/pianoModel.ts
-import type { SongIR, SourceSpan } from "smallbang";
+import type { SongIR, SourceSpan } from "smallbang-sound-engine";
 
 export interface PianoNote { row: string; step: number; gateSteps: number; pitch: number; loc?: SourceSpan; editable: boolean }
 export interface PianoRollModel { steps: number; scale?: { root: string; flavour: string }; sections: { name: string; notes: PianoNote[] }[] }

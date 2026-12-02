@@ -10,6 +10,8 @@ export default defineConfig({
   // playground under the unified GitHub Pages site (see deploy-website.yml).
   base: process.env.PLAYGROUND_BASE ?? "/",
   build: { target: "es2022" },
+  // In this monorepo, resolve the engine ("smallbang-sound-engine") to its TypeScript source, not its built dist/.
+  resolve: { conditions: ["smallbang-source"] },
   server: { fs: { allow: [repoRoot] } },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
 });

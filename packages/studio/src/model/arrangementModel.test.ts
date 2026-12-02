@@ -1,6 +1,6 @@
 // src/model/arrangementModel.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveArrangementModel } from "./arrangementModel";
 describe("deriveArrangementModel", () => {
   it("reads the arrange order + loc when an arrange line exists", () => {

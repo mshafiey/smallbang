@@ -1,6 +1,6 @@
 // packages/studio/src/webview/studio.ts
 import "./theme.css";
-import { parseTrack, dbToGain, panGains, bakeClip, planLane, projectEndSamples, songLengthSamples, type SongIR, type ScheduleWindow } from "smallbang";
+import { parseTrack, dbToGain, panGains, bakeClip, planLane, projectEndSamples, songLengthSamples, type SongIR, type ScheduleWindow } from "smallbang-sound-engine";
 import { base64ToBytes } from "./bytes";
 import { createStudio } from "../index";
 import { createProjectStudio } from "../project/projectStudio";
@@ -199,7 +199,7 @@ export function mountStudio(root: HTMLElement, host: StudioHost, opts: MountStud
 
   // --- transport (multi-track live playback for both song and project modes) ---
   const makeEngine = opts.makeEngine ?? (async (uri) => {
-    const { MultiTrackEngine } = await import("smallbang/web");
+    const { MultiTrackEngine } = await import("smallbang-sound-engine/web");
     return (await MultiTrackEngine.create(uri)) as unknown as StudioEngine;
   });
   let engine: StudioEngine | undefined;

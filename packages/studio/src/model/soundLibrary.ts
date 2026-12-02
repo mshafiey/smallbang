@@ -1,4 +1,4 @@
-import { LANGUAGE_CATALOG } from "smallbang";
+import { LANGUAGE_CATALOG } from "smallbang-sound-engine";
 
 // UI metadata for the Sound tab's browser. CATEGORIES must cover LANGUAGE_CATALOG.presets exactly
 // (soundLibrary.test.ts drift-guards it), so adding an engine preset without categorizing it here

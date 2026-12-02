@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { mountTimeline } from "./timeline";
 import type { AssetEntry } from "../../timeline/timelineModel";
 import { applyEdit } from "../../edit/edits";
-import { parseProject } from "smallbang"; // same specifier as timeline.ts uses
+import { parseProject } from "smallbang-sound-engine"; // same specifier as timeline.ts uses
 
 const SB = ['bpm 120', 'layer vox = clip "v.wav"', '  at 0', '  at 8 gain -3'].join("\n") + "\n";
 const entries: Record<string, AssetEntry> = {

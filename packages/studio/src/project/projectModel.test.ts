@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseProject } from "smallbang";
+import { parseProject } from "smallbang-sound-engine";
 import { deriveProjectModel, serializeProject } from "./projectModel";
 
 const SB = `# my project

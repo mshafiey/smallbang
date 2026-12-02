@@ -1,5 +1,5 @@
 // src/model/mixerModel.ts
-import type { SongIR, SourceSpan } from "smallbang";
+import type { SongIR, SourceSpan } from "smallbang-sound-engine";
 
 export interface FxControl { bus: "delay" | "reverb" | "master"; key: string; value: number; loc?: SourceSpan }
 export interface MixerStrip { name: string; pan: number; panLoc?: SourceSpan; duck: number; duckLoc?: SourceSpan; instLoc?: SourceSpan }

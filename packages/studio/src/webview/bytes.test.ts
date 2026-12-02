@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { bytesToBase64, base64ToBytes } from "./bytes";
-import { encodeWav, decodeWav } from "smallbang";
+import { encodeWav, decodeWav } from "smallbang-sound-engine";
 
 describe("clip byte transport across the webview postMessage boundary", () => {
   it("round-trips arbitrary bytes through base64", () => {

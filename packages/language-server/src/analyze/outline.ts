@@ -1,5 +1,5 @@
 // packages/language-server/src/analyze/outline.ts
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 
 export interface LspSymbol { name: string; kind: "section" | "instrument" | "track"; line: number } // 0-based
 

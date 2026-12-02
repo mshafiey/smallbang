@@ -1,4 +1,4 @@
-import { parseTrack, buildTimeline } from "smallbang";
+import { parseTrack, buildTimeline } from "smallbang-sound-engine";
 
 export interface NotePreview { rows: string[]; cols: number; cells: [number, number][] }
 export interface TrackAsset { lengthBeats: number; preview: NotePreview }

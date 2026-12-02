@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { randomBytes } from "crypto";
 import * as path from "path";
 import * as os from "os";
-import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang";
+import { parseProject, parseTrack, renderProject, renderSongToWav, encodeWav, type ProjectResolver } from "smallbang-sound-engine";
 import { type Edit, bytesToBase64, voiceToRows, deriveGridModel, deriveInspectorModel } from "@track/studio";
 import { applyEditToText, safeRel, projectLayerList, projectClipList } from "./studioPanelCore";
 import { resolveProjectPacks } from "./projectPacks";

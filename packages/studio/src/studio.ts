@@ -1,5 +1,5 @@
 // packages/studio/src/studio.ts
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { deriveGridModel, type StepGridModel } from "./model/gridModel";
 import { derivePianoModel, type PianoRollModel } from "./model/pianoModel";
 import { deriveInspectorModel, type InspectorModel } from "./model/inspectorModel";

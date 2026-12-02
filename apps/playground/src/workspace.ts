@@ -1,4 +1,4 @@
-import type { Resolver } from "smallbang";
+import type { Resolver } from "smallbang-sound-engine";
 import { SEED_TRACK } from "./seed";
 
 export interface Workspace {

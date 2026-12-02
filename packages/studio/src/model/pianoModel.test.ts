@@ -1,6 +1,6 @@
 // packages/studio/src/model/pianoModel.test.ts
 import { describe, it, expect } from "vitest";
-import { parseTrack } from "smallbang";
+import { parseTrack } from "smallbang-sound-engine";
 import { derivePianoModel } from "./pianoModel";
 
 describe("derivePianoModel", () => {

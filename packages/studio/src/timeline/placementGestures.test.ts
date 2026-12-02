@@ -17,7 +17,7 @@ describe("snap", () => {
   });
 });
 
-import { parseProject } from "smallbang"; // match the import specifier used by timelineModel.ts
+import { parseProject } from "smallbang-sound-engine"; // match the import specifier used by timelineModel.ts
 import { deriveTimelineModel, type AssetEntry } from "./timelineModel";
 import { applyEdit } from "../edit/edits";
 import { movePlacement, deletePlacement, duplicatePlacement, formOf, fmtNum } from "./placementGestures";

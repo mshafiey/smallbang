@@ -1,4 +1,4 @@
-import { parseProject } from "smallbang";
+import { parseProject } from "smallbang-sound-engine";
 
 // A stable serialization of everything that needs a re-bake + engine swap when it changes while
 // playing. Mix-block lane gain/pan and the master LEVEL are deliberately absent — applyProjectMix
