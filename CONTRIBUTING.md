@@ -23,3 +23,7 @@ is a regression, not a matter of opinion.
 ## License
 
 By contributing, you agree your contribution is licensed under this repo's MIT license.
+
+## Code of Conduct
+
+Everyone in this project follows our [Code of Conduct](CODE_OF_CONDUCT.md). Please read it.

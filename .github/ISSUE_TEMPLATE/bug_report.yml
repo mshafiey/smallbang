@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! Please fill in the parts below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell us what you saw, and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: track
+    attributes:
+      label: The `.track` code
+      description: The smallest `.track` text that shows the problem.
+      render: text
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the playground
+        2. Paste the code above
+        3. Press play
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Playground (browser)
+        - VS Code extension
+        - Engine (npm library / Node)
+        - Language server
+        - Website or docs
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser / OS / Node version
+      placeholder: e.g. Chrome 131 on macOS 15, Node 22
